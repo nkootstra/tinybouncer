@@ -9,7 +9,7 @@ public struct ConnectionAttempt: Hashable, Sendable, Codable {
   /// The hostname the app asked for, when known.
   public var remoteHostname: String?
   /// The address of the far end, when known.
-  public var remoteAddress: IPAddress?
+  public var remoteAddress: InternetAddress?
   /// The service port: the remote port of an outgoing connection, the local port of an incoming
   /// one. Nil for protocols without ports, such as ICMP.
   public var port: UInt16?
@@ -21,7 +21,7 @@ public struct ConnectionAttempt: Hashable, Sendable, Codable {
     via: ProcessIdentity? = nil,
     owner: ProcessOwner,
     remoteHostname: String? = nil,
-    remoteAddress: IPAddress? = nil,
+    remoteAddress: InternetAddress? = nil,
     port: UInt16?,
     protocol: NetworkProtocol,
     direction: Direction

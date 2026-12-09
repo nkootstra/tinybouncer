@@ -31,26 +31,26 @@ public struct ControlClient: Sendable {
     }
   }
 
-  public func status() async throws(ControlError) -> Status {
+  public func status() async throws(ControlError) -> FirewallStatus {
     guard case .status(let status) = try await send(.getStatus) else { throw Self.wrongKind }
     return status
   }
 
-  public func version() async throws(ControlError) -> Version {
+  public func version() async throws(ControlError) -> ServiceVersion {
     guard case .version(let version) = try await send(.getVersion) else { throw Self.wrongKind }
     return version
   }
 
-  public func capabilities() async throws(ControlError) -> Capabilities {
+  public func capabilities() async throws(ControlError) -> ServiceCapabilities {
     guard case .capabilities(let capabilities) = try await send(.getCapabilities) else {
       throw Self.wrongKind
     }
     return capabilities
   }
 
-  /// The rules that pass `filter`, oldest first.
-  public func rules(filter: RuleFilter = RuleFilter()) async throws(ControlError) -> [Rule] {
-    guard case .rules(let rules) = try await send(.listRules(filter)) else { throw Self.wrongKind }
+  /// The rules that pass `query`, oldest first.
+  public func rules(query: RuleQuery = RuleQuery()) async throws(ControlError) -> [Rule] {
+    guard case .rules(let rules) = try await send(.listRules(query)) else { throw Self.wrongKind }
     return rules
   }
 
@@ -65,7 +65,7 @@ public struct ControlClient: Sendable {
   private static let wrongKind = ControlError.invalidRequest(
     reason: "The service answered with a response of the wrong kind")
 
-  private func send(_ request: Request) async throws(ControlError) -> Response {
+  private func send(_ request: ControlRequest) async throws(ControlError) -> ControlResponse {
     let bytes: Data
     do {
       bytes = try JSONEncoder().encode(RequestEnvelope(request))
@@ -94,7 +94,7 @@ public enum CallerKind: Hashable, Sendable, CaseIterable {
 
   /// The MCP server is always an agent. The CLI is capped at agent until it can ask a person to
   /// confirm a higher role.
-  public var role: Role {
+  public var role: CallerRole {
     switch self {
     case .cli, .mcp: .agent
     }

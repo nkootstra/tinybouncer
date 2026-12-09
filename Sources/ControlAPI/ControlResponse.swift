@@ -4,20 +4,20 @@ import TinyBouncerCore
 /// The result of a request that succeeded.
 ///
 /// On the wire: an object with one key naming the kind of result, such as `{"rule": {…}}`.
-public enum Response: Hashable, Sendable {
+public enum ControlResponse: Hashable, Sendable {
   /// The answer to `getStatus`.
-  case status(Status)
+  case status(FirewallStatus)
   /// The answer to `getVersion`.
-  case version(Version)
+  case version(ServiceVersion)
   /// The answer to `getCapabilities`.
-  case capabilities(Capabilities)
+  case capabilities(ServiceCapabilities)
   /// The answer to `listRules`.
   case rules([Rule])
   /// The answer to `getRule`.
   case rule(Rule)
 }
 
-extension Response: Codable {
+extension ControlResponse: Codable {
   // Internal so the schema builds one branch per key.
   enum CodingKeys: String, CodingKey, CaseIterable {
     case status, version, capabilities, rules, rule
@@ -31,9 +31,10 @@ extension Response: Codable {
         .init(codingPath: decoder.codingPath, debugDescription: "Expected exactly one key"))
     }
     switch key {
-    case .status: self = .status(try container.decode(Status.self, forKey: key))
-    case .version: self = .version(try container.decode(Version.self, forKey: key))
-    case .capabilities: self = .capabilities(try container.decode(Capabilities.self, forKey: key))
+    case .status: self = .status(try container.decode(FirewallStatus.self, forKey: key))
+    case .version: self = .version(try container.decode(ServiceVersion.self, forKey: key))
+    case .capabilities:
+      self = .capabilities(try container.decode(ServiceCapabilities.self, forKey: key))
     case .rules: self = .rules(try container.decode([Rule].self, forKey: key))
     case .rule: self = .rule(try container.decode(Rule.self, forKey: key))
     }
@@ -52,7 +53,7 @@ extension Response: Codable {
 }
 
 /// What the firewall is doing right now.
-public struct Status: Hashable, Sendable, Codable {
+public struct FirewallStatus: Hashable, Sendable, Codable {
   public var filter: FilterState
   public var mode: OperationMode
   /// The profile whose rules apply next to the rules for every profile; nil when none is active.
@@ -148,7 +149,7 @@ public enum ExtensionHealth: String, Hashable, Sendable, Codable, CaseIterable {
 }
 
 /// Which release of Tiny Bouncer and of the Control API the service is.
-public struct Version: Hashable, Sendable, Codable {
+public struct ServiceVersion: Hashable, Sendable, Codable {
   public let apiVersion: Int
   /// The Tiny Bouncer release, such as `0.1.0`.
   public var productVersion: String
@@ -162,15 +163,15 @@ public struct Version: Hashable, Sendable, Codable {
 /// The calls this service supports, so a client can hide what it cannot do instead of failing.
 ///
 /// Decoding drops call names this client does not know, which a newer service may list.
-public struct Capabilities: Hashable, Sendable {
-  public var calls: Set<Call>
+public struct ServiceCapabilities: Hashable, Sendable {
+  public var calls: Set<ControlCall>
 
-  public init(calls: Set<Call>) {
+  public init(calls: Set<ControlCall>) {
     self.calls = calls
   }
 }
 
-extension Capabilities: Codable {
+extension ServiceCapabilities: Codable {
   private enum CodingKeys: String, CodingKey {
     case calls
   }
@@ -178,11 +179,11 @@ extension Capabilities: Codable {
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     let names = try container.decode([String].self, forKey: .calls)
-    calls = Set(names.compactMap(Call.init(rawValue:)))
+    calls = Set(names.compactMap(ControlCall.init(rawValue:)))
   }
 
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
-    try container.encode(Call.allCases.filter(calls.contains), forKey: .calls)
+    try container.encode(ControlCall.allCases.filter(calls.contains), forKey: .calls)
   }
 }

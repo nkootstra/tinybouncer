@@ -96,11 +96,11 @@ func jsonOutputDecodesIntoControlAPITypes(terminal: Bool) async throws {
   let positions = keys.compactMap { status.stdout.range(of: "\"\($0)\" :")?.lowerBound }
   #expect(positions.count == keys.count)
   #expect(positions == positions.sorted())
-  #expect(try decode(Response.self, from: status.stdout) == .status(try await demo.status()))
+  #expect(try decode(ControlResponse.self, from: status.stdout) == .status(try await demo.status()))
 
   let rules = await invoke(["rules", "list"] + flag, terminal: terminal)
   #expect(rules.exitCode == 0)
-  #expect(try decode(Response.self, from: rules.stdout) == .rules(try await demo.rules()))
+  #expect(try decode(ControlResponse.self, from: rules.stdout) == .rules(try await demo.rules()))
 }
 
 /// Flags and the demo rules they select, by the last digits of the id.
@@ -115,14 +115,14 @@ private let filterCases: [([String], [Int])] = [
   (["--action", "allow", "--enabled", "--approved"], [1, 3]),
 ]
 
-/// Each flag sets exactly one `RuleFilter` field.
+/// Each flag sets exactly one `RuleQuery` field.
 @Test(arguments: filterCases)
-func ruleFiltersMapOntoRuleFilter(flags: [String], expected: [Int]) async throws {
+func ruleFiltersMapOntoRuleQuery(flags: [String], expected: [Int]) async throws {
   let outcome = await invoke(["rules", "list", "--json"] + flags)
   #expect(outcome.exitCode == 0)
   let ids: [UUID] = expected.map(demoRuleID)
   let rules = try await demo.rules().filter { ids.contains($0.id) }
-  #expect(try decode(Response.self, from: outcome.stdout) == .rules(rules))
+  #expect(try decode(ControlResponse.self, from: outcome.stdout) == .rules(rules))
 }
 
 private let committedSchema = URL(filePath: #filePath)
@@ -185,7 +185,7 @@ func withoutTheExtensionNothingReachesStdout(arguments: [String]) async throws {
 
 /// The service on the other end of the transport, answering every request with the same result.
 private struct StubTransport: ControlTransport {
-  let result: Result<Response, ControlError>
+  let result: Result<ControlResponse, ControlError>
 
   func send(_ request: Data) async throws(ControlError) -> Data {
     try! JSONEncoder().encode(ResponseEnvelope(result))
@@ -198,7 +198,7 @@ private func client(for kind: CallerKind) -> ControlClient {
     transport: StubTransport(
       result: .success(
         .status(
-          Status(
+          FirewallStatus(
             filter: .running, mode: .alert, extensionHealth: .healthy,
             productVersion: "\(kind)")))))
 }
@@ -297,10 +297,10 @@ private func unsafeScalars(in text: String) -> [Unicode.Scalar] {
   let outcome = await invoke(["rules", "list", "--json"], client: client)
   #expect(outcome.exitCode == 0)
   #expect(unsafeScalars(in: outcome.stdout).isEmpty)
-  #expect(try decode(Response.self, from: outcome.stdout) == .rules([hostile]))
+  #expect(try decode(ControlResponse.self, from: outcome.stdout) == .rules([hostile]))
 }
 
-private let unusualStatus = Status(
+private let unusualStatus = FirewallStatus(
   filter: .paused(until: Date(timeIntervalSince1970: 1_790_003_600)), mode: .silentDeny,
   extensionHealth: .degraded, productVersion: "1.2.3")
 
@@ -315,7 +315,7 @@ private let unusualRule = Rule(
 /// The forms the demo policy does not show.
 @Test(arguments: [
   (
-    ["status"], Response.status(unusualStatus),
+    ["status"], ControlResponse.status(unusualStatus),
     """
     Filter           paused until 2026-09-21T15:13:20Z
     Mode             silentDeny
@@ -335,7 +335,9 @@ private let unusualRule = Rule(
     """
   ),
 ])
-func humanOutputForOtherForms(arguments: [String], response: Response, expected: String) async {
+func humanOutputForOtherForms(arguments: [String], response: ControlResponse, expected: String)
+  async
+{
   let client = ControlClient(transport: StubTransport(result: .success(response)))
   let outcome = await invoke(arguments, client: client)
   #expect(outcome.exitCode == 0)

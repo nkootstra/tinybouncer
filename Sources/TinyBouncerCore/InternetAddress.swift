@@ -1,7 +1,7 @@
 /// An IPv4 or IPv6 address of a remote endpoint, parsed and printed without any OS networking API.
 ///
 /// Printed in canonical form: dotted decimal for IPv4, RFC 5952 for IPv6.
-public enum IPAddress: Hashable, Sendable {
+public enum InternetAddress: Hashable, Sendable {
   case v4(UInt32)
   case v6(UInt128)
 
@@ -27,13 +27,13 @@ public enum IPAddress: Hashable, Sendable {
   }
 
   /// The IPv4 address inside an IPv4-mapped IPv6 address (`::ffff:192.0.2.1`).
-  var mappedIPv4: IPAddress? {
+  var mappedIPv4: InternetAddress? {
     guard case .v6(let value) = self, value >> 32 == 0xFFFF else { return nil }
     return .v4(UInt32(truncatingIfNeeded: value))
   }
 
   /// Keeps the first `prefixLength` bits and clears the rest.
-  func masked(toPrefix prefixLength: Int) -> IPAddress {
+  func masked(toPrefix prefixLength: Int) -> InternetAddress {
     // Smart shifts yield zero when shifting by the full width, so /0 needs no special case.
     switch self {
     case .v4(let value): .v4(value & ~(UInt32.max >> prefixLength))
@@ -107,7 +107,7 @@ public enum IPAddress: Hashable, Sendable {
   }
 }
 
-extension IPAddress: CustomStringConvertible {
+extension InternetAddress: CustomStringConvertible {
   public var description: String {
     switch self {
     case .v4(let value):
@@ -141,11 +141,11 @@ extension IPAddress: CustomStringConvertible {
   }
 }
 
-extension IPAddress: Codable {
+extension InternetAddress: Codable {
   public init(from decoder: any Decoder) throws {
     let container = try decoder.singleValueContainer()
     let text = try container.decode(String.self)
-    guard let address = IPAddress(text) else {
+    guard let address = InternetAddress(text) else {
       throw DecodingError.dataCorruptedError(
         in: container, debugDescription: "Not an IP address: \(text)")
     }

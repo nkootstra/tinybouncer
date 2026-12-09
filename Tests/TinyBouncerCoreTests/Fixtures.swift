@@ -44,7 +44,7 @@ func connection(
 ) -> ConnectionAttempt {
   ConnectionAttempt(
     process: ProcessIdentity(codeID: codeID, path: path), via: via, owner: owner,
-    remoteHostname: host, remoteAddress: ip.map { IPAddress($0)! }, port: port,
+    remoteHostname: host, remoteAddress: ip.map { InternetAddress($0)! }, port: port,
     protocol: `protocol`, direction: direction)
 }
 

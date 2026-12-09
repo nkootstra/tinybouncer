@@ -10,8 +10,9 @@ no system extension, and the parts marked "planned" do not exist.
 - TinyBouncerCore (`Sources/TinyBouncerCore`): rule model, matcher and precedence. No OS
   networking imports; builds on macOS and Linux.
 - ControlAPI (`Sources/ControlAPI`): the versioned Control API, the caller roles and the role each
-  call needs, and its JSON Schema export. It also holds `Status.rows`, the status table that the
-  CLI and the MCP server both show. Foundation and TinyBouncerCore only; builds on macOS and Linux.
+  call needs, and its JSON Schema export. It also holds `FirewallStatus.rows`, the status table
+  that the CLI and the MCP server both show. Foundation and TinyBouncerCore only; builds on macOS
+  and Linux.
 - PolicyService (`Sources/PolicyService`): turns request envelope bytes into response envelope
   bytes from in-memory policy state. The host passes the caller's role; the request never carries
   it. The system extension will wrap it. No OS networking or XPC imports; builds on macOS and
@@ -56,19 +57,25 @@ no system extension, and the parts marked "planned" do not exist.
 ## Where behaviour is defined
 
 - Rule precedence and matching: `Tests/TinyBouncerCoreTests`
-- Roles and the minimum role of each call: `Sources/ControlAPI/Role.swift`,
-  `Sources/ControlAPI/Request.swift`, guarded by `Tests/ControlAPITests/RoleTests.swift`
+- Roles and the minimum role of each call: `Sources/ControlAPI/CallerRole.swift`,
+  `Sources/ControlAPI/ControlRequest.swift`, guarded by
+  `Tests/ControlAPITests/CallerRoleTests.swift`
 - Control API wire format, API version and error codes: `Sources/ControlAPI`, guarded by
   `Tests/ControlAPITests/RequestCodingTests.swift` and `Tests/ControlAPITests/EnvelopeTests.swift`
+- Public type names of ControlAPI and TinyBouncerCore: none may also exist in Foundation, MCP,
+  ArgumentParser, Network or SwiftUI, guarded by `Tests/NameClashTests`, which does not compile
+  when one does; a new public type goes on its list
 - Request handling (size cap, version, role check before anything else, `listRules` order):
   `Sources/PolicyService/PolicyService.swift`, guarded by `Tests/PolicyServiceTests`
 - Client behaviour, caller roles and the `TINYBOUNCER_FAKE` switch: `Sources/ControlClient`,
   guarded by `Tests/ControlClientTests`
 - Control API JSON Schema: hand-written in `Sources/ControlAPI/ControlAPISchema.swift`, committed
-  as `Schemas/control-api.schema.json`. The `Request`, `Response` and `ControlError` branches come
-  from exhaustive switches over their calls, coding keys and error codes, so a new case does not
-  compile without one; `Tests/ControlAPITests/SchemaTests.swift` validates every encoded variant
-  against it and fails when a branch has no sample
+  as `Schemas/control-api.schema.json`. Each `$defs` name is spelled out in its type's
+  `definitionName`, so it can differ from the Swift name (`FirewallStatus` is `Status`). The
+  `ControlRequest`, `ControlResponse` and `ControlError` branches come from exhaustive switches
+  over their calls, coding keys and error codes, so a new case does not compile without one;
+  `Tests/ControlAPITests/SchemaTests.swift` validates every encoded variant against it and fails
+  when a branch has no sample
 - CLI commands, flags, output formats (table on a terminal, JSON otherwise), escaping of rule text
   on a terminal, and exit codes: `Sources/TinyBouncerCLI`, with the exit codes in
   `ExitStatus.swift`, guarded by `Tests/TinyBouncerCLITests`; that `tinybouncer mcp` gets a

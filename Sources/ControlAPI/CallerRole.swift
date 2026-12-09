@@ -2,7 +2,7 @@
 ///
 /// The service derives a caller's role from the caller's code signature and user, never from the
 /// request, which is why no request has a field for it.
-public enum Role: String, Hashable, Sendable, Codable, CaseIterable, Comparable {
+public enum CallerRole: String, Hashable, Sendable, Codable, CaseIterable, Comparable {
   /// Sees everything the user may see: status, rules, connections and history.
   case reader
   /// A reader that can also file proposals and make changes that only tighten policy.
@@ -14,7 +14,7 @@ public enum Role: String, Hashable, Sendable, Codable, CaseIterable, Comparable 
   /// Can also change settings and roles, and uninstall.
   case admin
 
-  public static func < (lhs: Role, rhs: Role) -> Bool {
+  public static func < (lhs: CallerRole, rhs: CallerRole) -> Bool {
     lhs.rank < rhs.rank
   }
 

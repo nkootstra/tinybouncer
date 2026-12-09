@@ -97,5 +97,14 @@ let package = Package(
       exclude: ["Golden"],
       swiftSettings: settings
     ),
+    .testTarget(
+      name: "NameClashTests",
+      dependencies: [
+        "ControlAPI", "TinyBouncerCore",
+        .product(name: "ArgumentParser", package: "swift-argument-parser"),
+        .product(name: "MCP", package: "swift-sdk"),
+      ],
+      swiftSettings: settings
+    ),
   ]
 )
