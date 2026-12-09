@@ -222,6 +222,11 @@ private let tamperings: [(String, String, UUID)] = [
       + "WHERE id = '\(id(22).uuidString)'", "audit", id(22)
   ),
   ("UPDATE audit SET at = 0 WHERE id = '\(id(21).uuidString)'", "audit", id(21)),
+  ("UPDATE audit SET actor = 'person' WHERE id = '\(id(22).uuidString)'", "audit", id(22)),
+  (
+    "UPDATE audit SET session = '\(id(501).uuidString)' WHERE id = '\(id(22).uuidString)'",
+    "audit", id(22)
+  ),
   (
     "UPDATE audit SET entry = replace(entry, '\"beforeMode\":\"alert\"', "
       + "'\"beforeMode\":\"lockdown\"') WHERE id = '\(id(25).uuidString)'", "audit", id(25)
@@ -296,13 +301,108 @@ func anUnreadableSettingFailsTheWholeLoad(sql: String, name: String) throws {
     }
     let store = SQLitePolicyStore(at: file)
     #expect(try store.load() == StoredPolicy(rules: [rule(1, .deny)]))
-    #expect(try readWithPlainSQLite(file, "PRAGMA user_version") == 2)
+    #expect(
+      try readWithPlainSQLite(file, "PRAGMA user_version")
+        == Int64(SQLitePolicyStore.schema.latestVersion))
     #expect(
       try readWithPlainSQLite(file + StoreDatabase.backupSuffix, "PRAGMA user_version") == 1)
     try store.commit(PolicyCommit(mode: .silentDeny))
     #expect(
       try SQLitePolicyStore(at: file).load()
         == StoredPolicy(rules: [rule(1, .deny)], mode: .silentDeny))
+  }
+}
+
+/// A file from before the audit log was indexed by caller gets each row's actor and session as
+/// columns, every other column as it was. A row the migration cannot read keeps both empty and its
+/// entry untouched, and does not fail the migration: reading it reports it instead.
+@Test func aFileOfTheSecondVersionGetsItsAuditIndexedByCaller() throws {
+  try withTemporaryDirectory { directory throws in
+    let file = path(in: directory)
+    let second = StoreSchema(
+      kind: .policy, migrations: Array(SQLitePolicyStore.schema.migrations.prefix(2)))
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    let entries = firstCommit.appendedAudit
+    do {
+      let database = try openReady(file, second)
+      for (index, entry) in entries.enumerated() {
+        let text = index == 1 ? "{" : String(decoding: try encoder.encode(entry), as: UTF8.self)
+        try database.execute(
+          "INSERT INTO audit (sequence, id, at, entry) VALUES (?, ?, ?, ?)",
+          [
+            .integer(Int64(10 + index)), .text(entry.id.uuidString),
+            .integer(Int64(entry.at.timeIntervalSince1970)), .text(text),
+          ])
+      }
+    }
+    _ = SQLitePolicyStore(at: file)
+    #expect(
+      try readWithPlainSQLite(file, "PRAGMA user_version")
+        == Int64(SQLitePolicyStore.schema.latestVersion))
+    for (index, entry) in entries.enumerated() where index != 1 {
+      #expect(
+        try readWithPlainSQLite(
+          file,
+          """
+          SELECT count(*) FROM audit WHERE sequence = \(10 + index)
+          AND id = '\(entry.id.uuidString)' AND at = \(Int64(entry.at.timeIntervalSince1970))
+          AND actor = '\(entry.actor.identity.name)'
+          AND session = '\(entry.actor.identity.session.uuidString)'
+          """) == 1, "row \(index)")
+    }
+    #expect(
+      try readWithPlainSQLite(
+        file,
+        """
+        SELECT count(*) FROM audit WHERE sequence = 11 AND id = '\(entries[1].id.uuidString)'
+        AND actor IS NULL AND session IS NULL AND entry = '{'
+        """) == 1)
+    #expect(try readWithPlainSQLite(file, "SELECT count(*) FROM audit") == Int64(entries.count))
+    #expect(
+      try readWithPlainSQLite(
+        file,
+        "SELECT count(*) FROM sqlite_schema WHERE name IN ('audit_by_actor', 'audit_by_session')")
+        == 2)
+  }
+}
+
+/// Every query the SQLite store answers, it answers as the in-memory store does: the same
+/// entries, newest first, narrowed in SQL. The log is longer than one chunk of rows, alternates
+/// callers and has a clock set back, so `since` cannot stop a read early.
+@Test func auditReadsAgreeWithTheInMemoryStore() throws {
+  try withTemporaryDirectory { directory throws in
+    let callers = [
+      person, agent,
+      Caller(role: .agent, identity: CallerIdentity(kind: .mcp, name: "other", session: id(503))),
+    ]
+    var entries: [AuditEntry] = []
+    for number in 0..<1_234 {
+      let caller = callers[number % 3 == 2 ? 2 : number % 2]
+      // Back an hour every 400 entries.
+      let at = start + Double(number % 400) - Double(number / 400) * 3600
+      entries.append(
+        AuditEntry(
+          id: id(10_000 + number), at: at,
+          actor: AuditActor(identity: caller.identity, role: caller.role),
+          action: .setMode, result: .refused))
+    }
+    let store = SQLitePolicyStore(at: path(in: directory))
+    try store.commit(PolicyCommit(appendedAudit: Array(entries.prefix(600))))
+    try store.commit(PolicyCommit(appendedAudit: Array(entries.dropFirst(600))))
+    let oracle = InMemoryPolicyStore(audit: entries)
+    for since in [nil, start - 7200, start + 399, start + 1000] {
+      for actor in [nil, "person", "example-agent", "other", "nobody"] {
+        for session in [nil, id(500), id(501), id(503), id(999)] {
+          for limit in [1, 100, AuditQuery.maximumLimit] {
+            let query = AuditQuery(since: since, actor: actor, session: session)
+            #expect(
+              try store.audit(matching: query, limit: limit)
+                == oracle.audit(matching: query, limit: limit), "\(query), limit \(limit)")
+          }
+        }
+      }
+    }
   }
 }
 
