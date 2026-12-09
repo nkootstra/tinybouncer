@@ -30,7 +30,8 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   and `filter resume`, and the tools `set_mode`, `pause_filter` and `resume_filter`. It exports
   the rules as a rules file and imports one, all its new rules as one change through the gate:
   `tinybouncer rules export` and `rules import`, and the tools `export_rules` and `import_rules`.
-  The audit log is kept in memory for now and holds the latest 10,000 entries.
+  The audit log holds the latest 10,000 entries, dropping the oldest as new ones are recorded:
+  in memory for now, and in the policy database once the system extension uses it.
 - **A person can shut agents out.** With agent access off, the service answers no call from the
   MCP server, reads included. Turning it off tightens and is made at once; turning it on again
   needs a person: `tinybouncer agents off` and `agents on`. When the saved policy cannot be read,
