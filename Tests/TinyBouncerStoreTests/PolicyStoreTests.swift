@@ -61,6 +61,14 @@ private let firstCommit = PolicyCommit(
           enabled: false, notes: "Changed"))),
     proposal(14, .setMode(.silentAllow)),
     proposal(15, .pauseFilter(minutes: 30)),
+    ProposalRecord(
+      id: id(16),
+      changes: [
+        .addRule(NewRule(definition: definition(.allow, host: "imported.example.com"))),
+        .addRule(NewRule(definition: definition(.deny, host: "imported.example.net"))),
+      ],
+      rationale: "Shared file", requester: agent, origin: .import, createdAt: start,
+      expiresAt: start + Proposal.lifetime),
   ],
   appendedAudit: [
     AuditEntry(
@@ -75,6 +83,14 @@ private let firstCommit = PolicyCommit(
     AuditEntry(
       id: id(25), at: start, actor: AuditActor(identity: agent.identity, role: .agent),
       action: .setMode, result: .applied, beforeMode: .alert, afterMode: .silentDeny),
+    {
+      var entry = AuditEntry(
+        id: id(28), at: start, actor: AuditActor(identity: agent.identity, role: .agent),
+        action: .importRules, result: .proposed, proposalID: id(16))
+      entry.added = 2
+      entry.skipped = 1
+      return entry
+    }(),
     AuditEntry(
       id: id(26), at: start, actor: AuditActor(identity: person.identity, role: .editor),
       action: .pauseFilter, result: .applied, beforeFilter: .running,
@@ -513,6 +529,35 @@ private func listings(of service: PolicyService) async throws -> [Result<
     let expired = try await listings(of: later)
     #expect(expired != before)
     #expect(try await listings(of: try files.service(at: start + Proposal.lifetime)) == expired)
+  }
+}
+
+/// A proposal to import keeps what it is across a restart: approved by a person on a service
+/// started from the file, its rules are marked as imported, not as the agent's.
+@Test func anImportProposalKeepsItsOriginAcrossARestart() async throws {
+  try await withAwaitingTemporaryDirectory { directory async throws in
+    let files = Restartable(path: path(in: directory))
+    let file = RulesFile(rules: [
+      RulesFile.Entry(definition: definition(.allow, host: "a.example")),
+      RulesFile.Entry(definition: definition(.deny, host: "b.example")),
+    ])
+    guard
+      case .success(.imported(let outcome)) = try await send(
+        .importRules(file), as: agent, to: try files.service(at: start)),
+      let proposal = outcome.proposal
+    else {
+      Issue.record("The import was not proposed")
+      return
+    }
+    guard
+      case .success(.resolution(let approval)) = try await send(
+        .approveProposal(id: proposal.id), as: person, to: try files.service(at: start))
+    else {
+      Issue.record("The import could not be approved")
+      return
+    }
+    #expect(approval.rules.count == 2)
+    #expect(approval.rules.allSatisfy { $0.origin == .import && $0.createdBy == "example-agent" })
   }
 }
 

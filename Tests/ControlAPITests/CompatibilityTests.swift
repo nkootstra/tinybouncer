@@ -33,7 +33,7 @@ private let openDefinitions: Set<String> = [
   "ChangeOutcome", "Proposal", "ProposalResolution", "AuditEntry", "AuditActor",
   "CallerIdentity", "CallerUser", "CallerCode", "CallerObserved", "CallerExecutable",
   "VerdictExplanation", "ExplainedRule",
-  "RulesExport",
+  "RulesExport", "ImportOutcome",
 ]
 
 private func definitions() throws -> [String: JSON] {
@@ -258,6 +258,9 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
   case .success(.change(let outcome)):
     outcome.status.isUnknown || outcome.effect?.isUnknown == true
       || outcome.mode?.isUnknown == true || outcome.filter?.isUnknown == true
+      || outcome.proposal?.carriesUnknown == true
+  case .success(.imported(let outcome)):
+    outcome.status.isUnknown || outcome.effect?.isUnknown == true
       || outcome.proposal?.carriesUnknown == true
   case .success(.proposals(let proposals)): proposals.contains(where: \.carriesUnknown)
   case .success(.proposal(let proposal)): proposal.carriesUnknown

@@ -30,6 +30,8 @@ private func sampleRequest(for call: ControlCall) -> ControlRequest {
   case .explainVerdict:
     .explainVerdict(connection: DescribedConnection(hostname: "example.com", port: 443))
   case .exportRules: .exportRules
+  case .importRules:
+    .importRules(RulesFile(rules: [RulesFile.Entry(definition: sampleDefinition(action: .deny))]))
   }
 }
 

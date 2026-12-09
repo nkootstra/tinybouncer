@@ -155,9 +155,11 @@ package func authorize(
 /// Decides whether `changes`, asked for together by `requester`, are made on the authority of
 /// `authority` as one unit: all of them are made, or all are filed in one proposal, or the caller
 /// is refused; never some of them. The unit needs what its `effect` needs, as `authorize` for one
-/// change does.
+/// change does. The rules it makes have `origin` when it is set, such as `import`, and otherwise
+/// the requester's: `agent` below editor, `user` from it.
 package func authorize(
-  _ changes: [PolicyChange], authority: CallerRole, requester: Caller, on state: PolicyState
+  _ changes: [PolicyChange], authority: CallerRole, requester: Caller, origin: RuleOrigin? = nil,
+  on state: PolicyState
 ) -> Authorization<[AuthorizedChange]> {
   let needed: CallerRole =
     switch effect(of: changes, on: state) {
@@ -170,7 +172,7 @@ package func authorize(
   return .apply(
     changes.map { change in
       AuthorizedChange(
-        change: change, origin: requester.role >= .editor ? .user : .agent,
+        change: change, origin: origin ?? (requester.role >= .editor ? .user : .agent),
         createdBy: requester.identity.name)
     })
 }

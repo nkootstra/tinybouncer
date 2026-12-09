@@ -24,6 +24,7 @@ private let permitted: [ControlCall: Set<CallerRole>] = [
   .resumeFilter: [.agent, .operator, .editor, .admin],
   .explainVerdict: [.reader, .agent, .operator, .editor, .admin],
   .exportRules: [.reader, .agent, .operator, .editor, .admin],
+  .importRules: [.agent, .operator, .editor, .admin],
 ]
 
 /// One request for each call. The switch has no default, so a new call does not compile until it
@@ -76,6 +77,17 @@ func sampleRequest(for call: ControlCall) -> ControlRequest {
         hostname: "api.example.com", address: InternetAddress("192.0.2.7"), port: 443,
         protocol: .udp, direction: .incoming, owner: .system))
   case .exportRules: .exportRules
+  case .importRules:
+    .importRules(
+      RulesFile(rules: [
+        RulesFile.Entry(
+          definition: RuleDefinition(
+            process: .codeID("ABCDE12345/com.example.app"), owner: .me,
+            remote: .domain("example.com"), ports: .only([PortRange(443)]), protocol: .tcp,
+            direction: .outgoing, action: .deny, priority: .normal),
+          notes: "Sample", enabled: false,
+          lifetime: .until(Date(timeIntervalSince1970: 1_790_000_000)))
+      ]), rationale: "Shared by a colleague", dryRun: true)
   }
 }
 
