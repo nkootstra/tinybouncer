@@ -11,8 +11,9 @@ struct StatusCommand: ClientCommand {
 
   @OptionGroup var format: FormatOptions
 
-  func run(client: ControlClient, output: Output) async throws(ControlError) {
+  func run(client: ControlClient, output: Output) async throws(ControlError) -> Int32 {
     let status = try await client.status()
     try output.show(.status(status), text: TerminalText.table(status.rows))
+    return ExitStatus.success
   }
 }

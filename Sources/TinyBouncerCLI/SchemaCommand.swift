@@ -18,8 +18,9 @@ struct SchemaCommand: ClientCommand {
 
   @OptionGroup var format: FormatOptions
 
-  func run(client: ControlClient, output: Output) async throws(ControlError) {
+  func run(client: ControlClient, output: Output) async throws(ControlError) -> Int32 {
     let schema = rulesFile ? rulesFileSchema() : controlAPISchema()
     output.write(String(decoding: schema, as: UTF8.self))
+    return ExitStatus.success
   }
 }

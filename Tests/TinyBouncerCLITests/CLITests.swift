@@ -7,51 +7,6 @@ import TinyBouncerCLI
 import TinyBouncerClient
 import TinyBouncerCore
 
-/// Collects what the CLI writes to one stream.
-private final class Capture: Sendable {
-  private let buffer = Mutex("")
-
-  var text: String { buffer.withLock { $0 } }
-
-  func append(_ text: String) {
-    buffer.withLock { $0 += text }
-  }
-}
-
-private struct Outcome {
-  var exitCode: Int32
-  var stdout: String
-  var stderr: String
-}
-
-private let demo = ControlClient.fake(.cli)
-private let noExtension = ControlClient.system()
-
-private func invoke(
-  _ arguments: [String], tool: CommandLineTool = .tinybouncer, client: ControlClient = demo,
-  terminal: Bool = true
-) async -> Outcome {
-  let stdout = Capture()
-  let stderr = Capture()
-  let console = Console(
-    isTerminal: terminal, standardOutput: stdout.append, standardError: stderr.append)
-  let code = await run(
-    arguments: arguments, console: console, tool: tool, client: { _ in client },
-    serveMCP: { _ in
-      Issue.record("Only `tinybouncer mcp` serves MCP")
-      return 1
-    })
-  return Outcome(exitCode: code, stdout: stdout.text, stderr: stderr.text)
-}
-
-private func decode<Value: Decodable>(_ type: Value.Type, from text: String) throws -> Value {
-  try JSONDecoder().decode(type, from: Data(text.utf8))
-}
-
-private func demoRuleID(_ last: Int) -> UUID {
-  UUID(uuidString: String(format: "6F0C6E2A-0B1D-4B8E-9C11-%012d", last))!
-}
-
 private let demoStatus = """
   Filter           running
   Mode             alert
@@ -135,9 +90,7 @@ func ruleFiltersMapOntoRuleQuery(flags: [String], expected: [Int]) async throws 
   ], [true, false])
 func schemaPrintsTheCommittedFile(command: ([String], String), terminal: Bool) async throws {
   let (arguments, path) = command
-  let committed = URL(filePath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    .appending(path: path)
+  let committed = repositoryRoot.appending(path: path)
   let outcome = await invoke(arguments, client: noExtension, terminal: terminal)
   #expect(outcome.exitCode == 0)
   #expect(Data(outcome.stdout.utf8) == (try Data(contentsOf: committed)))
@@ -218,15 +171,6 @@ func withoutTheExtensionNothingReachesStdout(arguments: [String]) async throws {
   #expect(json.exitCode == 5)
   #expect(json.stdout.isEmpty)
   #expect(try decode(ControlError.self, from: json.stderr) == .unavailable)
-}
-
-/// The service on the other end of the transport, answering every request with the same result.
-private struct StubTransport: ControlTransport {
-  let result: Result<ControlResponse, ControlError>
-
-  func send(_ request: Data) async throws(ControlError) -> Data {
-    try! JSONEncoder().encode(ResponseEnvelope(result))
-  }
 }
 
 /// A client whose answers say which caller kind it was made for.
@@ -481,16 +425,6 @@ private let hostile = Rule(
   notes: "line one\r\nline two\u{202E}\u{2028}" + String(repeating: "x", count: 10_000),
   createdBy: "test", createdAt: Date(timeIntervalSince1970: 1_790_000_000))
 
-private func unsafeScalars(in text: String) -> [Unicode.Scalar] {
-  text.unicodeScalars.filter {
-    switch $0.properties.generalCategory {
-    case .control: $0 != "\n"
-    case .format, .lineSeparator, .paragraphSeparator: true
-    default: false
-    }
-  }
-}
-
 /// Process paths and notes come from whoever made the rule; on a terminal they must not move the
 /// cursor, set the title or start new lines, and cannot grow without bound.
 @Test func hostileRuleTextIsEscapedOnATerminal() async {
@@ -559,61 +493,6 @@ func humanOutputForOtherForms(arguments: [String], response: ControlResponse, ex
   let outcome = await invoke(arguments, client: client)
   #expect(outcome.exitCode == 0)
   #expect(outcome.stdout == expected)
-}
-
-private let readme = URL(filePath: #filePath)
-  .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-  .appending(path: "README.md")
-
-/// A command line from a `sh` block in the README that runs `tinybouncer` or `tinybouncer-demo`,
-/// by path or through `swift run`.
-private struct ReadmeCommand {
-  var tool: CommandLineTool
-  var arguments: [String]
-}
-
-/// Lines are split on whitespace only: the examples are meant to be copied, so they stay that
-/// simple. `mcp` is left out because it serves until standard input closes.
-private func readmeCommands() throws -> [ReadmeCommand] {
-  var commands: [ReadmeCommand] = []
-  var fence: Substring?
-  for line in try String(contentsOf: readme, encoding: .utf8).split(separator: "\n") {
-    if line.hasPrefix("```") {
-      fence = fence == nil ? line : nil
-      continue
-    }
-    guard fence == "```sh" else { continue }
-    var words = line.split(whereSeparator: \.isWhitespace).map(String.init)
-    if words.starts(with: ["swift", "run"]) {
-      words = Array(words.dropFirst(2).drop { $0.hasPrefix("-") })
-    }
-    let tool: CommandLineTool
-    switch words.first?.split(separator: "/").last {
-    case "tinybouncer": tool = .tinybouncer
-    case "tinybouncer-demo": tool = .demo
-    default: continue
-    }
-    guard words.dropFirst().first != "mcp" else { continue }
-    commands.append(ReadmeCommand(tool: tool, arguments: Array(words.dropFirst())))
-  }
-  return commands
-}
-
-/// A renamed command or flag in the README fails here instead of on a reader's machine. Every
-/// `tinybouncer-demo` example must succeed against the fake extension, and every `tinybouncer`
-/// example must fail the way it does until the system extension exists: not running, exit 5.
-@Test func readmeExamplesExitAsDocumented() async throws {
-  let commands = try readmeCommands()
-  #expect(commands.contains { $0.tool == .demo && $0.arguments == ["status"] })
-  #expect(commands.contains { $0.tool == .tinybouncer })
-  for command in commands {
-    let isDemo = command.tool == .demo
-    let outcome = await invoke(
-      command.arguments, tool: command.tool, client: isDemo ? demo : noExtension)
-    #expect(
-      outcome.exitCode == (isDemo ? 0 : 5),
-      "\(command.tool) \(command.arguments.joined(separator: " ")): \(outcome.stderr)")
-  }
 }
 
 /// Passes requests on to a demo client and keeps every request envelope it carried.
