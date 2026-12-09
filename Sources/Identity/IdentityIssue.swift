@@ -57,6 +57,10 @@ public enum IdentityIssue: Hashable, Sendable {
   case debugged
   /// The connection came with no audit token, so the process could not be looked up reliably.
   case tokenMissing
+  /// The lookup failed with an error none of the other issues names. `status` is the code the
+  /// system reported, such as an `OSStatus` on macOS: a number, safe to log, and the only detail
+  /// kept.
+  case lookupFailed(status: Int32)
 
   /// How much an issue weighs.
   public enum Severity: Hashable, Sendable {
@@ -71,7 +75,7 @@ public enum IdentityIssue: Hashable, Sendable {
     switch self {
     case .signatureInvalid, .changedOnDisk, .executableUnreadable, .processGone, .unsigned,
       .appleIdentifierNotPlatform, .identityChangedSinceRule, .interpreter, .debugged,
-      .tokenMissing:
+      .tokenMissing, .lookupFailed:
       .blocksTrust
     // The hash names ad-hoc code exactly; nobody vouching for it is worth saying, not disqualifying.
     case .adHocOnly:

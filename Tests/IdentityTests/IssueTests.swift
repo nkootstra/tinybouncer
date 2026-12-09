@@ -53,6 +53,8 @@ struct IssueCase: Sendable, CustomTestStringConvertible {
   IssueCase("changed on disk", .failed(.changedOnDisk), [.changedOnDisk]),
   IssueCase("unreadable executable", .failed(.executableUnreadable), [.executableUnreadable]),
   IssueCase("no audit token", .failed(.tokenMissing), [.tokenMissing]),
+  IssueCase(
+    "unnamed lookup error", .failed(.lookupFailed(status: -67048)), [.lookupFailed(status: -67048)]),
   IssueCase("unsigned, as a failure", .failed(.unsigned), [.unsigned]),
   // What the identity itself says.
   IssueCase("unsigned", resolved(code(.unsigned, cdhash: nil)), [.unsigned]),
@@ -131,7 +133,7 @@ func issuesAreFound(_ issueCase: IssueCase) {
     .signatureInvalid, .changedOnDisk, .executableUnreadable, .processGone, .unsigned,
     .appleIdentifierNotPlatform, .identityChangedSinceRule(old: app, new: zsh),
     .cdhashChangedSinceRule(old: hashA, new: hashB, anchor: .adHoc), .interpreter(name: "zsh"),
-    .debugged, .tokenMissing,
+    .debugged, .tokenMissing, .lookupFailed(status: -67048),
   ]
   let informational: [IdentityIssue] =
     [.adHocOnly]
