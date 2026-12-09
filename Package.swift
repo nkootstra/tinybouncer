@@ -14,6 +14,9 @@ let package = Package(
     .library(name: "PolicyService", targets: ["PolicyService"]),
     .library(name: "ControlClient", targets: ["ControlClient"]),
   ],
+  dependencies: [
+    .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2")
+  ],
   targets: [
     .target(name: "TinyBouncerCore", swiftSettings: settings),
     .target(name: "ControlAPI", dependencies: ["TinyBouncerCore"], swiftSettings: settings),
