@@ -12,6 +12,7 @@ private let permitted: [ControlCall: Set<CallerRole>] = [
   .listRules: [.reader, .agent, .operator, .editor, .admin],
   .getRule: [.reader, .agent, .operator, .editor, .admin],
   .addRule: [.agent, .operator, .editor, .admin],
+  .removeRule: [.agent, .operator, .editor, .admin],
   .listProposals: [.reader, .agent, .operator, .editor, .admin],
   .getProposal: [.reader, .agent, .operator, .editor, .admin],
   .approveProposal: [.editor, .admin],
@@ -37,6 +38,8 @@ func sampleRequest(for call: ControlCall) -> ControlRequest {
         lifetime: .until(Date(timeIntervalSince1970: 1_790_000_000)), enabled: false,
         notes: "Sample"),
       rationale: "Needed for the sample", dryRun: true)
+  case .removeRule:
+    .removeRule(id: UUID(), ifRevision: 3, rationale: "No longer needed", dryRun: true)
   case .listProposals: .listProposals(ProposalQuery())
   case .getProposal: .getProposal(id: UUID())
   case .approveProposal: .approveProposal(id: UUID())

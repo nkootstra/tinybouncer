@@ -23,12 +23,14 @@ less than its sender meant.
 - No request carries a rule record. A rule a client sends is a `RuleDefinition`, inside a write
   such as `addRule`, which names only what the caller may decide: the definition, `lifetime`,
   `enabled`, `notes`, a `rationale` and `dryRun`. An id, origin, author, date, revision, profile or
-  approval is an unknown field. `notes` may hold at most 1,000 Unicode scalars and `rationale` 500;
+  approval is an unknown field. `removeRule` names the rule's `id` and `ifRevision`, the revision
+  the caller saw, which is required, besides `rationale` and `dryRun`. `notes` may hold at most 1,000 Unicode scalars and `rationale` 500;
   more is `invalidRequest`, checked after the caller's role, and the schema states the same caps
   as `maxLength`.
 
 Tests: `requestsWithUnknownOrMissingFieldsAreRefused`, `unknownCallsAreUnsupported` and
-`addRuleRefusesWhatACallerMayNotSay` in `RequestCodingTests.swift`; `longTextIsRefusedAtTheCap`
+`addRuleRefusesWhatACallerMayNotSay` and `removeRuleRefusesWhatACallerMayNotSay` in
+`RequestCodingTests.swift`; `longTextIsRefusedAtTheCap`
 in `AddRuleTests.swift` and `schemaCapsWhatTheServiceCaps` in `SchemaTests.swift`;
 `malformedRequestEnvelopesAreRefused` and `requestForAnotherAPIVersionIsUnsupported` in
 `EnvelopeTests.swift`;
@@ -59,7 +61,7 @@ A client reads an answer from a newer service as far as it can.
   at a string place is `{"type": "string"}`, an unknown `filter` or change is `{}`.
 - An error code the client does not know, or a known one whose details it cannot read, becomes
   `unrecognized` with that code. The codes are `notPermitted`, `notFound`, `alreadyExists`,
-  `tooManyProposals`, `notPending`, `invalidRequest`, `unavailable`, `unsupportedVersion` and
+  `revisionConflict`, `tooManyProposals`, `notPending`, `invalidRequest`, `unavailable`, `unsupportedVersion` and
   `unsupportedCall`. A change that needs a person is not an error: it is an answer whose
   `status` is `proposed`.
 - Call names in `getCapabilities` that the client does not know are skipped.
@@ -87,13 +89,14 @@ rule without a criterion it did not know would show a broader rule than the one 
 rule fails the call that returned it with the client-side error `undecodableAnswer`, the whole call
 and not just that rule; other calls keep working.
 
-A change in a proposal is closed the same way, at every level, its definition included, but it
-does not fail the call: a change with a key or value the client does not know, of any shape, is
+A change in a proposal is closed the same way, at every level, its definition included, and each
+kind of change refuses the keys of every other kind, but it does not fail the call: a change with a key or value the client does not know, of any shape, is
 kept as `unknown` as a whole. It is never shown as a smaller change than the one a person would
 approve, and the rest of the proposal still reads.
 
 Tests: `rejectsUnknownKeysInARuleDefinition`, `rejectsMalformedRuleValues` and
 `ignoresUnknownKeysBesideARuleDefinition` in `RuleCodingTests.swift`;
+`changesKeepTheirWireSpelling` in `RequestCodingTests.swift`;
 `schemaAndDecoderAgreeOnEveryExtension` in `CompatibilityTests.swift` for changes.
 
 ## Rules files

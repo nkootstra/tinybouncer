@@ -87,16 +87,47 @@ private func openness(_ verdict: Evaluation.Verdict) -> Int {
   }
 }
 
+/// A change to try, named for the case it stands for, so the counts below can say which cases
+/// were exercised.
+private struct Trial {
+  let name: String
+  let change: PolicyChange
+}
+
+/// A random change against `rules`: a new rule, or the removal of one that is there, at the
+/// revision it has. Removals name the action of the rule they remove, so each action is counted
+/// on its own.
+private func randomTrial(_ generator: inout SeededGenerator, rules: [Rule]) -> Trial {
+  if rules.isEmpty || Bool.random(using: &generator) {
+    let new = NewRule(
+      definition: randomDefinition(&generator), lifetime: randomLifetime(&generator),
+      enabled: Int.random(in: 0..<10, using: &generator) > 0)
+    return Trial(name: "add \(new.definition.action)", change: .addRule(new))
+  }
+  let rule = generator.pick(rules)
+  return Trial(
+    name: "remove \(rule.definition.action)",
+    change: .removeRule(id: rule.id, ifRevision: rule.revision))
+}
+
+/// How often a case was tried, and how often some connection got a verdict further up or down
+/// deny < ask < allow because of it.
+private struct Counts {
+  var tried = 0
+  var raised = 0
+  var lowered = 0
+}
+
 /// The oracle for `effect`: for random rules, modes, filter states, connections and times, a
 /// change the gate calls tightening never lets a connection further up deny < ask < allow than
 /// before. The change is made through `authorize` and `PolicyState.apply`, the only way a change
-/// reaches the rules. Checked by hand to fail when `effect` calls adding an allow rule tightening.
+/// reaches the rules. Checked by hand to fail when `effect` calls adding an allow rule, or
+/// removing a deny or ask rule, tightening.
 @Test func tighteningChangesNeverLetMoreThrough() throws {
   var generator = SeededGenerator(state: 0x6761_7465_6F72_6163)
   var classified: [ChangeEffect: Int] = [:]
-  var tightened = 0
-  var widened = 0
-  let trials = 2000
+  var counts: [String: Counts] = [:]
+  let trials = 4000
   for trial in 0..<trials {
     let mode = generator.pick(OperationMode.allCases)
     let filter = generator.pick([FilterState.running, .running, .off, .paused(until: start)])
@@ -105,10 +136,8 @@ private func openness(_ verdict: Evaluation.Verdict) -> Int {
       rules: (0..<Int.random(in: 0...8, using: &generator)).map { _ in randomRule(&generator) },
       filter: filter, mode: mode, activeProfile: activeProfile, extensionHealth: .healthy,
       productVersion: "0.1.0")
-    let change = PolicyChange.addRule(
-      NewRule(
-        definition: randomDefinition(&generator), lifetime: randomLifetime(&generator),
-        enabled: Int.random(in: 0..<10, using: &generator) > 0))
+    let attempt = randomTrial(&generator, rules: state.rules)
+    let change = attempt.change
     let classification = effect(of: change, on: state)
     classified[classification, default: 0] += 1
 
@@ -127,29 +156,37 @@ private func openness(_ verdict: Evaluation.Verdict) -> Int {
       guard case .alreadyExists = error else { throw error }
       continue
     }
+    counts[attempt.name, default: Counts()].tried += 1
     let snapshots = [state, after].map {
       PolicySnapshot(
         rules: $0.rules, activeProfile: activeProfile, mode: mode, filter: filter,
         generation: trial)
     }
+    var raised = false
+    var lowered = false
     for connection in connections {
       let now = moment(&generator)
       let before = openness(snapshots[0].evaluate(connection, at: now).verdict)
       let changed = openness(snapshots[1].evaluate(connection, at: now).verdict)
       if classification == .tightening {
         #expect(
-          changed <= before, "\(change) let \(connection) through more in \(mode), \(filter)")
-        if changed < before { tightened += 1 }
-      } else if changed > before {
-        widened += 1
+          changed <= before,
+          "\(attempt.name): \(change) let \(connection) through more in \(mode), \(filter)")
       }
+      raised = raised || changed > before
+      lowered = lowered || changed < before
     }
+    if raised { counts[attempt.name, default: Counts()].raised += 1 }
+    if lowered { counts[attempt.name, default: Counts()].lowered += 1 }
   }
   // Guards against a generator change that quietly stops making changes that matter: both
-  // classifications occur, tightening changes do tighten, and widening ones do widen, which is
-  // what lets a wrong classification fail the expectation above.
-  #expect(classified.values.allSatisfy { $0 > trials / 10 })
+  // classifications occur, every case called tightening does tighten, and every case called
+  // widening does widen, which is what lets a wrong classification fail the expectation above.
   #expect(classified.count == 2)
-  #expect(tightened > trials / 20)
-  #expect(widened > trials / 20)
+  for name in ["add deny", "remove allow"] {
+    #expect(counts[name, default: Counts()].lowered > 5, "\(name) never tightened")
+  }
+  for name in ["add allow", "add ask", "remove deny", "remove ask"] {
+    #expect(counts[name, default: Counts()].raised > 5, "\(name) never widened")
+  }
 }
