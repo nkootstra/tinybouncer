@@ -30,18 +30,6 @@ enum EnabledFilter: EnumerableFlag {
   }
 }
 
-/// `--approved` or `--unapproved`: either sets `RuleQuery.approved`, neither leaves it unset.
-enum ApprovedFilter: EnumerableFlag {
-  case approved, unapproved
-
-  static func help(for value: Self) -> ArgumentHelp? {
-    switch value {
-    case .approved: "Only rules a person has accepted."
-    case .unapproved: "Only rules waiting for a person's approval, such as agent proposals."
-    }
-  }
-}
-
 struct ListRulesCommand: ClientCommand {
   static let configuration = CommandConfiguration(
     commandName: "list",
@@ -55,13 +43,10 @@ struct ListRulesCommand: ClientCommand {
   var origin: RuleOrigin?
 
   @Flag var enabled: EnabledFilter?
-  @Flag var approved: ApprovedFilter?
   @OptionGroup var format: FormatOptions
 
   func run(client: ControlClient, output: Output) async throws(ControlError) {
-    let query = RuleQuery(
-      action: action, origin: origin, enabled: enabled.map { $0 == .enabled },
-      approved: approved.map { $0 == .approved })
+    let query = RuleQuery(action: action, origin: origin, enabled: enabled.map { $0 == .enabled })
     let rules = try await client.rules(query: query)
     try output.show(.rules(rules), text: Self.text(for: rules))
   }
@@ -77,18 +62,12 @@ struct ListRulesCommand: ClientCommand {
         + rules.map { rule in
           let definition = rule.definition
           return [
-            rule.id.uuidString, definition.action.rawValue, state(of: rule),
+            rule.id.uuidString, definition.action.rawValue, rule.enabled ? "active" : "disabled",
             process(of: definition), remote(definition.remote), ports(definition.ports),
             definition.protocol.rawValue, definition.direction.rawValue, rule.origin.rawValue,
             rule.notes,
           ]
         })
-  }
-
-  private static func state(of rule: Rule) -> String {
-    let words = [rule.enabled ? nil : "disabled", rule.approved ? nil : "unapproved"]
-      .compactMap { $0 }
-    return words.isEmpty ? "active" : words.joined(separator: ", ")
   }
 
   private static func process(of definition: RuleDefinition) -> String {

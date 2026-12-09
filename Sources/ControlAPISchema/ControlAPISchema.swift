@@ -85,7 +85,6 @@ extension RuleQuery: JSONSchemaDescribing {
       "action": .ref(RuleAction.self),
       "origin": .ref(RuleOrigin.self),
       "enabled": .boolean,
-      "approved": .boolean,
     ]).described("Only rules whose fields equal every criterion given; empty means all rules.")
   }
 }
@@ -247,15 +246,14 @@ extension Rule: JSONSchemaDescribing {
         "lifetime": .ref(RuleLifetime.self),
         "profile": .string,
         "enabled": .boolean,
-        "approved": .boolean,
         "origin": .ref(RuleOrigin.self),
         "notes": .string,
         "createdBy": .string,
         "createdAt": .dateTime,
       ],
       required: [
-        "id", "revision", "definition", "lifetime", "enabled", "approved", "origin", "notes",
-        "createdBy", "createdAt",
+        "id", "revision", "definition", "lifetime", "enabled", "origin", "notes", "createdBy",
+        "createdAt",
       ]
     ).described(
       "The service's record of a firewall rule: its definition and what is kept about it.")

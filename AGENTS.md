@@ -10,9 +10,10 @@ no system extension, and the parts marked "planned" do not exist.
 - TinyBouncerCore (`Sources/TinyBouncerCore`): rule model, matcher and precedence. A
   `RuleDefinition` holds everything that decides traffic (process, via, owner, remote, ports,
   protocol, direction, action, priority) and is what matching and precedence look at; a `Rule` is
-  the service's record around it (id, revision, lifetime, profile, enabled, approved, origin,
-  notes, who made it and when), with the criteria under `"definition"` in JSON. New criteria go in
-  the definition. No OS networking imports; builds on macOS and Linux.
+  the service's record around it (id, revision, lifetime, profile, enabled, origin, notes, who
+  made it and when), with the criteria under `"definition"` in JSON. New criteria go in the
+  definition. A rule has no approval flag: a change waiting for a person will be a proposal of its
+  own (planned). No OS networking imports; builds on macOS and Linux.
 - ControlAPI (`Sources/ControlAPI`): the versioned Control API's wire types, the caller roles and
   the role each call needs. Foundation and TinyBouncerCore only; builds on macOS and Linux.
 - ControlAPISchema (`Sources/ControlAPISchema`): the JSON Schema of the Control API,

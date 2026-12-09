@@ -36,7 +36,7 @@ public enum PrecedenceStep: String, Hashable, Sendable, Codable, CaseIterable {
 /// The outcome of deciding a connection against a set of rules: which rule wins, and the
 /// precedence step that made it beat the runner-up, so a verdict can be explained.
 ///
-/// Only rules that are `enabled` and `approved` and match the connection take part. The outcome
+/// Only rules that are `enabled` and match the connection take part. The outcome
 /// does not depend on the order of the rules.
 public enum Decision: Hashable, Sendable {
   /// No rule covers the connection.
@@ -50,7 +50,7 @@ public enum Decision: Hashable, Sendable {
     // One pass keeping the best two, so deciding never sorts or allocates.
     var best: Rule?
     var second: Rule?
-    for rule in rules where rule.enabled && rule.approved && rule.definition.matches(connection) {
+    for rule in rules where rule.enabled && rule.definition.matches(connection) {
       guard let leader = best else {
         best = rule
         continue
