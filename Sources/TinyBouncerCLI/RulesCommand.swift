@@ -54,20 +54,31 @@ struct ListRulesCommand: ClientCommand {
   private static func text(for rules: [Rule]) -> String {
     guard !rules.isEmpty else { return "No rules.\n" }
     let header = [
-      "ID", "ACTION", "STATE", "PROCESS", "REMOTE", "PORTS", "PROTOCOL", "DIRECTION", "ORIGIN",
-      "NOTES",
+      "ID", "ACTION", "PRIORITY", "STATE", "PROCESS", "REMOTE", "TRAFFIC", "ORIGIN", "NOTES",
     ]
     return TerminalText.table(
       [header]
         + rules.map { rule in
           let definition = rule.definition
           return [
-            rule.id.uuidString, definition.action.rawValue, rule.enabled ? "active" : "disabled",
-            process(of: definition), remote(definition.remote), ports(definition.ports),
-            definition.protocol.rawValue, definition.direction.rawValue, rule.origin.rawValue,
-            rule.notes,
+            rule.id.uuidString, definition.action.rawValue,
+            // Only high is shown, so the rules that beat all others stand out.
+            definition.priority == .high ? "high" : "", rule.enabled ? "active" : "disabled",
+            process(of: definition), remote(definition.remote), traffic(of: definition),
+            rule.origin.rawValue, rule.notes,
           ]
         })
+  }
+
+  /// Protocol, direction and ports in one cell, such as `tcp out 443` or `any in+out any`.
+  private static func traffic(of definition: RuleDefinition) -> String {
+    let direction =
+      switch definition.direction {
+      case .outgoing: "out"
+      case .incoming: "in"
+      case .both: "in+out"
+      }
+    return "\(definition.protocol.rawValue) \(direction) \(ports(definition.ports))"
   }
 
   private static func process(of definition: RuleDefinition) -> String {

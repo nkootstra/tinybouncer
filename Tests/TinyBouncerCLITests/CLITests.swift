@@ -63,12 +63,12 @@ private let demoStatus = """
   """
 
 private let demoRules = """
-  ID                                    ACTION  STATE     PROCESS                      REMOTE                       PORTS   PROTOCOL  DIRECTION  ORIGIN     NOTES
-  6F0C6E2A-0B1D-4B8E-9C11-000000000001  allow   active    TEAMID/com.example.browser   any                          80,443  tcp       outgoing   user       Web browsing
-  6F0C6E2A-0B1D-4B8E-9C11-000000000002  deny    active    any                          domain tracking.example.net  any     any       both       blocklist
-  6F0C6E2A-0B1D-4B8E-9C11-000000000003  allow   active    TEAMID/com.example.app       192.0.2.0/24                 8443    tcp       outgoing   alert
-  6F0C6E2A-0B1D-4B8E-9C11-000000000004  allow   active    /usr/local/bin/example-sync  api.example.org              443     tcp       outgoing   agent      Suggested by an agent
-  6F0C6E2A-0B1D-4B8E-9C11-000000000005  deny    disabled  any                          2001:db8::/32                any     udp       incoming   import
+  ID                                    ACTION  PRIORITY  STATE     PROCESS                      REMOTE                       TRAFFIC         ORIGIN     NOTES
+  6F0C6E2A-0B1D-4B8E-9C11-000000000001  allow             active    TEAMID/com.example.browser   any                          tcp out 80,443  user       Web browsing
+  6F0C6E2A-0B1D-4B8E-9C11-000000000002  deny    high      active    any                          domain tracking.example.net  any in+out any  blocklist
+  6F0C6E2A-0B1D-4B8E-9C11-000000000003  allow             active    TEAMID/com.example.app       192.0.2.0/24                 tcp out 8443    alert
+  6F0C6E2A-0B1D-4B8E-9C11-000000000004  allow             active    /usr/local/bin/example-sync  api.example.org              tcp out 443     agent      Suggested by an agent
+  6F0C6E2A-0B1D-4B8E-9C11-000000000005  deny              disabled  any                          2001:db8::/32                udp in any      import
 
   """
 
@@ -542,8 +542,8 @@ private let unusualRule = Rule(
   (
     ["rules", "list"], .rules([unusualRule]),
     """
-    ID                                    ACTION  STATE     PROCESS                                         REMOTE         PORTS         PROTOCOL  DIRECTION  ORIGIN  NOTES
-    6F0C6E2A-0B1D-4B8E-9C11-000000000007  ask     disabled  TEAMID/com.example.app via /usr/libexec/helper  local network  53,8000-8100  udp       both       import
+    ID                                    ACTION  PRIORITY  STATE     PROCESS                                         REMOTE         TRAFFIC                  ORIGIN  NOTES
+    6F0C6E2A-0B1D-4B8E-9C11-000000000007  ask     high      disabled  TEAMID/com.example.app via /usr/libexec/helper  local network  udp in+out 53,8000-8100  import
 
     """
   ),
