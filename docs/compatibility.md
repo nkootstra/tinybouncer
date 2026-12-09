@@ -1,4 +1,4 @@
-# Compatibility of the Control API
+# Compatibility of the Control API and rules files
 
 A client and the service may come from different releases. The rule that lets them work together:
 what flows toward the service is strict, what flows from it is tolerant, and a rule's definition is
@@ -67,11 +67,38 @@ broader rule than the one in force. Such a rule fails the call that returned it 
 client-side error `undecodableAnswer`, the whole call and not just that rule; other calls keep
 working.
 
-The rules file will be strict in the same way, refusing the whole file over anything it does not
-understand. It is not built yet.
-
 Tests: `rejectsUnknownKeysInARuleDefinition`, `rejectsMalformedRuleValues` and
 `ignoresUnknownKeysBesideARuleDefinition` in `RuleCodingTests.swift`.
+
+## Rules files
+
+A `.tinybouncer-rules` file may be read by an older release than the one that wrote it, and an
+older reader cannot know what a newer key or value would have restricted. So a file is strict at
+every level, like a rule definition, and is refused as a whole, never one rule at a time: skipping
+a deny rule would let its traffic through.
+
+- The reader checks `format` (`"tinybouncer-rules"`) and then `formatVersion` before anything
+  else, so a file from a newer release is refused for its version rather than for the keys it
+  added.
+- A key this version does not know, at any level, is refused; so is a value it does not accept,
+  an explicit `null`, or more than 10,000 rules. The error names the place, such as
+  `rules[3].definition.remote`.
+- An entry holds only `definition`, `notes`, `enabled` and `lifetime`, and the lifetime is only
+  `forever` or `{"until": …}`. An id, origin, author, date, revision, profile, approval or a
+  lifetime tied to an app or a login is an unknown key or value, and refused.
+
+Every addition raises `formatVersion`: a new key at any level, a new value, and a new criterion or
+value in a rule definition, which a file shares with the Control API. An older reader must refuse
+what it does not understand, and the version lets it say why. A change that adds to the Control API
+without changing its version therefore still changes the file's.
+
+Tests: `rulesFilesAreRefusedWhole`, `aFileMayHoldTheMaximumNumberOfRules` and
+`entriesWithoutOptionalKeysTakeTheirDefaults` in `RulesFileTests.swift`;
+`everyRulesFileDefinitionIsClosed` and `rulesFileSchemaAndDecoderAgreeOnEveryExtension` in
+`CompatibilityTests.swift`, which adds an unknown key to every object and an unknown value at every
+listed one, `format` and `formatVersion` included, and checks that the schema in
+[`Schemas/tinybouncer-rules.schema.json`](../Schemas/tinybouncer-rules.schema.json) and the reader
+both refuse each.
 
 ## What changes the API version
 
@@ -106,4 +133,4 @@ and `controlErrorsMapToExitCodes` in `CLITests.swift`; `valuesFromANewerServiceA
 
 Every definition in the schema is listed as closed or open in `CompatibilityTests.swift`, and
 `everyDefinitionIsClosedOrOpen` checks that each one has that shape. A new definition fails the
-test until someone decides which it is.
+test until someone decides which it is. Every definition in the rules file's schema must be closed.

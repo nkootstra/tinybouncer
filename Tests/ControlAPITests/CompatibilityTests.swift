@@ -54,6 +54,22 @@ private func inlineSchemas(of schema: JSON) -> [[String: JSON]] {
   }
 }
 
+/// A rules file is closed everywhere: every object refuses unknown keys and no place has a branch
+/// for values a reader does not know, the document's own root included.
+@Test func everyRulesFileDefinitionIsClosed() throws {
+  let schema = try JSON(rulesFileSchema())
+  guard case .object(let root) = schema, case .object(let defs)? = root["$defs"] else {
+    throw SchemaViolation(description: "No $defs")
+  }
+  #expect(defs.count > 1)
+  for (name, definition) in defs.map({ ($0.key, $0.value) }) + [("root", schema)] {
+    let schemas = inlineSchemas(of: definition)
+    let objects = schemas.filter { $0["type"] == .string("object") }
+    #expect(objects.allSatisfy { $0["additionalProperties"] == .bool(false) }, "\(name)")
+    #expect(schemas.allSatisfy { $0["anyOf"] == nil }, "\(name)")
+  }
+}
+
 /// A request is checked strictly and a rule record is read tolerantly, so no request may carry a
 /// record: a rule a client sends is a `RuleDefinition`.
 @Test func noRequestCarriesARuleRecord() throws {
@@ -221,4 +237,13 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
     open.formUnion(positions.compactMap { $0.last?.description })
   }
   #expect(open.isSuperset(of: ["/filter", "/mode", "/extensionHealth", "/requiredRole"]))
+}
+
+/// A rules file is closed, so every extension of one is refused by the schema and the reader
+/// alike: an unknown key at any level, and an unknown value in place of every listed one,
+/// `format` and `formatVersion` included.
+@Test func rulesFileSchemaAndDecoderAgreeOnEveryExtension() throws {
+  let validator = try SchemaValidator(schema: JSON(rulesFileSchema()))
+  let open = try expectAgreement(on: sampleRulesFile, validator: validator) { _ in false }
+  #expect(open.isEmpty)
 }

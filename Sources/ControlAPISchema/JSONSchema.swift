@@ -47,6 +47,12 @@ struct JSONSchema: Sendable {
     JSONSchema(["type": "array", "items": items.json])
   }
 
+  static func array(of items: JSONSchema, atMost maximum: Int) -> JSONSchema {
+    var schema = array(of: items)
+    schema.keywords["maxItems"] = .integer(maximum)
+    return schema
+  }
+
   static func constant(_ value: String) -> JSONSchema {
     JSONSchema(["const": .string(value)])
   }
