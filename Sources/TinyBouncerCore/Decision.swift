@@ -71,8 +71,7 @@ public enum Decision: Hashable, Sendable {
     case (let winner?, nil):
       self = .onlyMatch(winner)
     case (let winner?, let runnerUp?):
-      let step = winner.contest(with: runnerUp)?.step ?? .ruleID
-      self = .won(winner, runnerUp: runnerUp, decidedBy: step)
+      self = .won(winner, runnerUp: runnerUp, decidedBy: Self.step(winner, beats: runnerUp))
     }
   }
 
@@ -82,6 +81,23 @@ public enum Decision: Hashable, Sendable {
     case .noMatch: nil
     case .onlyMatch(let entry), .won(let entry, _, _): entry
     }
+  }
+
+  /// Every entry among `entries` that covers `connection`, best first, ranked by the comparison
+  /// `init(for:among:)` decides with: the first is its winner and the second its runner-up. Sorts,
+  /// so it is for explaining a verdict, never for reaching one.
+  static func ranking(
+    for connection: ConnectionAttempt, among entries: some Sequence<PolicySnapshot.Entry>
+  ) -> [PolicySnapshot.Entry] {
+    entries.filter { $0.definition.matches(connection) }.sorted { $0.beats($1) }
+  }
+
+  /// The step on which `winner` beats `loser`, as `decidedBy` names it when the two are the best
+  /// and second best.
+  static func step(_ winner: PolicySnapshot.Entry, beats loser: PolicySnapshot.Entry)
+    -> PrecedenceStep
+  {
+    winner.contest(with: loser)?.step ?? .ruleID
   }
 }
 
