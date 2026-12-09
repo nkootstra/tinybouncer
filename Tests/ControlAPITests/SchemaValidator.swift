@@ -75,11 +75,15 @@ struct Validation {
   /// Where in the instance a value was checked against an `anyOf` that ends in a fallback for
   /// values this version does not know: any string, or anything at all.
   var openPositions: Set<[PathStep]> = []
+  /// The keys an object that refuses unknown keys may leave out, each as the path to its value
+  /// whether the instance has the key or not.
+  var optionalClosedKeys: Set<[PathStep]> = []
 
   mutating func formUnion(_ other: Validation) {
     taken.formUnion(other.taken)
     enumPositions.formUnion(other.enumPositions)
     openPositions.formUnion(other.openPositions)
+    optionalClosedKeys.formUnion(other.optionalClosedKeys)
   }
 }
 
@@ -203,9 +207,16 @@ struct SchemaValidator {
       } else {
         properties = [:]
       }
-      if case .array(let required)? = keywords["required"] {
-        for case .string(let name) in required where members[name] == nil {
-          throw fail("missing required \(name)")
+      var required: Set<String> = []
+      if case .array(let names)? = keywords["required"] {
+        for case .string(let name) in names {
+          guard members[name] != nil else { throw fail("missing required \(name)") }
+          required.insert(name)
+        }
+      }
+      if keywords["additionalProperties"] == .bool(false) {
+        for name in properties.keys where !required.contains(name) {
+          result.optionalClosedKeys.insert(position + [.key(name)])
         }
       }
       for (name, value) in members {

@@ -117,7 +117,7 @@ public struct RuleDefinition: Hashable, Sendable, Codable {
     try decoder.refuseKeys(except: CodingKeys.allCases)
     let values = try decoder.container(keyedBy: CodingKeys.self)
     process = try values.decode(ProcessMatch.self, forKey: .process)
-    via = try values.decodeIfPresent(ProcessMatch.self, forKey: .via)
+    via = try values.decodeUnlessAbsent(ProcessMatch.self, forKey: .via)
     owner = try values.decode(OwnerMatch.self, forKey: .owner)
     remote = try values.decode(RemoteMatch.self, forKey: .remote)
     ports = try values.decode(PortMatch.self, forKey: .ports)
