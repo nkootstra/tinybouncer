@@ -27,7 +27,9 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   `tinybouncer audit` lists the audit log. The MCP server has a tool for each of these except
   approving and rejecting a proposal, which only a person does. The Control API also sets the mode
   and pauses and resumes filtering, through the same gate: `tinybouncer mode set`, `filter pause`
-  and `filter resume`, and the tools `set_mode`, `pause_filter` and `resume_filter`.
+  and `filter resume`, and the tools `set_mode`, `pause_filter` and `resume_filter`. It exports
+  the rules as a rules file and imports one, all its new rules as one change through the gate:
+  `tinybouncer rules export` and `rules import`.
   The audit log is kept in memory for now and holds the latest 10,000 entries.
 - **The audit log says who, and how sure it is.** Each entry records the caller in three tiers:
   verified by the host (kind, name, a session per connection, and the user and code signature),
@@ -210,6 +212,8 @@ ID                                    ACTION  PRIORITY  STATE     PROCESS       
 | `tinybouncer rules update <id> --if-revision <n>` | Change a rule: `--enable`, `--disable`, `--notes <text>`, or `--file` with a JSON `set` object; proposed when it would let more traffic through |
 | `tinybouncer rules remove <id> --if-revision <n>` | Remove a rule, or propose removing it when that would let more traffic through |
 | `tinybouncer rules explain --host <name> \| --ip <addr> --port <n>` | What the firewall would do with a connection now and why: the deciding rule, mode or filter, the rules that lost and the step each lost on, and the rules not in force that would cover it. Describe the app with `--app <code ID or /path>`, and the traffic with `--protocol tcp\|udp`, `--direction out\|in` and `--owner me\|system\|otherUser`; exits 0 whatever the verdict |
+| `tinybouncer rules export [--output <path>]` | The rules as a `.tinybouncer-rules` file, on standard output or in `<path>`; see [Rules files](#rules-files) |
+| `tinybouncer rules import <path>` | Add the new rules of a `.tinybouncer-rules` file at once, or propose them all as one change when any would let more traffic through |
 | `tinybouncer mode set <mode>` | Set the mode, `silentDeny`, `alert` or `silentAllow`: made at once toward `silentDeny`, proposed otherwise |
 | `tinybouncer filter pause --minutes <n>` | Allow every connection for 1 to 1440 minutes; proposed unless the firewall gives you a person's role |
 | `tinybouncer filter resume` | End a pause now; no command turns the filter off |
@@ -289,7 +293,8 @@ take the revision `rules show` reports, and change nothing if the rule has chang
 and optionally `lifetime`, `enabled` and `notes`: the keys of the `addRule` call without `call`,
 `rationale` and `dryRun`, which are the command's to give. A key this
 release does not know is refused, never skipped. Two fictional examples are in
-[`docs/examples`](docs/examples).
+[`docs/examples`](docs/examples). It takes one rule, not a rules file: `rules import` takes those
+(see [Rules files](#rules-files)).
 
 In `tinybouncer-demo` a change lasts for one command: each run starts again from the demo policy,
 so a rule added by one command is gone by the next `rules list`. The commands below run from the
@@ -406,8 +411,8 @@ TIME                  ACTOR    KIND     ROLE   ACTION          RESULT    RULE   
 A `.tinybouncer-rules` file holds rule definitions to share between Macs or keep in version
 control. Each entry needs only a `definition`; `notes` defaults to empty, `enabled` to `true` and
 `lifetime` to `forever` (the other choice is `{"until": "<date>"}`). A file never says who made a
-rule, when, or for which profile: the Mac that imports it decides that. Importing is not built
-yet; the format is, in `RulesFile` (`Sources/ControlAPI/RulesFile.swift`), with its JSON Schema in
+rule, when, or for which profile: the Mac that imports it decides that. The format is
+`RulesFile` (`Sources/ControlAPI/RulesFile.swift`), with its JSON Schema in
 [`Schemas/tinybouncer-rules.schema.json`](Schemas/tinybouncer-rules.schema.json), which
 `tinybouncer schema --rules-file` prints.
 
@@ -465,6 +470,37 @@ A file is read strictly: a key or value this release does not know, another `for
 `formatVersion` refuses the whole file, naming where, such as `rules[1].definition.remote`. No
 rule is skipped, since skipping a deny rule would let its traffic through. A file holds at most
 10,000 rules, and the firewall keeps no more than that: adding one more is refused. See [docs/compatibility.md](docs/compatibility.md#rules-files).
+
+`tinybouncer rules export` writes the rules as such a file, sorted so the same rules give the same
+file. A rule of one profile, or one that lasts until an app quits or the user logs out, cannot be
+written without changing what it covers: it is left out and its id named on standard error.
+`tinybouncer rules import <path>` (`-` for standard input) only adds rules, with origin `import`.
+An entry with the definition, lifetime and enabled state of a rule there already is skipped and
+counted; one with the definition of a rule but another lifetime or enabled state refuses the whole
+import, as does a file with nothing new or more rules than the firewall keeps. When every new rule
+only takes traffic away, they are added at once in one change. Otherwise the whole import is filed
+as one proposal, exit code 4, and a person's approval adds them all or none. `--why` and
+`--dry-run` work as for the other changes. The file goes in one request, which may be at most
+64 KiB, so a large export must be imported in parts. Two fictional files are in
+[`docs/examples`](docs/examples):
+
+```sh
+swift run --quiet tinybouncer-demo rules export
+swift run --quiet tinybouncer-demo rules import docs/examples/blocklist.tinybouncer-rules --why "Fictional blocklist"
+swift run --quiet tinybouncer-demo rules import docs/examples/shared.tinybouncer-rules --dry-run
+swift run --quiet tinybouncer-demo rules import docs/examples/shared.tinybouncer-rules  # exits 4
+```
+
+The second line adds the deny rule for `ads.example.net` and skips the other, which the demo has:
+
+```text
+ID                                    ACTION  PRIORITY  STATE   PROCESS  REMOTE                  TRAFFIC      ORIGIN  NOTES
+32007CAE-CD4D-4188-80FD-8912459B2F95  deny              active  any      domain ads.example.net  any out any  import  Fictional ad network
+
+Imported 1 rule.
+Skipped 1 rule there already.
+Audit entry 44922A51-CA74-426B-A218-1C6871AFD65C.
+```
 
 ## Use with AI agents
 

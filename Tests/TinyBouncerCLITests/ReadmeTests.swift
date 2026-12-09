@@ -67,7 +67,8 @@ private func readmeCommands() throws -> [ReadmeCommand] {
     }
     var arguments = Array(words.dropFirst())
     guard arguments.first != "mcp" else { continue }
-    for index in arguments.indices.dropFirst() where arguments[index - 1] == "--file" {
+    for index in arguments.indices.dropFirst()
+    where arguments[index - 1] == "--file" || arguments[index].hasSuffix(".tinybouncer-rules") {
       if arguments[index] != "-", !arguments[index].hasPrefix("/") {
         arguments[index] = repositoryRoot.appending(path: arguments[index]).path(
           percentEncoded: false)

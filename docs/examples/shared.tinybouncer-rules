@@ -1,0 +1,41 @@
+{
+  "$schema" : "https://raw.githubusercontent.com/nkootstra/tinybouncer/main/Schemas/tinybouncer-rules.schema.json",
+  "format" : "tinybouncer-rules",
+  "formatVersion" : 1,
+  "rules" : [
+    {
+      "definition" : {
+        "action" : "deny",
+        "direction" : "outgoing",
+        "owner" : "anyone",
+        "ports" : "any",
+        "priority" : "normal",
+        "process" : "any",
+        "protocol" : "any",
+        "remote" : {
+          "domain" : "ads.example.net"
+        }
+      },
+      "notes" : "Fictional ad network"
+    },
+    {
+      "definition" : {
+        "action" : "allow",
+        "direction" : "outgoing",
+        "owner" : "me",
+        "ports" : [
+          "443"
+        ],
+        "priority" : "normal",
+        "process" : {
+          "codeID" : "TEAMID/com.example.updater"
+        },
+        "protocol" : "tcp",
+        "remote" : {
+          "host" : "updates.example.com"
+        }
+      },
+      "notes" : "Fictional updater"
+    }
+  ]
+}
