@@ -33,19 +33,34 @@ func invoke(
   _ arguments: [String], tool: CommandLineTool = .tinybouncer, client: ControlClient = demo,
   terminal: Bool = true, standardInput: Data = Data()
 ) async -> Outcome {
+  await invoke(
+    arguments, tool: tool, clients: { _ in client }, terminal: terminal,
+    standardInput: standardInput)
+}
+
+/// Runs a command line with `clients` making the client it needs, as an executable does.
+func invoke(
+  _ arguments: [String], tool: CommandLineTool,
+  clients: @escaping @Sendable (ClientNeed) -> ControlClient,
+  terminal: Bool = true, standardInput: Data = Data()
+) async -> Outcome {
   let stdout = Capture()
   let stderr = Capture()
   let console = Console(
     isTerminal: terminal, standardOutput: stdout.append, standardError: stderr.append,
     standardInput: { standardInput })
   let code = await run(
-    arguments: arguments, console: console, tool: tool, client: { _ in client },
+    arguments: arguments, console: console, tool: tool, client: clients,
     serveMCP: { _ in
       Issue.record("Only `tinybouncer mcp` serves MCP")
       return 1
     })
   return Outcome(exitCode: code, stdout: stdout.text, stderr: stderr.text)
 }
+
+/// What `tinybouncer-demo` makes for each command: a fake extension of its own, with the role
+/// `--as` asked for.
+let demoClients: @Sendable (ClientNeed) -> ControlClient = { .fake($0.kind, role: $0.demoRole) }
 
 func decode<Value: Decodable>(_ type: Value.Type, from text: String) throws -> Value {
   try JSONDecoder().decode(type, from: Data(text.utf8))

@@ -234,7 +234,27 @@ allow             active  /usr/local/bin/example-backup  me     backup.example.o
 ```
 
 Approving and rejecting need the `editor` role, which the extension gives only to a person, so the
-last line exits with 3. A change from a newer release that this one cannot read is shown as
+last line exits with 3.
+
+`tinybouncer-demo` runs every command as `agent`, as the extension will run `tinybouncer`. To try
+what another role may do, put `--as reader|agent|operator|editor|admin` before the command. Only
+the demo tool has `--as`: `tinybouncer` refuses it as a usage error, since the real role comes from
+the system extension, which decides it from the calling program. `mcp` always runs as `agent`
+and refuses `--as`.
+
+```sh
+swift run --quiet tinybouncer-demo --as editor proposals approve 6F0C6E2A-0B1D-4B8E-9C11-000000000101
+swift run --quiet tinybouncer-demo --as reader rules add --file docs/examples/deny-ads.json  # exits 3
+```
+
+```text
+Proposal 6F0C6E2A-0B1D-4B8E-9C11-000000000101 is approved now. Rules it changed:
+ID                                    ACTION  PRIORITY  STATE   PROCESS                        REMOTE              TRAFFIC      ORIGIN  NOTES
+63075028-1BC7-4F2B-83EC-6A1CD8A2D19A  allow             active  /usr/local/bin/example-backup  backup.example.org  tcp out 443  agent   Nightly backup
+Audit entry 4356F9DA-B746-420D-8401-9FCEBD7CD365.
+```
+
+A change from a newer release that this one cannot read is shown as
 `unknown change`, and `proposals approve` refuses such a proposal without approving it: it could not
 show everything approving would change. To check that, it reads the proposal first, which makes it
 the one command that sends two calls (`getProposal`, then `approveProposal`).

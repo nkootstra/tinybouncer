@@ -9,26 +9,35 @@ import TinyBouncerClient
 /// `--version` go to stdout; usage errors go to stderr with exit code 2, not the parser's 64.
 ///
 /// - Parameters:
-///   - tool: The executable, which names itself in help and usage.
-///   - client: Makes the Control API client for a caller kind. Asked once, for the kind the
-///     command runs as.
+///   - tool: The executable, which names itself in help and usage. Only `.demo` takes `--as`.
+///   - client: Makes the Control API client a command needs. Asked once, for the caller kind the
+///     command runs as and, in the demo tool only, the role `--as` asked for.
 ///   - serveMCP: Serves MCP on standard input and output with the given client until the agent
 ///     disconnects, and returns the exit code.
 public func run(
   arguments: [String], console: Console, tool: CommandLineTool = .tinybouncer,
-  client: @Sendable (CallerKind) -> ControlClient,
+  client: @Sendable (ClientNeed) -> ControlClient,
   serveMCP: @Sendable (ControlClient) async -> Int32
 ) async -> Int32 {
   let root = tool.root
+  var arguments = arguments
+  var demoRole: CallerRole?
   var parsed: any ParsableCommand
   do {
+    if tool == .demo {
+      demoRole = try takeDemoRole(from: &arguments)
+    }
     parsed = try root.parseAsRoot(arguments)
+    if parsed is any ServesMCP, demoRole != nil {
+      throw ValidationError(
+        "--as does not apply to mcp: the demo's MCP server always runs as agent.")
+    }
   } catch {
     return report(parserError: error, root: root, console: console)
   }
   if parsed is any ServesMCP {
     // A client made for the MCP server, so the server can never inherit the CLI's role.
-    return await serveMCP(client(.mcp))
+    return await serveMCP(client(ClientNeed(kind: .mcp)))
   }
   guard let command = parsed as? ClientCommand else {
     // A command group, or the parser's own `help` command.
@@ -41,11 +50,48 @@ public func run(
   }
   let output = Output(console: console, json: command.format.json || !console.isTerminal)
   do {
-    return try await command.run(client: client(.cli), output: output)
+    let client = client(ClientNeed(kind: .cli, demoRole: demoRole))
+    return try await command.run(client: client, output: output)
   } catch {
     output.report(error)
     return ExitStatus.of(error)
   }
+}
+
+/// What a command needs a client for: the executable calling, and in `tinybouncer-demo` the role
+/// the person asked the fake extension to give it with `--as`.
+public struct ClientNeed: Hashable, Sendable {
+  public var kind: CallerKind
+  /// The role `tinybouncer-demo --as` asked for; nil leaves it to the extension, as it always is
+  /// for `tinybouncer` and for `mcp`.
+  public var demoRole: CallerRole?
+
+  public init(kind: CallerKind, demoRole: CallerRole? = nil) {
+    self.kind = kind
+    self.demoRole = demoRole
+  }
+}
+
+/// Takes a leading `--as <role>` or `--as=<role>` off `arguments`. It comes before the command, so
+/// the commands, which both tools share, never declare it, and `tinybouncer` refuses it as the
+/// unknown option it is.
+private func takeDemoRole(from arguments: inout [String]) throws -> CallerRole? {
+  guard let first = arguments.first, first == "--as" || first.hasPrefix("--as=") else {
+    return nil
+  }
+  let name: String?
+  if first == "--as" {
+    name = arguments.dropFirst().first
+    arguments.removeFirst(min(2, arguments.count))
+  } else {
+    name = String(first.dropFirst("--as=".count))
+    arguments.removeFirst()
+  }
+  let roles = CallerRole.allCases.map(\.rawValue).joined(separator: ", ")
+  guard let name, let role = CallerRole(rawValue: name) else {
+    throw ValidationError("--as needs a role: one of \(roles).")
+  }
+  return role
 }
 
 private func report(
@@ -80,7 +126,7 @@ struct FormatOptions: ParsableArguments {
 }
 
 /// The executable running the commands.
-public enum CommandLineTool: Sendable {
+public enum CommandLineTool: Hashable, Sendable {
   /// `tinybouncer`, the shipping tool, which talks to the system extension.
   case tinybouncer
   /// `tinybouncer-demo`, which is never packaged and talks to a fake extension in its own process.
@@ -124,12 +170,19 @@ struct TinyBouncerDemo: ParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "tinybouncer-demo",
     abstract: "Try the tinybouncer commands on fictional demo data.",
+    usage: "tinybouncer-demo [--as <role>] <subcommand>",
     discussion: """
       Every answer comes from a fake Tiny Bouncer extension inside this process, serving a fixed, \
       fictional demo policy: nothing shown is your firewall, and your firewall is never changed. \
       A change lasts for one command only: each run starts again from the demo policy, so a rule \
       added with `rules add` is gone by the next `rules list`. \
       \(commandsDiscussion)
+
+      --as reader|agent|operator|editor|admin, before the command, runs it with that role, such \
+      as `tinybouncer-demo --as editor proposals approve <id>`; without it, commands run as \
+      agent. Only this demo tool has --as: the real role comes from the Tiny Bouncer system \
+      extension, which decides it from the calling program, never from the command line. mcp \
+      always runs as agent and refuses --as.
       """,
     version: version, subcommands: commands + [DemoMCPCommand.self])
 
