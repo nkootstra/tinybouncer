@@ -36,7 +36,14 @@ let package = Package(
     ),
     .target(
       name: "TinyBouncerClient",
-      dependencies: ["ControlAPI", "TinyBouncerService", "TinyBouncerCore"],
+      dependencies: ["ControlAPI", "TinyBouncerCore"],
+      swiftSettings: settings
+    ),
+    // The fake system extension, for tests and tinybouncer-demo only. `make check` fails when a
+    // shipping executable depends on it or on TinyBouncerService.
+    .target(
+      name: "FakeExtension",
+      dependencies: ["ControlAPI", "TinyBouncerClient", "TinyBouncerService"],
       swiftSettings: settings
     ),
     .target(name: "UntrustedText", swiftSettings: settings),
@@ -67,6 +74,12 @@ let package = Package(
       dependencies: ["TinyBouncerClient", "TinyBouncerMCP"],
       swiftSettings: settings
     ),
+    // Not a product: `swift run tinybouncer-demo` from a checkout only, never packaged.
+    .executableTarget(
+      name: "tinybouncer-demo",
+      dependencies: ["FakeExtension", "TinyBouncerClient", "TinyBouncerCLI", "TinyBouncerMCP"],
+      swiftSettings: settings
+    ),
     .testTarget(
       name: "TinyBouncerCoreTests",
       dependencies: ["TinyBouncerCore"],
@@ -84,20 +97,22 @@ let package = Package(
     ),
     .testTarget(
       name: "TinyBouncerClientTests",
-      dependencies: ["TinyBouncerClient", "TinyBouncerService", "ControlAPI", "TinyBouncerCore"],
+      dependencies: [
+        "TinyBouncerClient", "FakeExtension", "TinyBouncerService", "ControlAPI", "TinyBouncerCore",
+      ],
       swiftSettings: settings
     ),
     .testTarget(
       name: "TinyBouncerCLITests",
       dependencies: [
-        "TinyBouncerCLI", "TinyBouncerClient", "ControlAPI", "TinyBouncerCore",
+        "TinyBouncerCLI", "TinyBouncerClient", "FakeExtension", "ControlAPI", "TinyBouncerCore",
       ],
       swiftSettings: settings
     ),
     .testTarget(
       name: "MCPContractTests",
       dependencies: [
-        "TinyBouncerMCP", "TinyBouncerClient", "ControlAPI", "TinyBouncerService",
+        "TinyBouncerMCP", "TinyBouncerClient", "FakeExtension", "ControlAPI", "TinyBouncerService",
         .product(name: "MCP", package: "swift-sdk"),
       ],
       exclude: ["Golden"],

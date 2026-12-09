@@ -56,8 +56,7 @@ struct Output {
     case .invalidRequest(let reason):
       "Invalid request (\(TerminalText.sanitized(reason))), so check the command with --help."
     case .unavailable:
-      "The Tiny Bouncer extension is not running: start Tiny Bouncer, or set "
-        + "TINYBOUNCER_FAKE=1 to try the command against demo data."
+      "The Tiny Bouncer extension is not running: start Tiny Bouncer."
     case .unsupportedVersion:
       "This tool and the Tiny Bouncer extension speak different Control API versions: "
         + "install matching releases."

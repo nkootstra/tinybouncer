@@ -8,8 +8,9 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
 > [!NOTE]
 > Tiny Bouncer is in early development and does not filter any traffic yet. There is no system
 > extension, installer or menu-bar app in this repository. What exists is the rule engine, the
-> Control API, a command-line tool and an MCP server, all running against an in-process fake of
-> the system extension that serves a fixed demo policy.
+> Control API, a command-line tool and an MCP server. Until the extension exists they report that
+> it is not running; `tinybouncer-demo` runs the same commands against an in-process fake of the
+> extension that serves a fixed, fictional demo policy.
 
 ## Design rules
 
@@ -33,7 +34,8 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `ControlAPI` | The versioned Control API and caller roles |
 | `ControlAPISchema` | The Control API's JSON Schema |
 | `TinyBouncerService` | Answers Control API requests from in-memory policy state |
-| `TinyBouncerClient` | Typed client shared by the clients; holds the fake extension |
+| `TinyBouncerClient` | Typed client shared by the clients |
+| `FakeExtension` | In-process fake of the system extension with a fictional demo policy, for tests and `tinybouncer-demo` |
 | `UntrustedText` | Escapes and shortens untrusted strings before they are shown |
 | `TinyBouncerCLI` | The `tinybouncer` commands |
 | `TinyBouncerMCP` | The MCP server and its tools |
@@ -59,12 +61,13 @@ cd tinybouncer
 make check
 ```
 
-`make check` lints with `swift format`, builds with warnings as errors and runs the tests. CI runs
-the same command on every pull request.
+`make check` lints with `swift format`, checks that the shipping executables do not depend on the
+fake extension, builds with warnings as errors and runs the tests. CI runs the same command on
+every pull request.
 
 | Command | What it does |
 | --- | --- |
-| `make check` | Lint, build with warnings as errors, run the tests |
+| `make check` | Lint, check the shipping executables' dependencies, build with warnings as errors, run the tests |
 | `make format` | Apply `swift format` to `Package.swift`, `Sources` and `Tests` |
 | `make schema` | Regenerate `Schemas/control-api.schema.json` after a Control API change |
 | `make hooks` | Install a pre-push hook that runs `make check` |
@@ -73,13 +76,14 @@ The Makefile builds with half the CPU cores; override with `make check JOBS=4`.
 
 ## Try the command-line tool
 
-Build the executables, then run `tinybouncer` with `TINYBOUNCER_FAKE=1`. That variable switches the
-client to the in-process fake extension and its fictional demo policy; without it every command
-reports that the extension is not running.
+Until the system extension exists, every `tinybouncer` command except `schema` reports that the
+extension is not running. To try the commands, run `tinybouncer-demo` from the repository: the same
+commands, answered by an in-process fake of the extension that serves a fixed, fictional demo
+policy. It is for trying things out and is never packaged; `tinybouncer` and `tinybouncer-mcp`
+contain neither the fake nor its data, and `make check` fails if they ever depend on it.
 
 ```sh
-swift build
-TINYBOUNCER_FAKE=1 .build/debug/tinybouncer status
+swift run --quiet tinybouncer-demo status
 ```
 
 ```text
@@ -92,7 +96,7 @@ Product version  0.0.0-fake
 ```
 
 ```sh
-TINYBOUNCER_FAKE=1 .build/debug/tinybouncer rules list
+swift run --quiet tinybouncer-demo rules list
 ```
 
 ```text
@@ -118,7 +122,7 @@ standard output is not a terminal. Errors go to standard error, in JSON mode as 
 error object:
 
 ```sh
-.build/debug/tinybouncer status --json
+swift run --quiet tinybouncer status --json
 ```
 
 ```text
@@ -148,17 +152,17 @@ read-only: its tools report the firewall's state and change nothing. The `agent`
 let an agent tighten policy later, with anything that would allow more traffic waiting for a
 person's approval; no tool does that yet.
 
-There is no installer, so point the agent at the built executable by its absolute path. Until the
-system extension exists, keep `TINYBOUNCER_FAKE=1` in the server's environment; without it every
-tool call returns an `unavailable` error. In a project's `.mcp.json`:
+Until the system extension exists, every tool call returns an `unavailable` error. To try the
+server, use `tinybouncer-demo mcp`: the same server, answering from the fictional demo policy.
+There is no installer: build with `swift build` and point the agent at the executable by its
+absolute path. In a project's `.mcp.json`:
 
 ```json
 {
   "mcpServers": {
-    "tinybouncer": {
-      "command": "/absolute/path/to/tinybouncer/.build/debug/tinybouncer",
-      "args": ["mcp"],
-      "env": { "TINYBOUNCER_FAKE": "1" }
+    "tinybouncer-demo": {
+      "command": "/absolute/path/to/tinybouncer/.build/debug/tinybouncer-demo",
+      "args": ["mcp"]
     }
   }
 }
@@ -167,7 +171,7 @@ tool call returns an `unavailable` error. In a project's `.mcp.json`:
 or, for Claude Code, from the repository root:
 
 ```sh
-claude mcp add tinybouncer -e TINYBOUNCER_FAKE=1 -- "$PWD/.build/debug/tinybouncer" mcp
+claude mcp add tinybouncer-demo -- "$PWD/.build/debug/tinybouncer-demo" mcp
 ```
 
 One tool exists so far:
