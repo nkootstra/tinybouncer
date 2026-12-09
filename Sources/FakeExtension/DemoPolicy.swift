@@ -64,7 +64,11 @@ extension PolicyState {
         ],
         rationale:
           "Fictional demo proposal: the example backup tool uploads to backup.example.org.",
-        requester: Caller(role: .agent, name: "example-agent"),
+        requester: Caller(
+          role: .agent,
+          identity: CallerIdentity(
+            kind: .mcp, name: "example-agent",
+            session: UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000201")!)),
         createdAt: Date(timeIntervalSince1970: 1_767_243_600),
         expiresAt: Date(timeIntervalSince1970: 4_070_908_800))
     ],

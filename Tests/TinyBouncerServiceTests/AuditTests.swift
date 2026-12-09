@@ -5,8 +5,13 @@ import TinyBouncerCore
 import TinyBouncerService
 
 private let start = Date(timeIntervalSince1970: 1_790_000_000)
-private let agent = Caller(role: .agent, name: "example-agent")
-private let person = Caller(role: .editor, name: "person")
+private let agent = Caller(role: .agent, name: "example-agent", session: TestIDs.id(1001))
+private let person = Caller(role: .editor, name: "person", session: TestIDs.id(1002))
+
+/// `caller` as an entry records it, with what it claimed.
+private func actor(_ caller: Caller, claiming client: ClaimedClient? = nil) -> AuditActor {
+  AuditActor(identity: caller.identity, role: caller.role, claimedClient: client)
+}
 
 private func rule(_ action: RuleAction, number: Int, enabled: Bool = true) -> Rule {
   Rule(
@@ -44,8 +49,11 @@ private struct Step: CustomStringConvertible {
 
 /// Drives every write call through every outcome and counts the entries each adds. An outcome
 /// that changes the rules or a proposal without an entry, or records what it should not, fails
-/// here. Each change made, filed or resolved is the newest entry, and its answer names it.
-@Test func everyWriteOutcomeIsRecordedOnce() async throws {
+/// here. Each change made, filed or resolved is the newest entry, and its answer names it; each
+/// records the caller's verified identity, its session included, and what it claimed, if it
+/// claimed anything: an entry from a caller that claimed nothing has no `claimedClient` key.
+@Test(arguments: [nil, ClaimedClient(name: "Example Agent", version: "3.1")])
+func everyWriteOutcomeIsRecordedOnce(claim: ClaimedClient?) async throws {
   let allow = rule(.allow, number: 70)
   let deny = rule(.deny, number: 71)
   let disabledDeny = rule(.deny, number: 72, enabled: false)
@@ -147,12 +155,13 @@ private struct Step: CustomStringConvertible {
   ]
   var count = 0
   for step in steps {
-    let result = try await service.send(step.request, as: step.caller)
+    let result = try await service.send(step.request, as: step.caller, claiming: claim)
     let after = try await entries(of: service)
     #expect(after.count == count + step.added, "\(step)")
     if step.added > 0, let newest = after.first {
-      #expect(newest.actor == step.caller.name, "\(step)")
-      #expect(newest.role == .known(step.caller.role), "\(step)")
+      #expect(
+        after.prefix(step.added).allSatisfy { $0.actor == actor(step.caller, claiming: claim) },
+        "\(step)")
       #expect(after.prefix(step.added).allSatisfy { $0.result == .known(step.result) }, "\(step)")
       #expect(newest.at == TestClock.start.wholeSeconds, "\(step)")
       switch result {
@@ -166,7 +175,15 @@ private struct Step: CustomStringConvertible {
     count = after.count
   }
 
-  // A second after `expiresAt`, any request finds the proposal expired: the service records it.
+  // As the client sees it on the wire: the claim under its own key, or no key at all.
+  let wire = String(
+    decoding: try await service.reply(
+      to: .listAudit(AuditQuery(limit: AuditQuery.maximumLimit)), as: person),
+    as: UTF8.self)
+  #expect(wire.components(separatedBy: #""claimedClient""#).count - 1 == (claim == nil ? 0 : count))
+
+  // A second after `expiresAt`, any request finds the proposal expired: the service records it
+  // as its own doing, in its own session, with no role and no claim.
   service.clock.set(expiring.expiresAt)
   let expired = try await entries(of: service)
   #expect(expired.count == count + 1)
@@ -174,8 +191,10 @@ private struct Step: CustomStringConvertible {
   #expect(
     entry
       == AuditEntry(
-        id: entry.id, at: expiring.expiresAt, actor: AuditEntry.serviceActor, role: nil,
-        action: .expireProposal, result: .expired, proposalID: expiring.id))
+        id: entry.id, at: expiring.expiresAt,
+        actor: .service(session: ServiceUnderTest.serviceSession), action: .expireProposal,
+        result: .expired, proposalID: expiring.id))
+  #expect(entry.actor.identity.kind == .known(.service))
 }
 
 /// Each entry says what was done and to what: the rule before and after where a rule changed,
@@ -206,23 +225,23 @@ private struct Step: CustomStringConvertible {
     try await entries(of: service)
       == [
         AuditEntry(
-          id: try #require(added.auditID), at: at, actor: "example-agent", role: .agent,
+          id: try #require(added.auditID), at: at, actor: actor(agent),
           action: .addRule, result: .applied, ruleID: addedRule.id, after: addedRule),
         AuditEntry(
-          id: try #require(approved.auditID), at: at, actor: "person", role: .editor,
+          id: try #require(approved.auditID), at: at, actor: actor(person),
           action: .approveProposal, result: .applied, ruleID: deny.id, proposalID: proposal.id,
           before: disabled),
         AuditEntry(
-          id: try #require(proposed.auditID), at: at, actor: "example-agent", role: .agent,
+          id: try #require(proposed.auditID), at: at, actor: actor(agent),
           action: .removeRule, result: .proposed, ruleID: deny.id, proposalID: proposal.id),
         AuditEntry(
-          id: try #require(updated.auditID), at: at, actor: "person", role: .editor,
+          id: try #require(updated.auditID), at: at, actor: actor(person),
           action: .updateRule, result: .applied, ruleID: deny.id, before: deny, after: disabled),
       ])
 }
 
-/// Newest first, 100 unless asked for fewer or more, never over 1,000; narrowed by actor and by
-/// time, `since` included. A limit outside 1...1000 is refused.
+/// Newest first, 100 unless asked for fewer or more, never over 1,000; narrowed by actor, by
+/// session and by time, `since` included. A limit outside 1...1000 is refused.
 @Test func auditListsNewestFirstWithinItsLimits() async throws {
   let service = ServiceUnderTest()
   var ids: [UUID] = []
@@ -252,6 +271,13 @@ private struct Step: CustomStringConvertible {
   #expect(
     try await list(AuditQuery(actor: "example-agent", limit: 3))
       == .success([ids[149], ids[147], ids[145]]))
+  #expect(
+    try await list(AuditQuery(session: agent.identity.session, limit: 3))
+      == .success([ids[149], ids[147], ids[145]]))
+  #expect(
+    try await list(AuditQuery(actor: "example-agent", session: person.identity.session))
+      == .success([]))
+  #expect(try await list(AuditQuery(session: TestIDs.id(9999))) == .success([]))
   #expect(
     try await list(AuditQuery(since: TestClock.start + 60))
       == .success(Array(newestFirst.prefix(50))))
@@ -306,12 +332,12 @@ private struct Step: CustomStringConvertible {
     Issue.record("The gate did not refuse a reader")
     return
   }
-  state.recordRefusal(of: change, by: reader, at: start, newID: { TestIDs.id(1) })
+  state.recordRefusal(of: change, by: reader, claiming: nil, at: start, newID: { TestIDs.id(1) })
   #expect(
     state.audit
       == [
         AuditEntry(
-          id: TestIDs.id(1), at: start, actor: "reader", role: .reader, action: .removeRule,
+          id: TestIDs.id(1), at: start, actor: actor(reader), action: .removeRule,
           result: .refused, ruleID: TestIDs.id(7))
       ])
   #expect(state.rules.isEmpty && state.proposals.isEmpty)

@@ -7,7 +7,7 @@ import TinyBouncerService
 /// envelopes as the real one.
 ///
 /// The caller is fixed when the transport is made, the way the real extension decides it from the
-/// caller's code signature.
+/// connecting process: one transport is one connection.
 public struct InProcessTransport: ControlTransport {
   private let service: PolicyService
   private let caller: Caller
@@ -24,9 +24,10 @@ public struct InProcessTransport: ControlTransport {
 
 extension ControlClient {
   /// A client of a fake extension in this process serving `state`, which answers `kind` as the
-  /// caller `kind.fakeCaller`.
+  /// caller `kind.fakeCaller(session:)` in a session of its own, as the real extension gives each
+  /// connection one.
   public static func fake(_ kind: CallerKind, state: PolicyState = .demo) -> ControlClient {
-    fake(kind.fakeCaller, state: state)
+    fake(kind.fakeCaller(session: UUID()), state: state)
   }
 
   /// A client of a fake extension in this process serving `state`, which answers as `caller`.
@@ -37,13 +38,54 @@ extension ControlClient {
 }
 
 extension CallerKind {
-  /// The caller the fake extension sees for each executable, standing in for the real extension's
-  /// decision from the caller's code signature. The MCP server is always an agent; the CLI is
-  /// capped at agent until it can ask a person to confirm a higher role.
-  public var fakeCaller: Caller {
+  /// The kind of caller the fake records for this executable, as the real extension will decide
+  /// it from the connecting process.
+  public var identityKind: CallerIdentity.Kind {
     switch self {
-    case .cli: Caller(role: .agent, name: "cli")
-    case .mcp: Caller(role: .agent, name: "mcp")
+    case .cli: .cli
+    case .mcp: .mcp
     }
+  }
+
+  /// The caller the fake extension sees for each executable in `session`, standing in for the real
+  /// extension's decision from the connecting process. The MCP server is always an agent; the CLI
+  /// is capped at agent until it can ask a person to confirm a higher role.
+  ///
+  /// Every verified and observed value is fictional: no user, signature, process or app here is
+  /// real. The real extension will read them from the connecting process, and until it exists
+  /// nothing else fills them.
+  public func fakeCaller(session: UUID) -> Caller {
+    let user = CallerIdentity.User(id: 501, name: "demo")
+    let code = CallerIdentity.Code(
+      codeID: "TEAMID/org.example.tinybouncer-demo", signingID: "org.example.tinybouncer-demo",
+      teamID: "TEAMID", cdhash: "0123456789abcdef0123456789abcdef01234567")
+    let path = "/usr/local/bin/tinybouncer-demo"
+    let identity =
+      switch self {
+      case .cli:
+        CallerIdentity(
+          kind: identityKind, name: "cli", session: session, user: user, code: code,
+          observed: CallerIdentity.Observed(
+            path: path, pid: 4242,
+            launchedBy: [
+              CallerIdentity.Executable(path: "/usr/local/bin/example-shell"),
+              CallerIdentity.Executable(
+                codeID: "TEAMID/com.example.terminal",
+                path: "/Applications/Example Terminal.app/Contents/MacOS/Example Terminal"),
+            ],
+            terminal: true))
+      case .mcp:
+        CallerIdentity(
+          kind: identityKind, name: "mcp", session: session, user: user, code: code,
+          observed: CallerIdentity.Observed(
+            path: path, pid: 4243,
+            launchedBy: [
+              CallerIdentity.Executable(
+                codeID: "TEAMID/com.example.agent",
+                path: "/Applications/Example Agent.app/Contents/MacOS/Example Agent")
+            ],
+            terminal: false))
+      }
+    return Caller(role: .agent, identity: identity)
   }
 }
