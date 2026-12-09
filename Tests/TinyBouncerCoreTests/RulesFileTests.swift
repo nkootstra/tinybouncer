@@ -108,6 +108,40 @@ private func decode<Value: Decodable>(_ type: Value.Type, _ json: String) throws
   #expect(try spelling(lifetimes) == #"["once","untilQuit","untilLogout","forever"]"#)
 }
 
+/// The fixture rule with `edit` applied through the property setters.
+private func edited(_ edit: (inout Rule) -> Void) -> Rule {
+  var edited = rule()
+  edit(&edited)
+  return edited
+}
+
+private func expectRoundTrip(_ original: Rule) throws {
+  #expect(try JSONDecoder().decode(Rule.self, from: try JSONEncoder().encode(original)) == original)
+}
+
+/// The file keeps whole seconds, so a rule holds whole seconds too: otherwise it would differ from
+/// itself after a save and load, and rules made in the same second would not sort by id.
+@Test(arguments: [
+  rule(createdAt: Date(timeIntervalSince1970: 1_790_000_000.5)),
+  rule(lifetime: .until(Date(timeIntervalSince1970: 1_800_000_000.5))),
+  edited { $0.createdAt = Date(timeIntervalSince1970: 1_790_000_000.999) },
+  edited { $0.createdAt = Date(timeIntervalSince1970: -0.5) },
+  edited { $0.lifetime = .until(Date(timeIntervalSince1970: 1_800_000_000.999)) },
+])
+func ruleWithFractionalSecondsSurvivesARoundTrip(original: Rule) throws {
+  try expectRoundTrip(original)
+}
+
+/// Hand-edited files may carry fractional seconds; they are dropped on load for the same reason.
+@Test(arguments: [("14:13:20Z", "14:13:20.75Z"), ("08:00:00Z", "08:00:00.75Z")])
+func ruleLoadedWithFractionalSecondsSurvivesARoundTrip(original: String, replacement: String)
+  throws
+{
+  let edited = plainRuleJSON.replacingOccurrences(of: original, with: replacement)
+  #expect(edited != plainRuleJSON)
+  try expectRoundTrip(try decode(Rule.self, edited))
+}
+
 /// A rules file comes from imports, agents and blocklists, so malformed values must fail to
 /// decode rather than trap or be read as something else.
 @Test(arguments: [
