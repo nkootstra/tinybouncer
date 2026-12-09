@@ -51,6 +51,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `UntrustedText` | Escapes and shortens untrusted strings before they are shown |
 | `TinyBouncerCLI` | The `tinybouncer` commands |
 | `TinyBouncerMCP` | The MCP server and its tools |
+| `Identity` | The code identity rules name a process by (`TEAMID/…`, `apple/…`, `cdhash/…`), for the system extension; the macOS lookup that fills it is not built yet |
 | `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log, which nothing running uses yet |
 
 The Control API is described by a JSON Schema in

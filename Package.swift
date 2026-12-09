@@ -47,6 +47,9 @@ let package = Package(
       swiftSettings: settings
     ),
     .target(name: "UntrustedText", swiftSettings: settings),
+    // The pure part of mapping a process to its code identity; the macOS lookup comes with the
+    // system extension. Builds on Linux.
+    .target(name: "Identity", swiftSettings: settings),
     // The operating system's SQLite, never vendored. Linux needs libsqlite3-dev.
     .systemLibrary(name: "CSQLite", providers: [.apt(["libsqlite3-dev"])]),
     // sqlite3_db_config is variadic, which Swift cannot call.
@@ -141,10 +144,11 @@ let package = Package(
       ],
       swiftSettings: settings
     ),
+    .testTarget(name: "IdentityTests", dependencies: ["Identity"], swiftSettings: settings),
     .testTarget(
       name: "NameClashTests",
       dependencies: [
-        "ControlAPI", "TinyBouncerCore", "TinyBouncerService", "TinyBouncerStore",
+        "ControlAPI", "Identity", "TinyBouncerCore", "TinyBouncerService", "TinyBouncerStore",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
         .product(name: "MCP", package: "swift-sdk"),
       ],

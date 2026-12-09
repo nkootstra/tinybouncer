@@ -47,8 +47,8 @@ Commits follow [Conventional Commits 1.0](https://www.conventionalcommits.org/en
 - Types: `feat`, `fix`, `perf`, `refactor`, `test`, `build`, `ci`, `docs`, `chore`.
 - Scopes are modules. In use: `core`, `api` (ControlAPI and ControlAPISchema), `policy`
   (TinyBouncerService), `client` (TinyBouncerClient), `fake` (FakeExtension and
-  `tinybouncer-demo`), `text` (UntrustedText), `cli`, `mcp`, `store` (TinyBouncerStore).
-  Reserved for planned modules: `identity`, `ext`, `app`, `menubar`.
+  `tinybouncer-demo`), `text` (UntrustedText), `cli`, `mcp`, `store` (TinyBouncerStore),
+  `identity` (Identity). Reserved for planned modules: `ext`, `app`, `menubar`.
 - Body: two to five lines on why the change was needed and what was considered. The history is the
   record of why the code is the way it is.
 - Breaking changes to the Control API or the rules file format take `!` after the scope and a
