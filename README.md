@@ -1,0 +1,44 @@
+# Tiny Bouncer
+
+Tiny Bouncer is an open-source network monitor and application firewall for macOS that people,
+scripts and AI agents can all operate. Everything it can do is available through one Control API;
+the menu-bar app, the `tinybouncer` command-line tool and the `tinybouncer-mcp` server are thin
+clients of that API and face the same permission checks.
+
+> [!NOTE]
+> Tiny Bouncer is in early development and does not filter traffic yet. The rule engine and the
+> agent-facing interfaces are being built first, against an in-process fake of the system extension.
+
+## Design rules
+
+- **One Control API, three faces.** Nothing can be done in the app that cannot be scripted, and
+  nothing an agent does bypasses the checks a person faces.
+- **The verdict path stays local.** The filter decides each connection from rules held in memory,
+  with no network or disk access, and never waits on an agent or a cloud service.
+- **Agents propose, people approve what widens access.** An agent can read everything and can
+  tighten policy on its own. Anything that allows more traffic becomes a proposal that a person
+  confirms.
+
+Traffic data stays on your devices. Tiny Bouncer does not decrypt TLS and has no cloud service.
+
+## Build and test
+
+You need Swift 6.2 or later (Xcode 26 or later on macOS, or a Swift toolchain on Linux).
+
+```sh
+make check    # lint, build with warnings as errors, run the tests
+make format   # apply swift-format
+make hooks    # run make check before every push
+```
+
+The shared code is a Swift package and builds on macOS and Linux. The system extension and the
+apps will need macOS 15.4 or later.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately, as described in
+[SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)

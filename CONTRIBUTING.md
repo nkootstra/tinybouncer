@@ -1,0 +1,56 @@
+# Contributing
+
+Thanks for helping. Tiny Bouncer is a firewall, so changes are kept small, tested and easy to audit.
+
+## Before you open a pull request
+
+1. Run `make check`. It lints with `swift format`, builds with warnings as errors and runs the
+   tests. CI runs the same command, and a pull request merges only when it is green.
+2. Keep the pull request to one change. Refactors and behaviour changes go in separate pull
+   requests.
+3. Sign off every commit (see below).
+
+`make hooks` installs a pre-push hook that runs `make check` for you.
+
+## Tests
+
+A test should fail if the behaviour it guards breaks. Test through public interfaces (the matcher,
+the Control API, CLI output, MCP tool results), prefer one table-driven test to many near-copies,
+and start a bug fix with a failing test that reproduces the bug. Use fakes only at operating-system
+boundaries.
+
+## Commit messages
+
+Commits follow [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/).
+
+- Format: `type(scope): summary`, in the imperative, at most 72 characters, no full stop.
+- Types: `feat`, `fix`, `perf`, `refactor`, `test`, `build`, `ci`, `docs`, `chore`.
+- Scopes are modules: `core`, `identity`, `api`, `store`, `client`, `cli`, `mcp`, `ext`, `app`,
+  `menubar`.
+- Body: two to five lines on why the change was needed and what was considered. The history is the
+  record of why the code is the way it is.
+- Breaking changes to the Control API or the rules file format take `!` after the scope and a
+  `BREAKING CHANGE:` footer.
+
+Pull requests are squash-merged, so the pull request title becomes the commit on `main`. Write it
+as a Conventional Commit, for example `feat(core): rank rules by host specificity before port`.
+
+## Developer Certificate of Origin
+
+Tiny Bouncer uses the [Developer Certificate of Origin](https://developercertificate.org/) instead
+of a contributor license agreement. Sign off each commit to certify that you wrote the change or
+have the right to submit it under the MIT license:
+
+```sh
+git commit -s
+```
+
+## Dependencies
+
+New dependencies are rare. Each one needs a reason in the commit body and a license compatible
+with MIT, and `Package.resolved` is committed.
+
+## Secrets and signing
+
+Never commit certificates, keys, provisioning profiles, notarization credentials or a team ID.
+Signing settings belong in a git-ignored `Local.xcconfig` on your own machine.
