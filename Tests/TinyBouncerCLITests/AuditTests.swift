@@ -154,6 +154,24 @@ func unreadableEntriesAreCounted(arguments: [String], expected: String) async th
   }
 }
 
+/// When older entries pass the same options, the last line names the entry to continue from, in
+/// both views; JSON passes it on under `auditPage`.
+@Test(arguments: [(["audit"], table), (["audit", "--verbose"], verbose)])
+func theNextPageIsNamed(arguments: [String], expected: String) async throws {
+  let response = ControlResponse.audit(
+    entries, page: AuditPage(nextBefore: id(301), unreadable: 2))
+  let (client, _) = stub(.success(response))
+  let outcome = await invoke(arguments, client: client)
+  #expect(outcome.exitCode == 0)
+  #expect(
+    outcome.stdout
+      == expected + "2 entries in this part of the log cannot be read and are not shown.\n"
+      + "Older entries: run again with --before 6F0C6E2A-0B1D-4B8E-9C11-000000000301 and the "
+      + "same options.\n")
+  let json = await invoke(arguments + ["--json"], client: client)
+  #expect(try decode(ControlResponse.self, from: json.stdout) == response)
+}
+
 /// The demo's log starts empty with each run, like the rest of its state.
 @Test(arguments: [["audit"], ["audit", "--verbose"]])
 func theDemoLogStartsEmpty(arguments: [String]) async throws {
@@ -171,6 +189,10 @@ private let sessionText = "6F0C6E2A-0B1D-4B8E-9C11-000000000201"
   (["audit", "--actor", "example-agent"], AuditQuery(actor: "example-agent")),
   (["audit", "--session", sessionText.lowercased()], AuditQuery(session: session)),
   (["audit", "--limit", "5"], AuditQuery(limit: 5)),
+  (
+    ["audit", "--before", sessionText.lowercased(), "--limit", "2"],
+    AuditQuery(limit: 2, before: session)
+  ),
   (
     ["audit", "--since", "2026-12-01"],
     AuditQuery(since: Date(timeIntervalSince1970: 1_796_083_200))

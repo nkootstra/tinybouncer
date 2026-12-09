@@ -268,7 +268,7 @@ ID                                    ACTION  PRIORITY  STATE     PROCESS       
 | `tinybouncer proposals show <id>` | Who asked, their reason labelled as their words, and every change in full |
 | `tinybouncer proposals approve <id>` | Make every change of a pending proposal, or none; needs the `editor` role |
 | `tinybouncer proposals reject <id>` | Close a pending proposal without changing anything; needs the `editor` role |
-| `tinybouncer audit` | The audit log, newest first: when, who (verified name, kind and role), what, how it came out, the rule and proposal, and what the caller claimed to be. Filter with `--since <date or 24h>`, `--actor <name>`, `--session <id>` and `--limit <n>`; `--verbose` shows each entry in full |
+| `tinybouncer audit` | The audit log, newest first: when, who (verified name, kind and role), what, how it came out, the rule and proposal, and what the caller claimed to be. Filter with `--since <date or 24h>`, `--actor <name>`, `--session <id>` and `--limit <n>`, and read older entries with `--before <id>`; `--verbose` shows each entry in full |
 | `tinybouncer schema` | The Control API's JSON Schema, byte for byte the committed file, or with `--rules-file` the rules file's; works without the extension |
 | `tinybouncer mcp` | The MCP server for AI agents; see [Use with AI agents](#use-with-ai-agents) |
 
@@ -454,7 +454,9 @@ rejected or expired, newest first, 100 unless `--limit` says otherwise. `--since
 table shows ids in full, so they can be copied into `rules show` and `proposals show`. The last
 column, `CLAIMS TO BE`, is the name and version the caller gave for itself, which nothing checks.
 `--verbose` shows each entry under three headings: `Verified` by the extension, `Observed (best
-effort)`, which a process can hide or fake, and `Claimed`.
+effort)`, which a process can hide or fake, and `Claimed`. When older entries pass the same
+options, the last line names the entry to continue from: run `audit` again with `--before <id>`
+(`auditPage.nextBefore` in `--json`).
 
 A damaged audit log does not take the rules down. Entries that cannot be read are left as they
 are and counted, never skipped silently: `audit` says below the table how many in the part of the
