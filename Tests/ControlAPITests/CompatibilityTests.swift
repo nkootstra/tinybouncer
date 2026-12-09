@@ -85,6 +85,11 @@ private func inlineSchemas(of schema: JSON) -> [[String: JSON]] {
 
 private let unknownKey = "fieldFromANewerVersion"
 private let unknownValue = JSON.string("valueFromANewerVersion")
+/// Every other kind of JSON value, for the places a newer service may fill with something this
+/// version does not know: there, a value of another type is not a newer value of the same field.
+private let otherKinds: [JSON] = [
+  .integer(7), .object([unknownKey: unknownValue]), .array([unknownValue]), .null, .bool(true),
+]
 
 extension JSON {
   /// The paths of every object in this value, this value included.
@@ -122,8 +127,9 @@ extension JSON {
 
 /// Every way a newer version could extend `document`: an unknown key in each object, and an
 /// unknown value at each place the schema allows only listed values, added next to the others
-/// where that place is an element of a list.
-private func mutations(of document: JSON, enumPositions: Set<[PathStep]>) -> [(String, JSON)] {
+/// where that place is an element of a list. At each place that keeps values it does not know, a
+/// value of every other kind too.
+private func mutations(of document: JSON, in validation: Validation) -> [(String, JSON)] {
   let keys = document.objectPaths.map { path in
     (
       "unknown key at \(path.map(\.description).joined())",
@@ -135,7 +141,7 @@ private func mutations(of document: JSON, enumPositions: Set<[PathStep]>) -> [(S
       }
     )
   }
-  let values = enumPositions.map { path in
+  let values = validation.enumPositions.map { path in
     let place = path.map(\.description).joined()
     if case .index? = path.last {
       return (
@@ -147,19 +153,28 @@ private func mutations(of document: JSON, enumPositions: Set<[PathStep]>) -> [(S
     }
     return ("unknown value at \(place)", document.changing(at: path[...]) { $0 = unknownValue })
   }
-  return keys + values
+  let kinds = validation.openPositions.flatMap { path in
+    otherKinds.map { kind in
+      (
+        "\(kind) at \(path.map(\.description).joined())",
+        document.changing(at: path[...]) { $0 = kind }
+      )
+    }
+  }
+  return keys + values + kinds
 }
 
 /// The schema and the decoder a client or the service really uses must agree on every extension
 /// a newer version could make; where they accept it, the value read is the original or keeps
-/// what it did not know as unknown.
+/// what it did not know as unknown. Returns the places that keep values they do not know.
+@discardableResult
 private func expectAgreement<Envelope: Codable & Equatable>(
   on original: Envelope, validator: SchemaValidator,
   carriesUnknown: (Envelope) -> Bool
-) throws {
+) throws -> Set<[PathStep]> {
   let document = try JSON(JSONEncoder().encode(original))
   let validation = try validator.validate(document)
-  for (mutation, mutated) in mutations(of: document, enumPositions: validation.enumPositions) {
+  for (mutation, mutated) in mutations(of: document, in: validation) {
     let schemaAccepts = (try? validator.validate(mutated)) != nil
     let decoded = try? JSONDecoder().decode(Envelope.self, from: mutated.data)
     #expect(
@@ -170,6 +185,7 @@ private func expectAgreement<Envelope: Codable & Equatable>(
       #expect(decoded == original || carriesUnknown(decoded), "\(mutation): read as \(decoded)")
     }
   }
+  return validation.openPositions
 }
 
 extension Open {
@@ -190,14 +206,19 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
 }
 
 /// Requests are closed, so every extension of one is refused by both. Answers are open except for
-/// rule definitions and lifetimes, so an extension is accepted by both unless it lands in one.
+/// rule definitions and lifetimes, so an extension is accepted by both unless it lands in one. A
+/// value of another type where an answer keeps unknown values is accepted by both only where any
+/// value is allowed, the status's `filter`; elsewhere a newer value is still a string.
 @Test func schemaAndDecoderAgreeOnEveryExtension() throws {
   let validator = try SchemaValidator(schema: JSON(controlAPISchema()))
   for request in sampleRequests {
     try expectAgreement(on: RequestEnvelope(request), validator: validator) { _ in false }
   }
+  var open: Set<String> = []
   for result in sampleResults {
-    try expectAgreement(
+    let positions = try expectAgreement(
       on: ResponseEnvelope(result), validator: validator, carriesUnknown: carriesUnknown)
+    open.formUnion(positions.compactMap { $0.last?.description })
   }
+  #expect(open.isSuperset(of: ["/filter", "/mode", "/extensionHealth", "/requiredRole"]))
 }

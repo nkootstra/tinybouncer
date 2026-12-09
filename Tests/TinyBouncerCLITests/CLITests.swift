@@ -365,6 +365,18 @@ private let newerAnswers: [NewerAnswer] = [
     arguments: ["status"], exitCode: 0,
     output: #"Filter           unknown: {"pausedUntil":"2027-01-01T00:00:00Z","reason":"update"…"#),
   NewerAnswer(
+    testDescription: "new filter state of another shape",
+    replies: [
+      .getStatus: newerStatus(#""filter":7,"mode":"alert","extensionHealth":"healthy""#)
+    ],
+    arguments: ["status"], exitCode: 0, output: "Filter           unknown: 7"),
+  NewerAnswer(
+    testDescription: "a mode that is not a string fails the call",
+    replies: [
+      .getStatus: newerStatus(#""filter":"running","mode":7,"extensionHealth":"healthy""#)
+    ],
+    arguments: ["status"], exitCode: 1, output: "could not read"),
+  NewerAnswer(
     testDescription: "new extension health",
     replies: [
       .getStatus: newerStatus(#""filter":"running","mode":"alert","extensionHealth":"updating""#)

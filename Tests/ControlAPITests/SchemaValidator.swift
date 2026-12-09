@@ -72,10 +72,14 @@ struct Validation {
   /// Where in the instance a value was checked against `enum` or `const`: the places a newer
   /// service could send a value this version does not know.
   var enumPositions: Set<[PathStep]> = []
+  /// Where in the instance a value was checked against an `anyOf` that ends in a fallback for
+  /// values this version does not know: any string, or anything at all.
+  var openPositions: Set<[PathStep]> = []
 
   mutating func formUnion(_ other: Validation) {
     taken.formUnion(other.taken)
     enumPositions.formUnion(other.enumPositions)
+    openPositions.formUnion(other.openPositions)
   }
 }
 
@@ -236,6 +240,8 @@ struct SchemaValidator {
         }
       } else {
         guard !matches.isEmpty else { throw fail("expected an anyOf branch to match") }
+        let fallbacks: [JSON] = [.object([:]), .object(["type": .string("string")])]
+        if subs.contains(where: fallbacks.contains) { result.openPositions.insert(position) }
       }
       for match in matches {
         result.formUnion(match.result)
