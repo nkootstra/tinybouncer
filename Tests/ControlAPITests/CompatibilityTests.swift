@@ -1,6 +1,7 @@
 import ControlAPI
 import ControlAPISchema
 import Foundation
+import SchemaValidation
 import Testing
 import TinyBouncerCore
 

@@ -1,5 +1,6 @@
 import ControlAPI
 import Foundation
+import SchemaValidation
 import Testing
 
 private let ruleID = UUID(uuidString: "0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9")!

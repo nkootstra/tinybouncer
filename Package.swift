@@ -90,6 +90,9 @@ let package = Package(
       dependencies: ["FakeExtension", "TinyBouncerClient", "TinyBouncerCLI", "TinyBouncerMCP"],
       swiftSettings: settings
     ),
+    // The JSON Schema validator the tests check the Control API schema and the MCP tools' schemas
+    // with. Tests only.
+    .target(name: "SchemaValidation", path: "Tests/SchemaValidation", swiftSettings: settings),
     .testTarget(
       name: "TinyBouncerCoreTests",
       dependencies: ["TinyBouncerCore"],
@@ -97,7 +100,7 @@ let package = Package(
     ),
     .testTarget(
       name: "ControlAPITests",
-      dependencies: ["ControlAPI", "ControlAPISchema", "TinyBouncerCore"],
+      dependencies: ["ControlAPI", "ControlAPISchema", "SchemaValidation", "TinyBouncerCore"],
       swiftSettings: settings
     ),
     .testTarget(
