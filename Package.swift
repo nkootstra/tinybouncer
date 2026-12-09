@@ -130,13 +130,13 @@ let package = Package(
     ),
     .testTarget(
       name: "TinyBouncerStoreTests",
-      dependencies: ["TinyBouncerStore"],
+      dependencies: ["TinyBouncerStore", "CSQLite"],
       swiftSettings: settings
     ),
     .testTarget(
       name: "NameClashTests",
       dependencies: [
-        "ControlAPI", "TinyBouncerCore", "TinyBouncerService",
+        "ControlAPI", "TinyBouncerCore", "TinyBouncerService", "TinyBouncerStore",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
         .product(name: "MCP", package: "swift-sdk"),
       ],
