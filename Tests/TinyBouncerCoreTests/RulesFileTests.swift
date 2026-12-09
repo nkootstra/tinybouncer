@@ -209,8 +209,54 @@ private let longestName = [63, 63, 63, 61].map { String(repeating: "a", count: $
   "\(String(repeating: "a", count: 63)).com", longestName, longestName + ".",
 ])
 func acceptsHostnamesThatCanMatch(name: String) throws {
-  #expect(try decode(RemoteMatch.self, #"{"host":"\#(name)"}"#) == .host(name))
-  #expect(try decode(RemoteMatch.self, #"{"domain":"\#(name)"}"#) == .domain(name))
+  #expect(try decode(RemoteMatch.self, #"{"host":"\#(name)"}"#) == .host(DNSName(name)))
+  #expect(try decode(RemoteMatch.self, #"{"domain":"\#(name)"}"#) == .domain(DNSName(name)))
+}
+
+/// A host or domain is kept lowercased and without a trailing dot, however it was written, so names
+/// that cover the same connections are equal values and encode the same way. Only ASCII is folded,
+/// as matching folds only ASCII.
+@Test(arguments: [
+  (RemoteMatch.host("Example.COM."), RemoteMatch.host("example.com"), #"{"host":"example.com"}"#),
+  (.host("API.example.com"), .host("api.example.com"), #"{"host":"api.example.com"}"#),
+  (.host("api.example.com."), .host("api.example.com"), #"{"host":"api.example.com"}"#),
+  (.domain("Example.COM."), .domain("example.com"), #"{"domain":"example.com"}"#),
+  (
+    .domain("_DMARC.Example.com"), .domain("_dmarc.example.com"),
+    #"{"domain":"_dmarc.example.com"}"#
+  ),
+  (
+    .domain("XN--BCHER-KVA.example"), .domain("xn--bcher-kva.example"),
+    #"{"domain":"xn--bcher-kva.example"}"#
+  ),
+  (.host("ÄPI.Example"), .host("Äpi.example"), #"{"host":"Äpi.example"}"#),
+])
+func hostAndDomainNamesAreCanonical(written: RemoteMatch, canonical: RemoteMatch, json: String)
+  throws
+{
+  #expect(written == canonical)
+  #expect(written.hashValue == canonical.hashValue)
+  #expect(String(decoding: try compactEncoder().encode(written), as: UTF8.self) == json)
+}
+
+/// Decoding accepts any case and a trailing dot, and keeps the canonical form.
+@Test(arguments: [
+  (#"{"host":"Example.COM."}"#, RemoteMatch.host("example.com"), #"{"host":"example.com"}"#),
+  (#"{"domain":"WWW.Example.com"}"#, .domain("www.example.com"), #"{"domain":"www.example.com"}"#),
+])
+func decodedNamesAreCanonical(written: String, expected: RemoteMatch, json: String) throws {
+  let decoded = try decode(RemoteMatch.self, written)
+  #expect(decoded == expected)
+  #expect(String(decoding: try compactEncoder().encode(decoded), as: UTF8.self) == json)
+}
+
+/// Two rules that differ only in how a name is written are the same rule.
+@Test func rulesWithDifferentlyWrittenNamesAreEqual() {
+  let id = UUID()
+  #expect(
+    rule(id: id, remote: .domain("Example.COM.")) == rule(id: id, remote: .domain("example.com")))
+  #expect(
+    rule(id: id, remote: .host("example.com")) != rule(id: id, remote: .domain("example.com")))
 }
 
 /// Decodes whichever rule fields a snippet carries.
