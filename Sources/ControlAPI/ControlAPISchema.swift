@@ -32,6 +32,8 @@ package func statusSchema() -> Data {
 }
 
 extension RequestEnvelope: JSONSchemaDescribing {
+  static let definitionName = "RequestEnvelope"
+
   static var jsonSchema: JSONSchema {
     .object(
       ["apiVersion": .constant(ControlAPI.apiVersion), "request": .ref(Request.self)],
@@ -41,6 +43,8 @@ extension RequestEnvelope: JSONSchemaDescribing {
 }
 
 extension Request: JSONSchemaDescribing {
+  static let definitionName = "Request"
+
   static var jsonSchema: JSONSchema {
     .oneOf(
       Call.allCases.map { call in
@@ -63,12 +67,16 @@ extension Request: JSONSchemaDescribing {
 }
 
 extension Call: JSONSchemaDescribing {
+  static let definitionName = "Call"
+
   static var jsonSchema: JSONSchema {
     .enumeration(of: Call.self).described("The name of a Control API call.")
   }
 }
 
 extension RuleFilter: JSONSchemaDescribing {
+  static let definitionName = "RuleFilter"
+
   static var jsonSchema: JSONSchema {
     .object([
       "action": .ref(RuleAction.self),
@@ -80,12 +88,16 @@ extension RuleFilter: JSONSchemaDescribing {
 }
 
 extension Role: JSONSchemaDescribing {
+  static let definitionName = "Role"
+
   static var jsonSchema: JSONSchema {
     .enumeration(of: Role.self).described("Caller roles, from least to most powerful.")
   }
 }
 
 extension ResponseEnvelope: JSONSchemaDescribing {
+  static let definitionName = "ResponseEnvelope"
+
   static var jsonSchema: JSONSchema {
     .oneOf([
       .object(
@@ -99,6 +111,8 @@ extension ResponseEnvelope: JSONSchemaDescribing {
 }
 
 extension Response: JSONSchemaDescribing {
+  static let definitionName = "Response"
+
   static var jsonSchema: JSONSchema {
     .oneOf(
       CodingKeys.allCases.map { key in
@@ -117,6 +131,8 @@ extension Response: JSONSchemaDescribing {
 }
 
 extension ControlError: JSONSchemaDescribing {
+  static let definitionName = "ControlError"
+
   static var jsonSchema: JSONSchema {
     .oneOf(
       Code.allCases.map { code in
@@ -151,6 +167,8 @@ extension ControlError: JSONSchemaDescribing {
 }
 
 extension Status: JSONSchemaDescribing {
+  static let definitionName = "Status"
+
   static var jsonSchema: JSONSchema {
     .object(
       [
@@ -167,6 +185,8 @@ extension Status: JSONSchemaDescribing {
 }
 
 extension FilterState: JSONSchemaDescribing {
+  static let definitionName = "FilterState"
+
   static var jsonSchema: JSONSchema {
     .oneOf([
       .enumeration(["running", "off"]),
@@ -176,12 +196,16 @@ extension FilterState: JSONSchemaDescribing {
 }
 
 extension OperationMode: JSONSchemaDescribing {
+  static let definitionName = "OperationMode"
+
   static var jsonSchema: JSONSchema {
     .enumeration(of: OperationMode.self).described("What happens to a connection no rule covers.")
   }
 }
 
 extension ExtensionHealth: JSONSchemaDescribing {
+  static let definitionName = "ExtensionHealth"
+
   static var jsonSchema: JSONSchema {
     .enumeration(of: ExtensionHealth.self)
       .described("Whether the system extension that filters connections is working.")
@@ -189,6 +213,8 @@ extension ExtensionHealth: JSONSchemaDescribing {
 }
 
 extension Version: JSONSchemaDescribing {
+  static let definitionName = "Version"
+
   static var jsonSchema: JSONSchema {
     .object(
       ["apiVersion": .constant(ControlAPI.apiVersion), "productVersion": .string],
@@ -198,6 +224,8 @@ extension Version: JSONSchemaDescribing {
 }
 
 extension Capabilities: JSONSchemaDescribing {
+  static let definitionName = "Capabilities"
+
   static var jsonSchema: JSONSchema {
     .object(["calls": .array(of: .ref(Call.self))], required: ["calls"])
       .described("The calls this service supports.")
@@ -205,6 +233,8 @@ extension Capabilities: JSONSchemaDescribing {
 }
 
 extension Rule: JSONSchemaDescribing {
+  static let definitionName = "Rule"
+
   static var jsonSchema: JSONSchema {
     .object(
       [
@@ -236,6 +266,8 @@ extension Rule: JSONSchemaDescribing {
 }
 
 extension ProcessMatch: JSONSchemaDescribing {
+  static let definitionName = "ProcessMatch"
+
   static var jsonSchema: JSONSchema {
     .oneOf([
       .constant("any"),
@@ -247,12 +279,16 @@ extension ProcessMatch: JSONSchemaDescribing {
 }
 
 extension OwnerMatch: JSONSchemaDescribing {
+  static let definitionName = "OwnerMatch"
+
   static var jsonSchema: JSONSchema {
     .enumeration(of: OwnerMatch.self).described("Whose processes a rule covers.")
   }
 }
 
 extension RemoteMatch: JSONSchemaDescribing {
+  static let definitionName = "RemoteMatch"
+
   static var jsonSchema: JSONSchema {
     .oneOf([
       .enumeration(["any", "localNetwork"]),
@@ -266,6 +302,8 @@ extension RemoteMatch: JSONSchemaDescribing {
 }
 
 extension PortMatch: JSONSchemaDescribing {
+  static let definitionName = "PortMatch"
+
   static var jsonSchema: JSONSchema {
     .oneOf([
       .constant("any"),
@@ -276,30 +314,40 @@ extension PortMatch: JSONSchemaDescribing {
 }
 
 extension ProtocolMatch: JSONSchemaDescribing {
+  static let definitionName = "ProtocolMatch"
+
   static var jsonSchema: JSONSchema {
     .enumeration(of: ProtocolMatch.self).described("The IP protocol a rule covers.")
   }
 }
 
 extension DirectionMatch: JSONSchemaDescribing {
+  static let definitionName = "DirectionMatch"
+
   static var jsonSchema: JSONSchema {
     .enumeration(of: DirectionMatch.self).described("Which way a rule applies.")
   }
 }
 
 extension RuleAction: JSONSchemaDescribing {
+  static let definitionName = "RuleAction"
+
   static var jsonSchema: JSONSchema {
     .enumeration(of: RuleAction.self).described("What a rule does with a connection it matches.")
   }
 }
 
 extension RulePriority: JSONSchemaDescribing {
+  static let definitionName = "RulePriority"
+
   static var jsonSchema: JSONSchema {
     .enumeration(of: RulePriority.self).described("A high rule beats every normal one.")
   }
 }
 
 extension RuleLifetime: JSONSchemaDescribing {
+  static let definitionName = "RuleLifetime"
+
   static var jsonSchema: JSONSchema {
     .oneOf([
       .enumeration(["once", "untilQuit", "untilLogout", "forever"]),
@@ -309,6 +357,8 @@ extension RuleLifetime: JSONSchemaDescribing {
 }
 
 extension RuleOrigin: JSONSchemaDescribing {
+  static let definitionName = "RuleOrigin"
+
   static var jsonSchema: JSONSchema {
     .enumeration(of: RuleOrigin.self).described("Where a rule came from.")
   }

@@ -80,12 +80,10 @@ struct JSONSchema: Sendable {
 
 /// A type with a definition in the Control API schema.
 protocol JSONSchemaDescribing {
+  /// The key of this type's definition in `$defs`. Spelled out rather than taken from the Swift
+  /// type name, so renaming a type cannot change the published schema.
+  static var definitionName: String { get }
   static var jsonSchema: JSONSchema { get }
-}
-
-extension JSONSchemaDescribing {
-  /// The key of this type's definition in `$defs`.
-  static var definitionName: String { String(describing: Self.self) }
 }
 
 /// A JSON value written out the same way on every platform: object keys sorted by their UTF-8
