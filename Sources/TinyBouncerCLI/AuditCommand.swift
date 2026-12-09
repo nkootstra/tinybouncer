@@ -14,7 +14,8 @@ struct AuditCommand: ClientCommand {
       proposal approved, rejected or expired; not reads or dry runs. CLAIMS TO BE is what the \
       caller said about itself, which nothing checks. --verbose shows each entry in full, in \
       three parts: what the host verified, what it observed best effort, and what the caller \
-      claimed.
+      claimed. When older entries pass the same options, the last line names the entry to \
+      continue from with --before.
       """)
 
   @Option(
@@ -34,6 +35,13 @@ struct AuditCommand: ClientCommand {
   @Option(help: "At most this many entries, from 1 to 1000; 100 unless given.")
   var limit: Int?
 
+  @Option(
+    help: ArgumentHelp(
+      "Only entries older than this entry: the id an earlier page said to continue from.",
+      valueName: "entry-id"),
+    transform: parseID)
+  var before: UUID?
+
   @Flag(help: "Show each entry in full, with what was verified, observed and claimed.")
   var verbose = false
 
@@ -41,12 +49,13 @@ struct AuditCommand: ClientCommand {
 
   func run(client: ControlClient, output: Output) async throws(ControlError) -> Int32 {
     let query = AuditQuery(
-      since: since?.date(now: Date()), actor: actor, session: session, limit: limit)
+      since: since?.date(now: Date()), actor: actor, session: session, limit: limit,
+      before: before)
     let (entries, page) = try await client.audit(query: query)
     try output.show(
       .audit(entries, page: page),
       text: (verbose ? AuditText.detail(entries) : AuditText.table(entries))
-        + page.note)
+        + page.note + AuditText.continuation(page))
     return ExitStatus.success
   }
 }
@@ -95,6 +104,12 @@ enum AuditText {
             entry.proposalID?.uuidString ?? "", claim(actor.claimedClient) ?? "",
           ]
         })
+  }
+
+  /// How to read on, when older entries pass the same options; empty when none do.
+  static func continuation(_ page: AuditPage) -> String {
+    guard let next = page.nextBefore else { return "" }
+    return "Older entries: run again with --before \(next.uuidString) and the same options.\n"
   }
 
   static func detail(_ entries: [AuditEntry]) -> String {
