@@ -36,6 +36,30 @@ The shared code is a Swift package and builds on macOS and Linux. The system ext
 apps will need macOS 15.4 or later. The Control API is described by a JSON Schema in
 [`Schemas/control-api.schema.json`](Schemas/control-api.schema.json).
 
+## Command-line tool
+
+`tinybouncer` reads the firewall through the Control API. Until the system extension exists, try it
+against a fixed, fictional demo policy:
+
+```sh
+TINYBOUNCER_FAKE=1 swift run tinybouncer status
+TINYBOUNCER_FAKE=1 swift run tinybouncer rules list --action allow --enabled
+swift run tinybouncer schema   # the Control API's JSON Schema; works without the extension
+swift run tinybouncer --help
+```
+
+- `status`: whether the firewall is filtering, its mode, active profile, extension health and
+  versions.
+- `rules list`: the rules, oldest first. Filter with `--action allow|deny|ask`,
+  `--origin user|alert|agent|import|blocklist`, `--enabled` or `--disabled`, and `--approved` or
+  `--unapproved`.
+- `schema`: the same bytes as `Schemas/control-api.schema.json`.
+
+Output is a table on a terminal and JSON, in the Control API's encoding, with `--json` or when
+standard output is not a terminal. Errors go to standard error; in JSON mode as the Control API's
+error object. Exit codes: 0 success, 1 other failure, 2 usage error, 3 not permitted, 4 filed as a
+proposal that needs a person's approval, 5 extension not running.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately, as described in

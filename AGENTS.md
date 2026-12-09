@@ -20,9 +20,12 @@ clients of it. The project is in early development; the parts marked "planned" d
   transport: with `TINYBOUNCER_FAKE=1` an in-process fake extension serving a fixed demo policy,
   otherwise every call fails with `unavailable` until the extension transport exists. The CLI and
   the MCP server both run as `agent`.
+- TinyBouncerCLI (`Sources/TinyBouncerCLI`): the `tinybouncer` commands, built on
+  swift-argument-parser, and `run(arguments:client:console:)`, which parses, runs a command and
+  returns the exit code. Each command maps onto one Control API call. The `tinybouncer` executable
+  (`Sources/tinybouncer`) only calls `run` with the process's client and console.
 - Planned, in the same Swift package: Identity (maps a flow to a code identity), Store (SQLite for
-  rules, proposals, audit log and history), and the `tinybouncer` and `tinybouncer-mcp`
-  executables.
+  rules, proposals, audit log and history), and the `tinybouncer-mcp` executable.
 - Planned, as app bundles: the system extension that hosts the filter and serves the Control API,
   an installer app and a menu-bar app for alerts and proposal approvals.
 
@@ -33,6 +36,7 @@ clients of it. The project is in early development; the parts marked "planned" d
 - `make schema`: regenerate `Schemas/control-api.schema.json` after changing the Control API or the
   rule types; `make check` fails while it is out of date.
 - `make hooks`: run `make check` before every push.
+- `TINYBOUNCER_FAKE=1 swift run tinybouncer status`: run the CLI against the fake extension.
 
 ## Where behaviour is defined
 
@@ -48,4 +52,7 @@ clients of it. The project is in early development; the parts marked "planned" d
 - Control API JSON Schema: hand-written in `Sources/ControlAPI/ControlAPISchema.swift`, committed
   as `Schemas/control-api.schema.json`; `Tests/ControlAPITests/SchemaTests.swift` validates every
   encoded variant against it
+- CLI commands, flags, output formats (table on a terminal, JSON otherwise), escaping of rule text
+  on a terminal, and exit codes: `Sources/TinyBouncerCLI`, with the exit codes in
+  `ExitStatus.swift`, guarded by `Tests/TinyBouncerCLITests`
 - Commit conventions and sign-off: `CONTRIBUTING.md`
