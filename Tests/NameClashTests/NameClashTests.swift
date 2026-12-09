@@ -3,6 +3,7 @@ import ControlAPI
 import Foundation
 import MCP
 import TinyBouncerCore
+import TinyBouncerStore
 
 #if canImport(Network)
   import Network
@@ -29,4 +30,10 @@ private typealias UnqualifiedNames = (
   IPRange,
   ConnectionAttempt, ProcessIdentity, ProcessOwner, NetworkProtocol, Direction, Decision,
   PrecedenceStep, FilterState, OperationMode, PolicySnapshot, Evaluation
+)
+
+// Every public type of TinyBouncerStore, which the system extension imports alongside the rest.
+private typealias UnqualifiedStoreNames = (
+  SQLiteLibrary, SQLiteSwitch, StoreDatabase, StoreStatement, StoreValue, StoreError, StoreKind,
+  StoreMigration, StoreSchema, StoreOpening
 )

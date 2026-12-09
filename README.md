@@ -39,7 +39,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `UntrustedText` | Escapes and shortens untrusted strings before they are shown |
 | `TinyBouncerCLI` | The `tinybouncer` commands |
 | `TinyBouncerMCP` | The MCP server and its tools |
-| `TinyBouncerStore` | Database layer over the system's SQLite, for the system extension; nothing uses it yet |
+| `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; no tables yet, and nothing uses it |
 
 The Control API is described by a JSON Schema in
 [`Schemas/control-api.schema.json`](Schemas/control-api.schema.json), and
@@ -49,8 +49,8 @@ releases work together: requests are checked strictly, answers are read tolerant
 tested.
 
 Not built yet: the system extension that will host the filter and serve the Control API, the
-installer and menu-bar apps, a store for rules and history, and mapping a connection to the code
-that made it.
+installer and menu-bar apps, the store's tables for rules and history, and mapping a connection to
+the code that made it.
 
 ## Requirements
 
