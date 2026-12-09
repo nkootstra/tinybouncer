@@ -11,8 +11,8 @@ let package = Package(
   products: [
     .library(name: "TinyBouncerCore", targets: ["TinyBouncerCore"]),
     .library(name: "ControlAPI", targets: ["ControlAPI"]),
-    .library(name: "PolicyService", targets: ["PolicyService"]),
-    .library(name: "ControlClient", targets: ["ControlClient"]),
+    .library(name: "TinyBouncerService", targets: ["TinyBouncerService"]),
+    .library(name: "TinyBouncerClient", targets: ["TinyBouncerClient"]),
     .executable(name: "tinybouncer", targets: ["tinybouncer"]),
     .executable(name: "tinybouncer-mcp", targets: ["tinybouncer-mcp"]),
   ],
@@ -24,41 +24,41 @@ let package = Package(
     .target(name: "TinyBouncerCore", swiftSettings: settings),
     .target(name: "ControlAPI", dependencies: ["TinyBouncerCore"], swiftSettings: settings),
     .target(
-      name: "PolicyService",
+      name: "TinyBouncerService",
       dependencies: ["ControlAPI", "TinyBouncerCore"],
       swiftSettings: settings
     ),
     .target(
-      name: "ControlClient",
-      dependencies: ["ControlAPI", "PolicyService", "TinyBouncerCore"],
+      name: "TinyBouncerClient",
+      dependencies: ["ControlAPI", "TinyBouncerService", "TinyBouncerCore"],
       swiftSettings: settings
     ),
     .target(name: "UntrustedText", swiftSettings: settings),
     .target(
       name: "TinyBouncerCLI",
       dependencies: [
-        "ControlAPI", "ControlClient", "TinyBouncerCore", "UntrustedText",
+        "ControlAPI", "TinyBouncerClient", "TinyBouncerCore", "UntrustedText",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
       ],
       swiftSettings: settings
     ),
     .executableTarget(
       name: "tinybouncer",
-      dependencies: ["ControlClient", "TinyBouncerCLI", "TinyBouncerMCP"],
+      dependencies: ["TinyBouncerClient", "TinyBouncerCLI", "TinyBouncerMCP"],
       swiftSettings: settings
     ),
     // The only target that imports the MCP SDK, and only in MCPServer.swift.
     .target(
       name: "TinyBouncerMCP",
       dependencies: [
-        "ControlAPI", "ControlClient", "UntrustedText",
+        "ControlAPI", "TinyBouncerClient", "UntrustedText",
         .product(name: "MCP", package: "swift-sdk"),
       ],
       swiftSettings: settings
     ),
     .executableTarget(
       name: "tinybouncer-mcp",
-      dependencies: ["ControlClient", "TinyBouncerMCP"],
+      dependencies: ["TinyBouncerClient", "TinyBouncerMCP"],
       swiftSettings: settings
     ),
     .testTarget(
@@ -72,26 +72,26 @@ let package = Package(
       swiftSettings: settings
     ),
     .testTarget(
-      name: "PolicyServiceTests",
-      dependencies: ["PolicyService", "ControlAPI", "TinyBouncerCore"],
+      name: "TinyBouncerServiceTests",
+      dependencies: ["TinyBouncerService", "ControlAPI", "TinyBouncerCore"],
       swiftSettings: settings
     ),
     .testTarget(
-      name: "ControlClientTests",
-      dependencies: ["ControlClient", "PolicyService", "ControlAPI", "TinyBouncerCore"],
+      name: "TinyBouncerClientTests",
+      dependencies: ["TinyBouncerClient", "TinyBouncerService", "ControlAPI", "TinyBouncerCore"],
       swiftSettings: settings
     ),
     .testTarget(
       name: "TinyBouncerCLITests",
       dependencies: [
-        "TinyBouncerCLI", "ControlClient", "ControlAPI", "TinyBouncerCore",
+        "TinyBouncerCLI", "TinyBouncerClient", "ControlAPI", "TinyBouncerCore",
       ],
       swiftSettings: settings
     ),
     .testTarget(
       name: "MCPContractTests",
       dependencies: [
-        "TinyBouncerMCP", "ControlClient", "ControlAPI", "PolicyService",
+        "TinyBouncerMCP", "TinyBouncerClient", "ControlAPI", "TinyBouncerService",
         .product(name: "MCP", package: "swift-sdk"),
       ],
       exclude: ["Golden"],

@@ -39,9 +39,9 @@ Commits follow [Conventional Commits 1.0](https://www.conventionalcommits.org/en
 
 - Format: `type(scope): summary`, in the imperative, at most 72 characters, no full stop.
 - Types: `feat`, `fix`, `perf`, `refactor`, `test`, `build`, `ci`, `docs`, `chore`.
-- Scopes are modules. In use: `core`, `api`, `policy` (PolicyService), `client`, `text`
-  (UntrustedText), `cli`, `mcp`. Reserved for planned modules: `identity`, `store`, `ext`, `app`,
-  `menubar`.
+- Scopes are modules. In use: `core`, `api`, `policy` (TinyBouncerService), `client`
+  (TinyBouncerClient), `text` (UntrustedText), `cli`, `mcp`. Reserved for planned modules:
+  `identity`, `store`, `ext`, `app`, `menubar`.
 - Body: two to five lines on why the change was needed and what was considered. The history is the
   record of why the code is the way it is.
 - Breaking changes to the Control API or the rules file format take `!` after the scope and a

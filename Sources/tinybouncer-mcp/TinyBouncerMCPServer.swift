@@ -1,5 +1,5 @@
-import ControlClient
 import Foundation
+import TinyBouncerClient
 import TinyBouncerMCP
 
 @main
