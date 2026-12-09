@@ -135,6 +135,32 @@ enum Hostname {
     return name.isEmpty ? 0 : name.reduce(1) { $1 == dot ? $0 + 1 : $0 }
   }
 
+  /// Why no hostname can be `name` or lie within it, or nil when one can. Allows ASCII letters,
+  /// digits, `-` and `_` (real names such as `_dmarc.example.com` use it) and one trailing dot.
+  static func flaw(in name: String, wildcardHint: String) -> String? {
+    let name = trimmed(name)
+    if name.contains(UInt8(ascii: "*")) { return wildcardHint }
+    guard !name.isEmpty else { return "Empty name" }
+    guard name.count <= 253 else { return "Name longer than 253 bytes" }
+    for label in name.split(separator: dot, omittingEmptySubsequences: false) {
+      guard !label.isEmpty else { return "Empty label" }
+      guard label.count <= 63 else { return "Label longer than 63 bytes" }
+      guard label.allSatisfy(isNameByte) else {
+        return "Only ASCII letters, digits, '-' and '_' are allowed; write other names in punycode"
+      }
+    }
+    return nil
+  }
+
+  private static func isNameByte(_ byte: UInt8) -> Bool {
+    switch byte {
+    case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"),
+      UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "-"), UInt8(ascii: "_"):
+      true
+    default: false
+    }
+  }
+
   private static func trimmed(_ name: String) -> Substring.UTF8View {
     let bytes = name.utf8[...]
     return bytes.last == dot ? bytes.dropLast() : bytes
