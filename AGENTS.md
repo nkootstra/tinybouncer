@@ -1,8 +1,9 @@
 # Tiny Bouncer
 
 Open-source macOS application firewall. People, scripts and AI agents control it through one
-Control API: the menu-bar app, the `tinybouncer` CLI and the `tinybouncer-mcp` server are thin
-clients of it. The project is in early development; the parts marked "planned" do not exist yet.
+Control API: the `tinybouncer` CLI and the `tinybouncer-mcp` server, and later the menu-bar app,
+are thin clients of it. The project is in early development and filters no traffic yet: there is
+no system extension, and the parts marked "planned" do not exist.
 
 ## How it fits together
 
@@ -15,7 +16,7 @@ clients of it. The project is in early development; the parts marked "planned" d
   bytes from in-memory policy state. The host passes the caller's role; the request never carries
   it. The system extension will wrap it. No OS networking or XPC imports; builds on macOS and
   Linux.
-- ControlClient (`Sources/ControlClient`): the typed client shared by the app, CLI and MCP server,
+- ControlClient (`Sources/ControlClient`): the typed client shared by the CLI and MCP server,
   sending envelopes through a `ControlTransport`. `ControlClient(environment:caller:)` picks the
   transport: with `TINYBOUNCER_FAKE=1` an in-process fake extension serving a fixed demo policy,
   otherwise every call fails with `unavailable` until the extension transport exists. The CLI and
@@ -46,8 +47,9 @@ clients of it. The project is in early development; the parts marked "planned" d
 - `make schema`: regenerate `Schemas/control-api.schema.json` after changing the Control API or the
   rule types; `make check` fails while it is out of date.
 - `make hooks`: run `make check` before every push.
-- `TINYBOUNCER_FAKE=1 swift run tinybouncer status`: run the CLI against the fake extension.
-- `TINYBOUNCER_FAKE=1 swift run tinybouncer-mcp`: run the MCP server against the fake extension;
+- `swift build`, then `TINYBOUNCER_FAKE=1 .build/debug/tinybouncer status`: run the CLI against
+  the fake extension.
+- `TINYBOUNCER_FAKE=1 .build/debug/tinybouncer-mcp`: run the MCP server against the fake extension;
   it reads JSON-RPC lines on standard input. Keep standard input open until the replies arrive:
   the server stops reading at end of input and may exit before it has answered.
 
