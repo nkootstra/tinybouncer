@@ -164,7 +164,7 @@ package struct BlocklistFile: Sendable {
     var found: [BlocklistEntry] = []
     for name in unlisted {
       if let reason = refusal(ofName: name) { return .refused(reason) }
-      found.append(BlocklistEntry(host: name)!)
+      found.append(BlocklistEntry(checked: .host(DNSName(name))))
     }
     return .entries(found)
   }
@@ -181,7 +181,7 @@ package struct BlocklistFile: Sendable {
       return .entries([BlocklistEntry(ip: range)])
     }
     if let reason = refusal(ofName: word) { return .refused(reason) }
-    return .entries([BlocklistEntry(domain: word)!])
+    return .entries([BlocklistEntry(checked: .domain(DNSName(word)))])
   }
 
   private static func refusal(ofName name: String) -> Reason? {

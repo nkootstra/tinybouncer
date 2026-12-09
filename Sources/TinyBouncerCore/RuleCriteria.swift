@@ -135,6 +135,11 @@ public struct DNSName: Hashable, Sendable, ExpressibleByStringLiteral {
   public init(stringLiteral name: String) {
     self.init(name)
   }
+
+  /// A name already in canonical form, such as one a compiled blocklist stored.
+  init(canonical text: String) {
+    self.text = text
+  }
 }
 
 /// One port or an inclusive range of ports; `"443"` or `"8000-8100"` in JSON.
