@@ -28,7 +28,8 @@ var controlAPIDefinitions: [any JSONSchemaDescribing.Type] {
     RequestEnvelope.self, ControlRequest.self, ControlCall.self, RuleQuery.self, CallerRole.self,
     ResponseEnvelope.self, ControlResponse.self, ControlError.self, FirewallStatus.self,
     FilterState.self,
-    OperationMode.self, ExtensionHealth.self, ServiceVersion.self, ServiceCapabilities.self,
+    OperationMode.self, ExtensionHealth.self, StoreIssue.self, ServiceVersion.self,
+    ServiceCapabilities.self,
     Rule.self, RuleDefinition.self, ProcessMatch.self, OwnerMatch.self, RemoteMatch.self,
     PortMatch.self,
     ProtocolMatch.self, DirectionMatch.self, RuleAction.self, RulePriority.self,
@@ -279,6 +280,7 @@ extension FirewallStatus: JSONSchemaDescribing {
         "mode": .openEnumeration(OperationMode.self),
         "activeProfile": .string,
         "extensionHealth": .openEnumeration(ExtensionHealth.self),
+        "storeIssue": .openEnumeration(StoreIssue.self),
         "apiVersion": .integer,
         "productVersion": .string,
       ],
@@ -303,6 +305,17 @@ extension OperationMode: JSONSchemaDescribing {
 
   static var jsonSchema: JSONSchema {
     .enumeration(of: OperationMode.self).described("What happens to a connection no rule covers.")
+  }
+}
+
+extension StoreIssue: JSONSchemaDescribing {
+  static let definitionName = "StoreIssue"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: StoreIssue.self)
+      .described(
+        "Why the service could not read its saved policy and runs degraded: no rules, alert mode, "
+          + "every change refused.")
   }
 }
 

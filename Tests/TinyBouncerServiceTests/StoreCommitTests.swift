@@ -59,7 +59,7 @@ extension ServiceUnderTest {
   init(contents: TestStoreContents) throws {
     let clock = clock
     let ids = ids
-    service = try PolicyService(
+    service = PolicyService(
       state: PolicyState(
         rules: [], filter: .running, mode: .alert, extensionHealth: .healthy,
         productVersion: "0.1.0"),
@@ -251,4 +251,82 @@ func aRefusedCommitChangesNothing(write: Write) async throws {
     }
   }
   #expect(contents.commitCount == 0)
+}
+
+/// A store that cannot be loaded, holding `contents` all the same, and counting what the service
+/// tries to commit to it.
+final class UnloadableTestStore: PolicyStore {
+  let issue: PolicyStoreIssue
+  let contents: TestStoreContents
+
+  init(_ issue: PolicyStoreIssue, holding contents: TestStoreContents) {
+    self.issue = issue
+    self.contents = contents
+  }
+
+  var auditCapacity: Int? { nil }
+
+  func load() throws(PolicyStoreIssue) -> StoredPolicy { throw issue }
+
+  func commit(_ commit: PolicyCommit) throws {
+    try contents.commit(commit)
+  }
+}
+
+/// Every request a degraded service refuses, from a caller permitted to make each.
+private let writesADegradedServiceRefuses: [ControlRequest] = [
+  .addRule(NewRule(definition: sampleDefinition(action: .deny))),
+  .addRule(NewRule(definition: sampleDefinition(action: .deny)), dryRun: true),
+  .removeRule(id: allowRule.id, ifRevision: 1),
+  .updateRule(id: allowRule.id, ifRevision: 1, set: RuleUpdate(enabled: false)),
+  .approveProposal(id: TestIDs.id(902)),
+  .rejectProposal(id: TestIDs.id(902)),
+]
+
+/// A store that cannot be loaded never leads to a service that allows everything or blocks
+/// everything: it serves no rules in `alert` mode, says why, answers reads, refuses every write and
+/// never writes to the store.
+@Test(arguments: [
+  (PolicyStoreIssue.notOurs, StoreIssue.notOurs), (.newer(version: 9), .newer),
+  (.unreadable(reason: "rules row 1: its record is not a valid Rule"), .unreadable),
+])
+func aStoreThatCannotBeLoadedRunsDegraded(issue: PolicyStoreIssue, expected: StoreIssue)
+  async throws
+{
+  let contents = seeded()
+  let stored = contents.current
+  let clock = TestClock()
+  let service = ServiceUnderTest(
+    service: PolicyService(
+      state: PolicyState(
+        rules: [allowRule], filter: .running, mode: .silentAllow, extensionHealth: .healthy,
+        productVersion: "0.1.0"),
+      store: UnloadableTestStore(issue, holding: contents), now: { clock.now }))
+  clock.advance(by: 2 * Proposal.lifetime)
+
+  #expect(
+    try await service.send(.getStatus, as: .reader)
+      == .success(
+        .status(
+          FirewallStatus(
+            filter: .running, mode: .alert, extensionHealth: .degraded, storeIssue: expected,
+            productVersion: "0.1.0"))))
+  #expect(
+    try await service.listings() == [
+      .success(.rules([])), .success(.proposals([])), .success(.audit([])),
+    ])
+  #expect(try await service.send(.getRule(id: allowRule.id), as: .reader) == .failure(.notFound))
+  for request in writesADegradedServiceRefuses {
+    #expect(
+      try await service.send(request, as: .admin) == .failure(.storeUnavailable), "\(request)")
+  }
+  #expect(contents.commitCount == 0)
+  #expect(contents.current == stored)
+}
+
+extension ServiceUnderTest {
+  /// `service` with requests sent as encoded envelopes; its clock and ids are its own.
+  init(service: PolicyService) {
+    self.service = service
+  }
 }

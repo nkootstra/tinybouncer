@@ -482,6 +482,23 @@ private let unusualRule = Rule(
     """
   ),
   (
+    ["status"],
+    .status(
+      FirewallStatus(
+        filter: .running, mode: .alert, extensionHealth: .degraded, storeIssue: .newer,
+        productVersion: "1.2.3")),
+    """
+    Filter           running
+    Mode             alert
+    Active profile   none
+    Extension        degraded
+    Saved policy     not read: written by a newer Tiny Bouncer; reinstall it
+    API version      1
+    Product version  1.2.3
+
+    """
+  ),
+  (
     ["rules", "list"], .rules([unusualRule]),
     """
     ID                                    ACTION  PRIORITY  STATE     PROCESS                                         REMOTE         TRAFFIC                  ORIGIN  NOTES

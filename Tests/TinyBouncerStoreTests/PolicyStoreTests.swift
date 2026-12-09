@@ -236,7 +236,7 @@ private struct Restartable {
   let path: String
 
   func service(at now: Date) throws -> PolicyService {
-    try PolicyService(
+    PolicyService(
       state: PolicyState(
         rules: [], filter: .running, mode: .alert, extensionHealth: .healthy,
         productVersion: "0.1.0"),
@@ -318,5 +318,103 @@ private func listings(of service: PolicyService) async throws -> [Result<
     let expired = try await listings(of: later)
     #expect(expired != before)
     #expect(try await listings(of: try files.service(at: start + Proposal.lifetime)) == expired)
+  }
+}
+
+// MARK: A file the service cannot read
+
+private func service(on file: String) -> PolicyService {
+  PolicyService(
+    state: PolicyState(
+      rules: [], filter: .running, mode: .silentDeny, extensionHealth: .healthy,
+      productVersion: "0.1.0"),
+    store: SQLitePolicyStore(at: file), now: { start + Proposal.lifetime })
+}
+
+/// That `service` says `issue`, serves nothing in `alert` mode, and refuses every write.
+private func expectDegraded(_ service: PolicyService, _ issue: StoreIssue) async throws {
+  #expect(
+    try await send(.getStatus, as: person, to: service)
+      == .success(
+        .status(
+          FirewallStatus(
+            filter: .running, mode: .alert, extensionHealth: .degraded, storeIssue: issue,
+            productVersion: "0.1.0"))))
+  #expect(
+    try await listings(of: service) == [
+      .success(.rules([])), .success(.proposals([])), .success(.audit([])),
+    ])
+  for request: ControlRequest in [
+    .addRule(NewRule(definition: definition(.deny, host: "a.example"))),
+    .removeRule(id: id(3), ifRevision: 1),
+    .updateRule(id: id(3), ifRevision: 1, set: RuleUpdate(enabled: false)),
+    .approveProposal(id: id(11)), .rejectProposal(id: id(11)),
+  ] {
+    #expect(
+      try await send(request, as: person, to: service) == .failure(.storeUnavailable),
+      "\(request)")
+  }
+}
+
+/// What opening a file like `fixture`'s finds, as a service reports it.
+private func issue(of fixture: Fixture, in directory: URL) throws -> StoreIssue? {
+  let probe = directory.appendingPathComponent("probe-\(UUID().uuidString).sqlite").path
+  try fixture.make(probe)
+  return
+    switch try StoreDatabase.open(
+      at: probe, schema: SQLitePolicyStore.schema, quickCheck: true)
+  {
+  case .notOurs: .notOurs
+  case .newer: .newer
+  case .unreadable: .unreadable
+  case .ready: nil
+  }
+}
+
+@Test func theFixturesCoverEveryIssue() throws {
+  try withTemporaryDirectory { directory throws in
+    let issues = try fixtures.map { try issue(of: $0, in: directory) }
+    #expect(Set(issues) == [.notOurs, .newer, .unreadable])
+  }
+}
+
+@Test(arguments: fixtures)
+func aFileThatIsNotReadyDegradesTheServiceAndStaysAsItWas(fixture: Fixture) async throws {
+  try await withAwaitingTemporaryDirectory { directory async throws in
+    let expected = try #require(try issue(of: fixture, in: directory))
+    let folder = directory.appendingPathComponent("store", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    let file = path(in: folder)
+    try fixture.make(file)
+    let before = try Data(contentsOf: URL(fileURLWithPath: file))
+    let names = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+
+    let service = service(on: file)
+    try await expectDegraded(service, expected)
+
+    #expect(try Data(contentsOf: URL(fileURLWithPath: file)) == before, "the file was changed")
+    #expect(
+      try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == names,
+      "files were added or removed next to it")
+    withExtendedLifetime(service) {}
+  }
+}
+
+/// A file that opens but holds a row this release cannot read is left as it was too, although
+/// the store holds a connection that could write to it: the degraded service never commits.
+@Test func aRowThatCannotBeReadDegradesTheServiceAndStaysAsItWas() async throws {
+  try await withAwaitingTemporaryDirectory { directory async throws in
+    let file = path(in: directory)
+    try SQLitePolicyStore(at: file).commit(firstCommit)
+    try writeWithPlainSQLite(file, tamperings[0].0)
+    let before = try Data(contentsOf: URL(fileURLWithPath: file))
+
+    let service = service(on: file)
+    try await expectDegraded(service, .unreadable)
+
+    #expect(try Data(contentsOf: URL(fileURLWithPath: file)) == before, "the file was changed")
+    let journal = (try? FileManager.default.attributesOfItem(atPath: file + "-wal"))?[.size]
+    #expect((journal as? NSNumber)?.intValue ?? 0 == 0, "something was written to the journal")
+    withExtendedLifetime(service) {}
   }
 }

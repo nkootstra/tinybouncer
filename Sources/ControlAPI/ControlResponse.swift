@@ -84,6 +84,9 @@ public struct FirewallStatus: Hashable, Sendable, Codable {
   /// The profile whose rules apply next to the rules for every profile; nil when none is active.
   public var activeProfile: String?
   public var extensionHealth: Open<ExtensionHealth>
+  /// Why the service could not read its saved policy and runs degraded, with no rules, in `alert`
+  /// mode and refusing every change; left out when it could.
+  public var storeIssue: Open<StoreIssue>?
   /// The Control API version the service speaks.
   public let apiVersion: Int
   /// The Tiny Bouncer release, such as `0.1.0`.
@@ -94,12 +97,14 @@ public struct FirewallStatus: Hashable, Sendable, Codable {
     mode: OperationMode,
     activeProfile: String? = nil,
     extensionHealth: ExtensionHealth,
+    storeIssue: StoreIssue? = nil,
     productVersion: String
   ) {
     self.filter = .known(filter)
     self.mode = .known(mode)
     self.activeProfile = activeProfile
     self.extensionHealth = .known(extensionHealth)
+    self.storeIssue = storeIssue.map(Open.known)
     self.apiVersion = ControlAPI.apiVersion
     self.productVersion = productVersion
   }
@@ -112,6 +117,36 @@ public enum ExtensionHealth: String, Hashable, Sendable, Codable, CaseIterable {
   case needsUserApproval
   /// Running, but something keeps it from filtering as configured, such as unreadable rules.
   case degraded
+}
+
+extension FirewallStatus {
+  private enum CodingKeys: String, CodingKey {
+    case filter, mode, activeProfile, extensionHealth, storeIssue, apiVersion, productVersion
+  }
+
+  /// Ignores keys it does not know; refuses `null` for `storeIssue`, as the schema does, where a
+  /// service with nothing to report leaves the key out.
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    filter = try container.decode(Open<FilterState>.self, forKey: .filter)
+    mode = try container.decode(Open<OperationMode>.self, forKey: .mode)
+    activeProfile = try container.decodeIfPresent(String.self, forKey: .activeProfile)
+    extensionHealth = try container.decode(Open<ExtensionHealth>.self, forKey: .extensionHealth)
+    storeIssue = try container.decodeUnlessAbsent(Open<StoreIssue>.self, forKey: .storeIssue)
+    apiVersion = try container.decode(Int.self, forKey: .apiVersion)
+    productVersion = try container.decode(String.self, forKey: .productVersion)
+  }
+}
+
+/// Why the service could not read the file it keeps its rules, proposals and audit log in. It
+/// leaves the file as it was for a person to look at. A newer service may add values.
+public enum StoreIssue: String, Hashable, Sendable, Codable, CaseIterable {
+  /// The file belongs to something else.
+  case notOurs
+  /// A newer release of Tiny Bouncer wrote it.
+  case newer
+  /// It is damaged, or holds something this release cannot read.
+  case unreadable
 }
 
 /// Which release of Tiny Bouncer and of the Control API the service is.

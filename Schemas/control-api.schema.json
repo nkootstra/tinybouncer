@@ -1589,6 +1589,16 @@
         },
         "productVersion": {
           "type": "string"
+        },
+        "storeIssue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StoreIssue"
+            },
+            {
+              "type": "string"
+            }
+          ]
         }
       },
       "required": [
@@ -1599,6 +1609,15 @@
         "productVersion"
       ],
       "type": "object"
+    },
+    "StoreIssue": {
+      "description": "Why the service could not read its saved policy and runs degraded: no rules, alert mode, every change refused.",
+      "enum": [
+        "notOurs",
+        "newer",
+        "unreadable"
+      ],
+      "type": "string"
     },
     "Version": {
       "description": "Which release of Tiny Bouncer and of the Control API the service is.",

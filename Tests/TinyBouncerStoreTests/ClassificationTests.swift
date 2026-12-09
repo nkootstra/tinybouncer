@@ -34,7 +34,8 @@ struct Fixture: Sendable, CustomTestStringConvertible {
 
 private let policyID = StoreKind.policy.applicationID
 
-private let fixtures: [Fixture] = [
+/// Files that are not ready to use, which `PolicyStoreTests` also starts a service on.
+let fixtures: [Fixture] = [
   Fixture(testDescription: "another application_id", expected: .notOurs) { path in
     try writeWithPlainSQLite(
       path, "PRAGMA application_id = 1234; CREATE TABLE other (a INTEGER) STRICT;")

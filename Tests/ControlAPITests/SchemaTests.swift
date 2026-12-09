@@ -42,6 +42,9 @@ private let sampleStatuses: [FirewallStatus] = [
     extensionHealth: .needsUserApproval, productVersion: "0.1.0"),
   FirewallStatus(
     filter: .off, mode: .silentDeny, extensionHealth: .degraded, productVersion: "0.1.0"),
+  FirewallStatus(
+    filter: .running, mode: .alert, extensionHealth: .degraded, storeIssue: .newer,
+    productVersion: "0.1.0"),
   {
     // As a client reads a newer service's status.
     var status = FirewallStatus(
@@ -49,6 +52,7 @@ private let sampleStatuses: [FirewallStatus] = [
     status.filter = .unknown(.object(["drainingUntil": .string("2027-01-01T00:00:00Z")]))
     status.mode = .unknown(.string("lockdown"))
     status.extensionHealth = .unknown(.string("updating"))
+    status.storeIssue = .unknown(.string("locked"))
     return status
   }(),
 ]

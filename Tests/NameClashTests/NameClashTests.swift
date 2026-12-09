@@ -21,7 +21,7 @@ import TinyBouncerStore
 private typealias UnqualifiedNames = (
   // ControlAPI
   RequestEnvelope, ControlRequest, ControlCall, RuleQuery, CallerRole,
-  ResponseEnvelope, ControlResponse, ControlError, FirewallStatus, ExtensionHealth,
+  ResponseEnvelope, ControlResponse, ControlError, FirewallStatus, ExtensionHealth, StoreIssue,
   ServiceVersion, ServiceCapabilities, Open<OperationMode>, any ExtensibleValue, JSONValue,
   RulesFile, RulesFileError, NewRule, PolicyChange, Proposal, ProposalStatus, ChangeEffect,
   ChangeStatus, ChangeOutcome, ProposalQuery, ProposalResolution, RuleUpdate,
