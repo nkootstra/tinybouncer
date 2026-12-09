@@ -1,5 +1,6 @@
 import ArgumentParser
 import ControlAPI
+import ExtensionLogic
 import Foundation
 import Identity
 import MCP
@@ -12,6 +13,12 @@ import TinyBouncerStore
 #endif
 #if canImport(SwiftUI)
   import SwiftUI
+#endif
+#if canImport(NetworkExtension)
+  import NetworkExtension
+#endif
+#if canImport(SystemExtensions)
+  import SystemExtensions
 #endif
 
 // Every public type of ControlAPI, TinyBouncerCore and TinyBouncerService, named without its
@@ -49,4 +56,10 @@ private typealias UnqualifiedStoreNames = (
 private typealias UnqualifiedIdentityNames = (
   SigningAnchor, CodeIdentity, CDHash, AuditTokenFields, CodeID, Resolution, IdentityIssue,
   ScriptInterpreter, IdentityCache, ProcessImage, SignatureFacts
+)
+
+// Every public type of ExtensionLogic, which the system extension imports alongside
+// NetworkExtension.
+private typealias UnqualifiedExtensionNames = (
+  DevelopmentFilter
 )
