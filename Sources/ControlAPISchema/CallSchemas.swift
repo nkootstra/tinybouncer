@@ -11,13 +11,14 @@ import TinyBouncerCore
 ///
 /// The parameters are those that sit next to `call` in a request, except that a call taking a
 /// query (`listRules`, `listProposals`, `listAudit`) takes the query's criteria themselves, so the
-/// object is the query.
+/// object is the query, and `explainVerdict` takes the keys of the connection it describes.
 package func parametersSchema(of call: ControlCall, descriptions: [String: String]) -> Data {
   let (properties, required): ([String: JSONSchema], [String]) =
     switch call {
     case .listRules: (RuleQuery.properties, [])
     case .listProposals: (ProposalQuery.properties, [])
     case .listAudit: (AuditQuery.properties, [])
+    case .explainVerdict: (DescribedConnection.properties, [])
     default: ControlRequest.parameters(of: call)
     }
   let described = Dictionary(
@@ -55,6 +56,7 @@ package func answerSchema(of call: ControlCall) -> Data {
       list(
         of: AuditEntry.self, under: .audit, "The audit entries that passed the query, newest first."
       )
+    case .explainVerdict: VerdictExplanation.jsonSchema
     }
   return schema.document(definingReferencedFrom: controlAPIDefinitions).serialized
 }

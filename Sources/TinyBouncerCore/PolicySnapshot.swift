@@ -161,7 +161,7 @@ public struct PolicySnapshot: Sendable {
 /// What a snapshot decided for one connection, why, and which snapshot decided it.
 public struct Evaluation: Hashable, Sendable {
   /// What happens to the connection.
-  public enum Verdict: String, Hashable, Sendable, CaseIterable {
+  public enum Verdict: String, Hashable, Sendable, Codable, CaseIterable {
     case allow
     case deny
     /// Hold the connection and ask the user.

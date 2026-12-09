@@ -200,7 +200,8 @@
         "listAudit",
         "setMode",
         "pauseFilter",
-        "resumeFilter"
+        "resumeFilter",
+        "explainVerdict"
       ],
       "type": "string"
     },
@@ -636,6 +637,55 @@
       ],
       "description": "Why a request was not carried out, with a stable machine-readable code."
     },
+    "DescribedConnection": {
+      "additionalProperties": false,
+      "description": "A connection to explain the verdict for, which need not exist. It names a hostname, an address or both; protocol, direction and owner default to tcp, outgoing and me. A rule about a code ID does not cover a connection described only by its path, nor the reverse.",
+      "properties": {
+        "address": {
+          "description": "The IP address of the far end, such as 192.0.2.7.",
+          "type": "string"
+        },
+        "codeID": {
+          "description": "The app's code-signing identity, such as TEAMID/com.example.app.",
+          "maxLength": 1024,
+          "type": "string"
+        },
+        "direction": {
+          "$ref": "#/$defs/Direction"
+        },
+        "hostname": {
+          "description": "The hostname the app asks for, such as api.example.com.",
+          "maxLength": 254,
+          "type": "string"
+        },
+        "owner": {
+          "$ref": "#/$defs/ProcessOwner"
+        },
+        "path": {
+          "description": "The app's executable path.",
+          "maxLength": 1024,
+          "type": "string"
+        },
+        "port": {
+          "description": "The service port; required for tcp and udp, refused for icmp.",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "protocol": {
+          "$ref": "#/$defs/NetworkProtocol"
+        }
+      },
+      "type": "object"
+    },
+    "Direction": {
+      "description": "Whether this Mac opens the connection (outgoing) or accepts it (incoming).",
+      "enum": [
+        "outgoing",
+        "incoming"
+      ],
+      "type": "string"
+    },
     "DirectionMatch": {
       "description": "Which way a rule applies.",
       "enum": [
@@ -644,6 +694,47 @@
         "both"
       ],
       "type": "string"
+    },
+    "ExplainedRule": {
+      "description": "A rule in an explanation. lostOn, for an outranked rule, is the first precedence step on which the deciding rule beats it; inactiveBecause, for a rule not in force, says why.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RuleAction"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "inactiveBecause": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InactiveReason"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "lostOn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrecedenceStep"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "revision": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "action"
+      ],
+      "type": "object"
     },
     "ExtensionHealth": {
       "description": "Whether the system extension that filters connections is working.",
@@ -678,6 +769,24 @@
           "type": "object"
         }
       ]
+    },
+    "InactiveReason": {
+      "description": "Why a rule takes no part in deciding: disabled, another profile or expired.",
+      "enum": [
+        "disabled",
+        "otherProfile",
+        "expired"
+      ],
+      "type": "string"
+    },
+    "NetworkProtocol": {
+      "description": "The IP protocol of a connection.",
+      "enum": [
+        "tcp",
+        "udp",
+        "icmp"
+      ],
+      "type": "string"
     },
     "OperationMode": {
       "description": "What happens to a connection no rule covers.",
@@ -838,6 +947,24 @@
         }
       ]
     },
+    "PrecedenceStep": {
+      "description": "The steps that rank two rules covering the same connection, in the order they are compared; the first on which they differ decides.",
+      "enum": [
+        "priority",
+        "remoteKind",
+        "remoteSpecificity",
+        "portCount",
+        "protocol",
+        "process",
+        "via",
+        "owner",
+        "direction",
+        "denyWins",
+        "askLoses",
+        "ruleID"
+      ],
+      "type": "string"
+    },
     "ProcessMatch": {
       "description": "Which process a rule is about.",
       "oneOf": [
@@ -871,6 +998,15 @@
           "type": "object"
         }
       ]
+    },
+    "ProcessOwner": {
+      "description": "Whose process it is: the logged-in user's, the system's or another user's.",
+      "enum": [
+        "me",
+        "system",
+        "otherUser"
+      ],
+      "type": "string"
     },
     "Proposal": {
       "description": "Changes that widen access, waiting for a person to approve or reject them, all together.",
@@ -1348,6 +1484,22 @@
             "call"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "explainVerdict"
+            },
+            "connection": {
+              "$ref": "#/$defs/DescribedConnection"
+            }
+          },
+          "required": [
+            "call",
+            "connection"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1490,6 +1642,17 @@
           },
           "required": [
             "audit"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "explanation": {
+              "$ref": "#/$defs/VerdictExplanation"
+            }
+          },
+          "required": [
+            "explanation"
           ],
           "type": "object"
         }
@@ -1790,6 +1953,101 @@
         "notOurs",
         "newer",
         "unreadable"
+      ],
+      "type": "string"
+    },
+    "Verdict": {
+      "description": "What happens to a connection.",
+      "enum": [
+        "allow",
+        "deny",
+        "ask"
+      ],
+      "type": "string"
+    },
+    "VerdictExplanation": {
+      "description": "The verdict the firewall would give the connection now and what decided it: the rule, when decidedBy is rule; the mode; or the filter being off or paused. outranked lists the other rules in force that cover the connection, best first, and inactive those that would but are disabled, in another profile or expired; both are empty while the filter is off or paused. storeIssue is there when the service runs degraded.",
+      "properties": {
+        "decidedBy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VerdictSource"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "filter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FilterState"
+            },
+            {}
+          ]
+        },
+        "inactive": {
+          "items": {
+            "$ref": "#/$defs/ExplainedRule"
+          },
+          "type": "array"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OperationMode"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "outranked": {
+          "items": {
+            "$ref": "#/$defs/ExplainedRule"
+          },
+          "type": "array"
+        },
+        "rule": {
+          "$ref": "#/$defs/ExplainedRule"
+        },
+        "storeIssue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StoreIssue"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Verdict"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "verdict",
+        "decidedBy",
+        "mode",
+        "filter",
+        "outranked",
+        "inactive"
+      ],
+      "type": "object"
+    },
+    "VerdictSource": {
+      "description": "What decided a verdict: a rule, the mode, or the filter being off or paused.",
+      "enum": [
+        "rule",
+        "mode",
+        "filter"
       ],
       "type": "string"
     },
