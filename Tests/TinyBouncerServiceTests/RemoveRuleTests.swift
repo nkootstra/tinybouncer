@@ -33,7 +33,7 @@ func removalsAreMadeOrProposedByEffect(role: CallerRole, action: RuleAction, app
     .removeRule(id: rule.id, ifRevision: 3, rationale: "Not needed any more"),
     as: Caller(role: role, name: "example-agent"))
   if applied {
-    #expect(result == .success(.change(.applied(rule))))
+    #expect(result == .success(.change(.applied(rule, auditID: TestIDs.id(1)))))
     #expect(try await service.rules() == [])
   } else {
     #expect(
@@ -44,7 +44,7 @@ func removalsAreMadeOrProposedByEffect(role: CallerRole, action: RuleAction, app
               Proposal(
                 id: TestIDs.id(1), changes: [.removeRule(id: rule.id, ifRevision: 3)],
                 rationale: "Not needed any more", requestedBy: "example-agent", status: .pending,
-                createdAt: createdAt, expiresAt: expiresAt)))))
+                createdAt: createdAt, expiresAt: expiresAt), auditID: TestIDs.id(2)))))
     #expect(try await service.rules() == [rule])
   }
 }
@@ -126,13 +126,14 @@ private let person = Caller(role: .editor, name: "person")
       return
     }
   }
+  // Each proposal and the audit entry recording it take an id: 1 and 2, then 3 and 4.
   let first = TestIDs.id(1)
-  let second = TestIDs.id(2)
+  let second = TestIDs.id(3)
 
   // A person removes the rule the first proposal names; approving that proposal now finds nothing.
   #expect(
     try await service.send(.removeRule(id: deny.id, ifRevision: 3), as: person)
-      == .success(.change(.applied(deny))))
+      == .success(.change(.applied(deny, auditID: TestIDs.id(5)))))
   #expect(try await service.send(.approveProposal(id: first), as: person) == .failure(.notFound))
   #expect(try await status(of: first, in: service) == .known(.pending))
 

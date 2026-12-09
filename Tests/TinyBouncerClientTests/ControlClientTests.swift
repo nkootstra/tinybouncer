@@ -160,6 +160,7 @@ func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
   await #expect(throws: ControlError.unavailable) { try await client.proposal(id: id(1)) }
   await #expect(throws: ControlError.unavailable) { try await client.approveProposal(id: id(1)) }
   await #expect(throws: ControlError.unavailable) { try await client.rejectProposal(id: id(1)) }
+  await #expect(throws: ControlError.unavailable) { try await client.audit() }
 }
 
 /// A person approving the demo's proposal gets a rule that still says the fictional agent asked
@@ -233,7 +234,7 @@ func fakeServesWritesForEachCaller(caller: CallerKind) async throws {
 
   // Removing an allow rule tightens and is made; removing the deny rule is proposed.
   let removed = try await client.removeRule(id: sameSecondLowerID.id, ifRevision: 2)
-  #expect(removed == .applied(removable))
+  #expect(removed.rule == removable)
   let proposedRemoval = try await client.removeRule(
     id: oldest.id, ifRevision: 1, rationale: "Not needed")
   #expect(
@@ -244,4 +245,14 @@ func fakeServesWritesForEachCaller(caller: CallerKind) async throws {
   await #expect(throws: ControlError.notFound) {
     try await client.removeRule(id: sameSecondLowerID.id, ifRevision: 2)
   }
+
+  // Every change made or filed above is in the audit log, newest first, under the caller's name.
+  let audit = try await client.audit()
+  #expect(
+    audit.map(\.id)
+      == [
+        proposedRemoval.auditID, removed.auditID, disabled.auditID, applied.auditID,
+        proposed.auditID,
+      ].compactMap { $0 })
+  #expect(audit.allSatisfy { $0.actor == caller.fakeCaller.name })
 }

@@ -27,7 +27,8 @@ public func controlAPISchema() -> Data {
       ProtocolMatch.self, DirectionMatch.self, RuleAction.self, RulePriority.self,
       RuleLifetime.self, RuleOrigin.self, ChangeOutcome.self, ChangeStatus.self,
       ChangeEffect.self, Proposal.self, ProposalStatus.self, PolicyChange.self,
-      ProposalQuery.self, ProposalResolution.self, RuleUpdate.self,
+      ProposalQuery.self, ProposalResolution.self, RuleUpdate.self, AuditQuery.self,
+      AuditEntry.self, AuditAction.self, AuditResult.self,
     ])
     .serialized
 }
@@ -111,6 +112,8 @@ extension ControlRequest: JSONSchemaDescribing {
         case .getProposal, .approveProposal, .rejectProposal:
           properties["id"] = .uuid
           required.append("id")
+        case .listAudit:
+          properties["query"] = .ref(AuditQuery.self)
         }
         return .closedObject(properties, required: required)
       }
@@ -179,6 +182,7 @@ extension ControlResponse: JSONSchemaDescribing {
           case .proposals: .array(of: .ref(Proposal.self))
           case .proposal: .ref(Proposal.self)
           case .resolution: .ref(ProposalResolution.self)
+          case .audit: .array(of: .ref(AuditEntry.self))
           }
         return .openObject([key.rawValue: value], required: [key.rawValue])
       }
@@ -583,6 +587,7 @@ extension ChangeOutcome: JSONSchemaDescribing {
         "effect": .openEnumeration(ChangeEffect.self),
         "rule": .ref(Rule.self),
         "proposal": .ref(Proposal.self),
+        "auditID": .uuid,
       ],
       required: ["status"]
     ).described(
@@ -647,10 +652,66 @@ extension ProposalResolution: JSONSchemaDescribing {
 
   static var jsonSchema: JSONSchema {
     .openObject(
-      ["proposal": .ref(Proposal.self), "rules": .array(of: .ref(Rule.self))],
+      [
+        "proposal": .ref(Proposal.self), "rules": .array(of: .ref(Rule.self)),
+        "auditID": .uuid,
+      ],
       required: ["proposal", "rules"]
     ).described(
       "A proposal after a person approved or rejected it, and the rule each change acted on.")
+  }
+}
+
+extension AuditQuery: JSONSchemaDescribing {
+  static let definitionName = "AuditQuery"
+
+  static var jsonSchema: JSONSchema {
+    .closedObject([
+      "since": .dateTime, "actor": .string,
+      "limit": .integer(from: 1, to: AuditQuery.maximumLimit),
+    ]).described(
+      "Only audit entries at or after since and by actor, newest first, at most limit of them: "
+        + "\(AuditQuery.defaultLimit) unless given, from 1 to \(AuditQuery.maximumLimit).")
+  }
+}
+
+extension AuditEntry: JSONSchemaDescribing {
+  static let definitionName = "AuditEntry"
+
+  static var jsonSchema: JSONSchema {
+    .openObject(
+      [
+        "id": .uuid,
+        "at": .dateTime,
+        "actor": .string,
+        "role": .openEnumeration(CallerRole.self),
+        "action": .openEnumeration(AuditAction.self),
+        "result": .openEnumeration(AuditResult.self),
+        "ruleID": .uuid,
+        "proposalID": .uuid,
+        "before": .ref(Rule.self),
+        "after": .ref(Rule.self),
+      ],
+      required: ["id", "at", "actor", "action", "result"]
+    ).described(
+      "One write the service recorded: who did what and what came of it, with the rule before "
+        + "and after where a rule changed. No role for what the service did on its own.")
+  }
+}
+
+extension AuditAction: JSONSchemaDescribing {
+  static let definitionName = "AuditAction"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: AuditAction.self).described("What a recorded write was.")
+  }
+}
+
+extension AuditResult: JSONSchemaDescribing {
+  static let definitionName = "AuditResult"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: AuditResult.self).described("What came of a recorded write.")
   }
 }
 

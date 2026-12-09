@@ -10,10 +10,19 @@ import TinyBouncerCore
 /// them. Held in memory for now; the rules store will load it from disk without changing how the
 /// service handles requests.
 ///
-/// The rules change only through `apply`, which takes only what the write gate authorized.
+/// The rules change only through `apply`, which takes only what the write gate authorized, and a
+/// proposal only through `file`, `approve`, `reject` and `expireProposals`. Each of those appends
+/// the audit entries for what it did in the same step, so nothing changes without an entry.
 public struct PolicyState: Hashable, Sendable {
+  /// The most entries `audit` keeps; past it, the oldest is dropped.
+  public static let maximumAuditEntries = 10_000
+
   public private(set) var rules: [Rule]
-  public internal(set) var proposals: [ProposalRecord]
+  public private(set) var proposals: [ProposalRecord]
+  /// Every write recorded, oldest first. Held in memory for now, so it starts empty with the
+  /// service and keeps at most `maximumAuditEntries`, dropping the oldest; the SQLite store will
+  /// keep it on disk instead.
+  public private(set) var audit: [AuditEntry] = []
   public var filter: FilterState
   public var mode: OperationMode
   /// The profile whose rules apply next to the rules for every profile; nil when none is active.
@@ -83,16 +92,45 @@ public struct PolicyState: Hashable, Sendable {
     return index
   }
 
-  /// Makes every change, or none: a change that cannot be made, such as one that would duplicate a
-  /// rule or names a rule changed meanwhile, throws and leaves the rules as they were. Returns the
-  /// rule each change acted on, in order: the rule it added or updated, or the rule as it was
-  /// removed. An update keeps the rule's id, origin, author and date and raises its revision by
-  /// one. The only code that changes the rules.
+  /// Makes every change, or none, on `actor`'s request: a change that cannot be made, such as one
+  /// that would duplicate a rule or names a rule changed meanwhile, throws and leaves the rules
+  /// and the audit log as they were. Returns the rule each change acted on, in order: the rule it
+  /// added or updated, or the rule as it was removed; and the audit entry recording each. An
+  /// update keeps the rule's id, origin, author and date and raises its revision by one. The only
+  /// code that changes the rules.
   package mutating func apply(
-    _ changes: [AuthorizedChange], at now: Date, newID: () -> UUID
-  ) throws(ControlError) -> [Rule] {
+    _ changes: [AuthorizedChange], by actor: Caller, at now: Date, newID: () -> UUID
+  ) throws(ControlError) -> (rules: [Rule], auditIDs: [UUID]) {
+    try apply(changes, by: actor, approving: nil, at: now, newID: newID)
+  }
+
+  /// `apply`, recorded as `approveProposal` of `proposalID` when it is set.
+  private mutating func apply(
+    _ changes: [AuthorizedChange], by actor: Caller, approving proposalID: UUID?, at now: Date,
+    newID: () -> UUID
+  ) throws(ControlError) -> (rules: [Rule], auditIDs: [UUID]) {
+    let made = try making(changes, at: now, newID: newID)
+    rules = made.rules
+    let auditIDs = made.touched.map { change, before, after in
+      record(
+        AuditEntry(
+          id: newID(), at: now, actor: actor.name, role: actor.role,
+          action: proposalID == nil ? change.auditAction : .approveProposal, result: .applied,
+          ruleID: (after ?? before)?.id, proposalID: proposalID, before: before, after: after))
+    }
+    return (made.touched.compactMap { $0.after ?? $0.before }, auditIDs)
+  }
+
+  /// The rules once every change is made, and what each did, worked out on a copy that is gone
+  /// when this returns, so the audit log is appended to in place afterwards. Throws, without
+  /// changing anything, when a change cannot be made.
+  private func making(_ changes: [AuthorizedChange], at now: Date, newID: () -> UUID)
+    throws(ControlError) -> (
+      rules: [Rule], touched: [(change: PolicyChange, before: Rule?, after: Rule?)]
+    )
+  {
     var next = self
-    var touched: [Rule] = []
+    var touched: [(change: PolicyChange, before: Rule?, after: Rule?)] = []
     for authorized in changes {
       try next.check(authorized.change)
       switch authorized.change {
@@ -102,26 +140,134 @@ public struct PolicyState: Hashable, Sendable {
           origin: authorized.origin, notes: new.notes, createdBy: authorized.createdBy,
           createdAt: now)
         next.rules.append(rule)
-        touched.append(rule)
+        touched.append((authorized.change, nil, rule))
       case .removeRule(let id, let ifRevision):
-        touched.append(next.rules.remove(at: try next.current(id, ifRevision: ifRevision)))
+        let removed = next.rules.remove(at: try next.current(id, ifRevision: ifRevision))
+        touched.append((authorized.change, removed, nil))
       case .updateRule(let id, let ifRevision, let set):
         let index = try next.current(id, ifRevision: ifRevision)
-        var updated = set.applied(to: next.rules[index])
+        let before = next.rules[index]
+        var updated = set.applied(to: before)
         updated.revision += 1
         next.rules[index] = updated
-        touched.append(updated)
+        touched.append((authorized.change, before, updated))
       }
     }
-    rules = next.rules
-    return touched
+    return (next.rules, touched)
   }
 
-  /// Marks every pending proposal whose `expiresAt` is at or before `now` as expired.
-  mutating func expireProposals(at now: Date) {
+  /// Files `change` as a pending proposal from `requester`, waiting `Proposal.lifetime`, and
+  /// records it.
+  package mutating func file(
+    _ change: PolicyChange, rationale: String, by requester: Caller, at now: Date,
+    newID: () -> UUID
+  ) -> (proposal: ProposalRecord, auditID: UUID) {
+    let proposal = ProposalRecord(
+      id: newID(), changes: [change], rationale: rationale, requester: requester, createdAt: now,
+      expiresAt: now.wholeSeconds + Proposal.lifetime)
+    proposals.append(proposal)
+    let auditID = record(
+      AuditEntry(
+        id: newID(), at: now, actor: requester.name, role: requester.role,
+        action: change.auditAction, result: .proposed, ruleID: change.ruleID,
+        proposalID: proposal.id))
+    return (proposal, auditID)
+  }
+
+  /// Records that the gate refused `caller` the `change`; nothing else changes.
+  package mutating func recordRefusal(
+    of change: PolicyChange, by caller: Caller, at now: Date, newID: () -> UUID
+  ) {
+    record(
+      AuditEntry(
+        id: newID(), at: now, actor: caller.name, role: caller.role, action: change.auditAction,
+        result: .refused, ruleID: change.ruleID))
+  }
+
+  /// Makes every change of the pending proposal `id` on `approver`'s say, marks it approved and
+  /// records one entry per change, all in one step; or throws, such as `notPending`, and changes
+  /// nothing. `authorized` holds its changes as the gate allowed them.
+  package mutating func approve(
+    _ id: UUID, authorized: [AuthorizedChange], by approver: Caller, at now: Date,
+    newID: () -> UUID
+  ) throws(ControlError) -> ProposalResolution {
+    let index = try pendingIndex(of: id)
+    // Makes every change and records it, or throws having changed nothing; nothing after it can
+    // fail, so the proposal is approved in the same step.
+    let applied = try apply(authorized, by: approver, approving: id, at: now, newID: newID)
+    // A proposal always holds a change; if one ever holds none, its approval is still recorded.
+    let auditID =
+      applied.auditIDs.first
+      ?? record(
+        AuditEntry(
+          id: newID(), at: now, actor: approver.name, role: approver.role,
+          action: .approveProposal, result: .applied, proposalID: id))
+    resolve(index, as: .approved, by: approver, at: now)
+    return ProposalResolution(
+      proposal: proposals[index].proposal, rules: applied.rules, auditID: auditID)
+  }
+
+  /// Closes the pending proposal `id` without changing a rule, and records it.
+  package mutating func reject(_ id: UUID, by person: Caller, at now: Date, newID: () -> UUID)
+    throws(ControlError) -> ProposalResolution
+  {
+    let index = try pendingIndex(of: id)
+    let auditID = record(
+      AuditEntry(
+        id: newID(), at: now, actor: person.name, role: person.role, action: .rejectProposal,
+        result: .applied, proposalID: id))
+    resolve(index, as: .rejected, by: person, at: now)
+    return ProposalResolution(proposal: proposals[index].proposal, rules: [], auditID: auditID)
+  }
+
+  /// Marks every pending proposal whose `expiresAt` is at or before `now` as expired, recording
+  /// each as done by the service itself.
+  mutating func expireProposals(at now: Date, newID: () -> UUID) {
     for index in proposals.indices
     where proposals[index].status == .pending && proposals[index].expiresAt <= now {
       proposals[index].status = .expired
+      record(
+        AuditEntry(
+          id: newID(), at: now, actor: AuditEntry.serviceActor, role: nil,
+          action: .expireProposal, result: .applied, proposalID: proposals[index].id))
+    }
+  }
+
+  /// The index of proposal `id`, which must be pending.
+  private func pendingIndex(of id: UUID) throws(ControlError) -> Int {
+    guard let index = proposals.firstIndex(where: { $0.id == id }) else { throw .notFound }
+    guard proposals[index].status == .pending else {
+      throw .notPending(status: .known(proposals[index].status))
+    }
+    return index
+  }
+
+  private mutating func resolve(
+    _ index: Int, as status: ProposalStatus, by person: Caller, at now: Date
+  ) {
+    proposals[index].status = status
+    proposals[index].resolvedBy = person.name
+    proposals[index].resolvedAt = now.wholeSeconds
+  }
+
+  /// Appends `entry`, dropping the oldest past `maximumAuditEntries`, and returns its id.
+  @discardableResult
+  private mutating func record(_ entry: AuditEntry) -> UUID {
+    audit.append(entry)
+    if audit.count > Self.maximumAuditEntries {
+      audit.removeFirst(audit.count - Self.maximumAuditEntries)
+    }
+    return entry.id
+  }
+}
+
+extension PolicyChange {
+  /// How the audit log names a request for this change.
+  fileprivate var auditAction: AuditAction {
+    switch self {
+    case .addRule: .addRule
+    case .removeRule: .removeRule
+    case .updateRule: .updateRule
     }
   }
 }

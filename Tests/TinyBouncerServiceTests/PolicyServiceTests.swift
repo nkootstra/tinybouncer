@@ -23,6 +23,7 @@ private func sampleRequest(for call: ControlCall) -> ControlRequest {
   case .getProposal: .getProposal(id: UUID())
   case .approveProposal: .approveProposal(id: UUID())
   case .rejectProposal: .rejectProposal(id: UUID())
+  case .listAudit: .listAudit(AuditQuery())
   }
 }
 
