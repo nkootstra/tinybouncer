@@ -53,6 +53,8 @@ struct Output {
       "Not found: nothing has that id, so check it with `tinybouncer rules list`."
     case .alreadyExists(let ruleID):
       "Already exists: rule \(ruleID.uuidString) has the same definition, so nothing was added."
+    case .revisionConflict(let current):
+      "Changed meanwhile: the rule is at revision \(current) now, so read it again and decide anew."
     case .tooManyProposals:
       "Too many proposals are waiting: ask a person to approve or reject some in Tiny Bouncer."
     case .notPending(let status):

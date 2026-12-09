@@ -73,6 +73,57 @@ private let definition = RuleDefinition(
         rationale: "", dryRun: false))
 }
 
+/// A removal names the rule and the revision the caller saw; the rest may be left out.
+@Test func removeRuleKeepsItsWireSpelling() throws {
+  #expect(
+    try spelling(.removeRule(id: ruleID, ifRevision: 3, rationale: "Unused", dryRun: true))
+      == #"{"call":"removeRule","dryRun":true,"id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B","#
+      + #""ifRevision":3,"rationale":"Unused"}"#)
+  #expect(
+    try JSONDecoder().decode(
+      ControlRequest.self,
+      from: Data(
+        #"{"call":"removeRule","id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B","ifRevision":3}"#.utf8))
+      == .removeRule(id: ruleID, ifRevision: 3, rationale: "", dryRun: false))
+}
+
+private let removal = #"{"call":"removeRule","id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B""#
+
+/// Nobody removes a rule they have not seen: the revision is required. A removal carries nothing
+/// else a caller might hope the service acts on.
+@Test(arguments: [
+  removal + "}", removal + #","ifRevision":null}"#, removal + #","ifRevision":"3"}"#,
+  removal + #","ifRevision":3,"definition":{}}"#, removal + #","ifRevision":3,"force":true}"#,
+  removal + #","ifRevision":3,"rationale":null}"#, #"{"call":"removeRule","ifRevision":3}"#,
+])
+func removeRuleRefusesWhatACallerMayNotSay(json: String) {
+  #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
+  }
+}
+
+/// A change in a proposal is spelled with every key of its kind and none of another's, so a
+/// removal that also names a definition is not read as a removal.
+@Test func changesKeepTheirWireSpelling() throws {
+  let encoder = JSONEncoder()
+  encoder.outputFormatting = [.sortedKeys]
+  let removal = PolicyChange.removeRule(id: ruleID, ifRevision: 3)
+  let json = #"{"id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B","ifRevision":3,"kind":"removeRule"}"#
+  #expect(String(decoding: try encoder.encode(removal), as: UTF8.self) == json)
+  #expect(try JSONDecoder().decode(PolicyChange.self, from: Data(json.utf8)) == removal)
+  for extra in [#","definition":"# + definitionJSON, #","notes":"""#, #","set":{}"#] {
+    let mixed = json.dropLast() + extra + "}"
+    #expect(throws: DecodingError.self, "\(mixed)") {
+      try JSONDecoder().decode(PolicyChange.self, from: Data(mixed.utf8))
+    }
+  }
+  let addition = try encoder.encode(PolicyChange.addRule(NewRule(definition: definition)))
+  let withID = String(decoding: addition, as: UTF8.self).dropLast() + #","ifRevision":1}"#
+  #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(PolicyChange.self, from: Data(withID.utf8))
+  }
+}
+
 /// A write names only what a caller may decide; everything the service decides about a rule, and
 /// anything misspelled, is refused, as is `null` for a key that may be left out.
 @Test(arguments: [

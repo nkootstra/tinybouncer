@@ -69,6 +69,22 @@ public struct ControlClient: Sendable {
     return outcome
   }
 
+  /// Removes rule `id` while its revision is still `ifRevision`, or files the removal as a
+  /// proposal for a person when it would widen access, as `addRule` does. An `applied` outcome
+  /// carries the rule as it was removed.
+  ///
+  /// Throws `ControlError.notFound` when no rule has `id`, `ControlError.revisionConflict` when the
+  /// rule changed since the caller read it, and `ControlError.tooManyProposals` as `addRule` does.
+  public func removeRule(id: UUID, ifRevision: Int, rationale: String = "", dryRun: Bool = false)
+    async throws(ControlError) -> ChangeOutcome
+  {
+    guard
+      case .change(let outcome) = try await send(
+        .removeRule(id: id, ifRevision: ifRevision, rationale: rationale, dryRun: dryRun))
+    else { throw .undecodableAnswer }
+    return outcome
+  }
+
   /// The proposals that pass `query`, oldest first.
   public func proposals(query: ProposalQuery = ProposalQuery()) async throws(ControlError)
     -> [Proposal]
@@ -87,9 +103,10 @@ public struct ControlClient: Sendable {
     return proposal
   }
 
-  /// Makes every change of the pending proposal `id`, or none, and returns it with the rules it
-  /// added. Throws `ControlError.notPending` when it was already approved, rejected or expired,
-  /// and the error of a change that cannot be made, such as `alreadyExists`, leaving it pending.
+  /// Makes every change of the pending proposal `id`, or none, and returns it with the rule each
+  /// change acted on. Throws `ControlError.notPending` when it was already approved, rejected or
+  /// expired, and the error of a change that cannot be made, such as `alreadyExists`, `notFound`
+  /// or `revisionConflict`, leaving it pending.
   public func approveProposal(id: UUID) async throws(ControlError) -> ProposalResolution {
     guard case .resolution(let resolution) = try await send(.approveProposal(id: id)) else {
       throw .undecodableAnswer

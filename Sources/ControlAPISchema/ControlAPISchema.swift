@@ -93,6 +93,12 @@ extension ControlRequest: JSONSchemaDescribing {
           properties["rationale"] = .string(atMost: Proposal.maximumRationaleLength)
           properties["dryRun"] = .boolean
           required.append("definition")
+        case .removeRule:
+          properties["id"] = .uuid
+          properties["ifRevision"] = .integer
+          properties["rationale"] = .string(atMost: Proposal.maximumRationaleLength)
+          properties["dryRun"] = .boolean
+          required += ["id", "ifRevision"]
         case .listProposals:
           properties["query"] = .ref(ProposalQuery.self)
         case .getProposal, .approveProposal, .rejectProposal:
@@ -190,6 +196,11 @@ extension ControlError: JSONSchemaDescribing {
             ([:], "The item the request names does not exist.")
           case .alreadyExists:
             (["ruleID": .uuid], "A rule with the same definition already exists.")
+          case .revisionConflict:
+            (
+              ["current": .integer],
+              "The rule changed since the caller saw it; current is its revision now."
+            )
           case .tooManyProposals:
             ([:], "As many proposals as the service keeps are waiting for a person.")
           case .notPending:
@@ -517,6 +528,9 @@ extension PolicyChange: JSONSchemaDescribing {
         switch kind {
         case .addRule:
           properties.merge(NewRule.schemaProperties(notes: .string)) { $1 }
+        case .removeRule:
+          properties["id"] = .uuid
+          properties["ifRevision"] = .integer
         }
         return .closedObject(properties, required: properties.keys.sorted())
       }
@@ -602,7 +616,8 @@ extension ProposalResolution: JSONSchemaDescribing {
     .openObject(
       ["proposal": .ref(Proposal.self), "rules": .array(of: .ref(Rule.self))],
       required: ["proposal", "rules"]
-    ).described("A proposal after a person approved or rejected it, and the rules approving added.")
+    ).described(
+      "A proposal after a person approved or rejected it, and the rule each change acted on.")
   }
 }
 

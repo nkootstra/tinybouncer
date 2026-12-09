@@ -70,6 +70,12 @@ struct ToolResult: Hashable, Sendable {
         "alreadyExists",
         "rule \(ruleID.uuidString) already has this definition, so nothing was added."
       )
+    case .revisionConflict(let current):
+      (
+        "revisionConflict",
+        "the rule changed since it was read and is at revision \(current) now; read it again "
+          + "before deciding."
+      )
     case .notPending(let status):
       (
         "notPending",

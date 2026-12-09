@@ -59,7 +59,11 @@ private let sampleChange = PolicyChange.addRule(
 
 /// A proposal a person has resolved, so every field is there.
 let sampleProposal = Proposal(
-  id: UUID(), changes: [sampleChange, .addRule(NewRule(definition: sampleRules[0].definition))],
+  id: UUID(),
+  changes: [
+    sampleChange, .addRule(NewRule(definition: sampleRules[0].definition)),
+    .removeRule(id: sampleRules[2].id, ifRevision: 2),
+  ],
   rationale: "Needed for the sample", requestedBy: "example-agent", status: .approved,
   createdAt: createdAt, expiresAt: createdAt + 86_400, resolvedBy: "person",
   resolvedAt: createdAt + 60)
@@ -96,6 +100,7 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
     .failure(.notPermitted(requiredRole: .unknown(.string("auditor")))),
     .failure(.notFound),
     .failure(.alreadyExists(ruleID: UUID())),
+    .failure(.revisionConflict(current: 4)),
     .failure(.tooManyProposals),
     .failure(.notPending(status: .known(.approved))),
     .failure(.notPending(status: .unknown(.string("withdrawn")))),

@@ -14,6 +14,9 @@ public enum ControlError: Error, Hashable, Sendable {
   case notFound
   /// A rule with the same definition already exists, as `ruleID`, so there is nothing to add.
   case alreadyExists(ruleID: UUID)
+  /// The rule was changed since the caller saw it: its revision is now `current`, not the one the
+  /// request named. Read the rule again before deciding.
+  case revisionConflict(current: Int)
   /// As many proposals as the service keeps are waiting for a person, so no more can be filed
   /// until one is approved, rejected or expires.
   case tooManyProposals
@@ -43,12 +46,13 @@ extension ControlError: Codable {
   /// The codes a service sends. Visible to the package so the schema module builds one branch per
   /// code.
   package enum Code: String, Codable, CaseIterable {
-    case notPermitted, notFound, alreadyExists, tooManyProposals, notPending, invalidRequest
+    case notPermitted, notFound, alreadyExists, revisionConflict, tooManyProposals, notPending
+    case invalidRequest
     case unavailable, unsupportedVersion, unsupportedCall
   }
 
   private enum CodingKeys: String, CodingKey {
-    case code, requiredRole, ruleID, status, reason, requested, supported, call
+    case code, requiredRole, ruleID, current, status, reason, requested, supported, call
   }
 
   // So `--json` can report a client's own failure in the same form; a service that sent it would
@@ -74,6 +78,8 @@ extension ControlError: Codable {
       self = .notFound
     case .alreadyExists:
       self = .alreadyExists(ruleID: try container.decode(UUID.self, forKey: .ruleID))
+    case .revisionConflict:
+      self = .revisionConflict(current: try container.decode(Int.self, forKey: .current))
     case .tooManyProposals:
       self = .tooManyProposals
     case .notPending:
@@ -102,6 +108,9 @@ extension ControlError: Codable {
     case .alreadyExists(let ruleID):
       try container.encode(Code.alreadyExists, forKey: .code)
       try container.encode(ruleID, forKey: .ruleID)
+    case .revisionConflict(let current):
+      try container.encode(Code.revisionConflict, forKey: .code)
+      try container.encode(current, forKey: .current)
     case .tooManyProposals:
       try container.encode(Code.tooManyProposals, forKey: .code)
     case .notPending(let status):

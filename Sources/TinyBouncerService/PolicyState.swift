@@ -40,26 +40,46 @@ public struct PolicyState: Hashable, Sendable {
     self.productVersion = productVersion
   }
 
-  /// The rule a change would duplicate: one with the same definition, whether or not it is
-  /// enabled, in force or in another profile.
-  func existingRule(for change: PolicyChange) -> Rule? {
+  /// The rule `id`, if there is one.
+  func rule(id: UUID) -> Rule? {
+    rules.first { $0.id == id }
+  }
+
+  /// Throws what makes `change` impossible on these rules: `alreadyExists` for a rule with the
+  /// same definition, whether or not it is enabled, in force or in another profile; `notFound`
+  /// for a rule that is not there; `revisionConflict` for one changed since the caller saw it.
+  /// The request path and `apply` both ask, so a dry run, a request and an approval fail alike.
+  func check(_ change: PolicyChange) throws(ControlError) {
     switch change {
-    case .addRule(let new): rules.first { $0.definition == new.definition }
+    case .addRule(let new):
+      if let existing = rules.first(where: { $0.definition == new.definition }) {
+        throw .alreadyExists(ruleID: existing.id)
+      }
+    case .removeRule(let id, let ifRevision):
+      _ = try current(id, ifRevision: ifRevision)
     }
   }
 
+  /// The index of rule `id`, as long as it is still at `ifRevision`.
+  private func current(_ id: UUID, ifRevision: Int) throws(ControlError) -> Int {
+    guard let index = rules.firstIndex(where: { $0.id == id }) else { throw .notFound }
+    guard rules[index].revision == ifRevision else {
+      throw .revisionConflict(current: rules[index].revision)
+    }
+    return index
+  }
+
   /// Makes every change, or none: a change that cannot be made, such as one that would duplicate a
-  /// rule, throws and leaves the rules as they were. Returns the rules the changes added, in
-  /// order. The only code that changes the rules.
+  /// rule or names a rule changed meanwhile, throws and leaves the rules as they were. Returns the
+  /// rule each change acted on, in order: the rule it added, or the rule as it was removed. The
+  /// only code that changes the rules.
   package mutating func apply(
     _ changes: [AuthorizedChange], at now: Date, newID: () -> UUID
   ) throws(ControlError) -> [Rule] {
     var next = self
-    var added: [Rule] = []
+    var touched: [Rule] = []
     for authorized in changes {
-      if let existing = next.existingRule(for: authorized.change) {
-        throw .alreadyExists(ruleID: existing.id)
-      }
+      try next.check(authorized.change)
       switch authorized.change {
       case .addRule(let new):
         let rule = Rule(
@@ -67,11 +87,13 @@ public struct PolicyState: Hashable, Sendable {
           origin: authorized.origin, notes: new.notes, createdBy: authorized.createdBy,
           createdAt: now)
         next.rules.append(rule)
-        added.append(rule)
+        touched.append(rule)
+      case .removeRule(let id, let ifRevision):
+        touched.append(next.rules.remove(at: try next.current(id, ifRevision: ifRevision)))
       }
     }
     rules = next.rules
-    return added
+    return touched
   }
 
   /// Marks every pending proposal whose `expiresAt` is at or before `now` as expired.

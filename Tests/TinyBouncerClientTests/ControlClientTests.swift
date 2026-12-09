@@ -150,6 +150,9 @@ func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
   await #expect(throws: ControlError.unavailable) {
     try await client.addRule(NewRule(definition: oldest.definition))
   }
+  await #expect(throws: ControlError.unavailable) {
+    try await client.removeRule(id: id(1), ifRevision: 1)
+  }
   await #expect(throws: ControlError.unavailable) { try await client.proposals() }
   await #expect(throws: ControlError.unavailable) { try await client.proposal(id: id(1)) }
   await #expect(throws: ControlError.unavailable) { try await client.approveProposal(id: id(1)) }
@@ -210,5 +213,19 @@ func fakeServesWritesForEachCaller(caller: CallerKind) async throws {
 
   await #expect(throws: ControlError.alreadyExists(ruleID: oldest.id)) {
     try await client.addRule(NewRule(definition: oldest.definition), dryRun: true)
+  }
+
+  // Removing an allow rule tightens and is made; removing the deny rule is proposed.
+  let removed = try await client.removeRule(id: sameSecondLowerID.id, ifRevision: 1)
+  #expect(removed == .applied(sameSecondLowerID))
+  let proposedRemoval = try await client.removeRule(
+    id: oldest.id, ifRevision: 1, rationale: "Not needed")
+  #expect(
+    proposedRemoval.proposal?.changes == [.known(.removeRule(id: oldest.id, ifRevision: 1))])
+  await #expect(throws: ControlError.revisionConflict(current: 1)) {
+    try await client.removeRule(id: oldest.id, ifRevision: 2)
+  }
+  await #expect(throws: ControlError.notFound) {
+    try await client.removeRule(id: sameSecondLowerID.id, ifRevision: 1)
   }
 }
