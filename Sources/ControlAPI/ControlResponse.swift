@@ -18,8 +18,8 @@ public enum ControlResponse: Hashable, Sendable {
 }
 
 extension ControlResponse: Codable {
-  // Internal so the schema builds one branch per key.
-  enum CodingKeys: String, CodingKey, CaseIterable {
+  // Visible to the package so the schema module builds one branch per key.
+  package enum CodingKeys: String, CodingKey, CaseIterable {
     case status, version, capabilities, rules, rule
   }
 
