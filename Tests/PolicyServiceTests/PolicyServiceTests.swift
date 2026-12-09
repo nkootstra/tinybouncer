@@ -1,0 +1,94 @@
+import ControlAPI
+import Foundation
+import PolicyService
+import Testing
+
+private let state = PolicyState(
+  rules: [], filter: .running, mode: .alert, extensionHealth: .healthy, productVersion: "0.1.0")
+
+/// One request for each call. The switch has no default, so a new call does not compile until it
+/// has a sample here, which puts it through the role and capability tests below.
+private func sampleRequest(for call: Call) -> Request {
+  switch call {
+  case .getStatus: .getStatus
+  case .getVersion: .getVersion
+  case .getCapabilities: .getCapabilities
+  case .listRules: .listRules(RuleFilter())
+  case .getRule: .getRule(id: UUID())
+  }
+}
+
+/// Sends raw bytes to a fresh service and reads the answer the way a client would, so every
+/// answer in these tests is also checked to be a valid response envelope.
+private func send(_ bytes: Data, as role: Role = .reader) async throws -> Result<
+  Response, ControlError
+> {
+  let reply = await PolicyService(state: state).handle(bytes, role: role)
+  let envelope = try JSONDecoder().decode(ResponseEnvelope.self, from: reply)
+  #expect(
+    try JSONDecoder().decode(ResponseEnvelope.self, from: JSONEncoder().encode(envelope))
+      == envelope)
+  return envelope.result
+}
+
+private func send(_ request: Request, as role: Role) async throws -> Result<Response, ControlError>
+{
+  try await send(JSONEncoder().encode(RequestEnvelope(request)), as: role)
+}
+
+/// No call needs more than `reader` yet, so today every cell is permitted. The expectation is
+/// computed from each call's minimum role, so this starts checking real denials as soon as a call
+/// needs more.
+@Test(arguments: Call.allCases, Role.allCases)
+func serviceAnswersExactlyTheRolesACallPermits(call: Call, role: Role) async throws {
+  let result = try await send(sampleRequest(for: call), as: role)
+  if role >= call.minimumRole {
+    if case .failure(.notPermitted) = result {
+      Issue.record("\(role) was refused \(call)")
+    }
+  } else {
+    #expect(result == .failure(.notPermitted(requiredRole: call.minimumRole)))
+  }
+}
+
+@Test func capabilitiesListEveryCallTheServiceAnswers() async throws {
+  let result = try await send(.getCapabilities, as: .reader)
+  #expect(result == .success(.capabilities(Capabilities(calls: Set(Call.allCases)))))
+  for call in Call.allCases {
+    if case .failure(.invalidRequest) = try await send(sampleRequest(for: call), as: .reader) {
+      Issue.record("\(call) is listed but not answered")
+    }
+  }
+}
+
+private let notAnEnvelope = ControlError.invalidRequest(
+  reason: "The request is not a valid Control API request envelope")
+
+/// The handler gets bytes from any local process that can reach it, so each of these must come
+/// back as an error envelope rather than a crash, a thrown error or an answer.
+@Test(arguments: [
+  ("", notAnEnvelope),
+  ("not json", notAnEnvelope),
+  ("[]", notAnEnvelope),
+  (#"{"apiVersion":2,"request":{"call":"getStatus"}}"#, .unsupportedVersion(requested: 2)),
+  (#"{"apiVersion":1,"request":{"call":"removeAllRules"}}"#, notAnEnvelope),
+  (#"{"apiVersion":1,"request":{"call":"getStatus"},"role":"admin"}"#, notAnEnvelope),
+  (#"{"apiVersion":1,"request":{"call":"getStatus","role":"admin"}}"#, notAnEnvelope),
+  (#"{"apiVersion":1,"request":{"call":"getRule","id":"not-a-uuid"}}"#, notAnEnvelope),
+])
+func hostileRequestsGetAnErrorEnvelope(json: String, expected: ControlError) async throws {
+  #expect(try await send(Data(json.utf8)) == .failure(expected))
+}
+
+/// Padding a valid request with whitespace shows that the size alone decides the refusal.
+@Test func requestsAboveTheSizeCapAreRefusedUnread() async throws {
+  let request = Data(#"{"apiVersion":1,"request":{"call":"getVersion"}}"#.utf8)
+  func padded(to size: Int) -> Data {
+    request + Data(repeating: UInt8(ascii: " "), count: size - request.count)
+  }
+  let cap = PolicyService.maximumRequestSize
+  #expect(try await send(padded(to: cap)) == .success(.version(Version(productVersion: "0.1.0"))))
+  #expect(
+    try await send(padded(to: cap + 1))
+      == .failure(.invalidRequest(reason: "The request is larger than \(cap) bytes")))
+}

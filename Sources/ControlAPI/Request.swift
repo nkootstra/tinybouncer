@@ -27,7 +27,8 @@ public enum Request: Hashable, Sendable {
   case getStatus
   case getVersion
   case getCapabilities
-  /// The rules that pass `filter`, in no particular order.
+  /// The rules that pass `filter`, oldest first; rules created in the same second are ordered by
+  /// id, so the same rules always list in the same order.
   case listRules(RuleFilter)
   case getRule(id: UUID)
 
