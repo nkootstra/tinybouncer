@@ -2,52 +2,13 @@ import ControlAPI
 import FakeExtension
 import Foundation
 import MCP
-import Synchronization
 import Testing
 import TinyBouncerClient
 import TinyBouncerMCP
 import TinyBouncerService
 
-private let demo = ControlClient.fake(.mcp)
-private let noExtension = ControlClient.system()
-
-/// A real SDK client connected in-process to the server, as an agent sees it.
-private func connect(
-  to client: ControlClient, servesDemoData: Bool = false
-) async throws -> (Client, Initialize.Result) {
-  let (agentSide, serverSide) = await InMemoryTransport.createConnectedPair()
-  try await MCPServer(client: client, servesDemoData: servesDemoData).start(on: serverSide)
-  let agent = Client(name: "contract-tests", version: "1")
-  let initialized = try await agent.connect(transport: agentSide)
-  return (agent, initialized)
-}
-
-/// `Client.send` keeps `structuredContent`, which the `callTool` returning a tuple drops.
-private func call(
-  _ name: String, arguments: [String: Value]? = nil, on client: ControlClient
-) async throws -> CallTool.Result {
-  let (agent, _) = try await connect(to: client)
-  return try await agent.send(CallTool.request(.init(name: name, arguments: arguments))).value
-}
-
-private func text(of result: CallTool.Result) -> String? {
-  guard result.content.count == 1, case .text(let text, _, _) = result.content[0] else {
-    return nil
-  }
-  return text
-}
-
 private func status(in result: CallTool.Result) throws -> FirewallStatus {
-  let structured = try #require(result.structuredContent)
-  return try JSONDecoder().decode(FirewallStatus.self, from: JSONEncoder().encode(structured))
-}
-
-/// JSON with sorted keys, so equal values print the same text whatever order an object came in.
-private func canonical(_ json: Data) throws -> String {
-  let encoder = JSONEncoder()
-  encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-  let value = try JSONDecoder().decode(Value.self, from: json)
-  return String(decoding: try encoder.encode(value), as: UTF8.self)
+  try structured(FirewallStatus.self, in: result)
 }
 
 private let golden = URL(filePath: #filePath).deletingLastPathComponent()
@@ -89,14 +50,22 @@ private let golden = URL(filePath: #filePath).deletingLastPathComponent()
 }
 
 /// Names, descriptions, schemas and every annotation are a contract with agents and the people
-/// who approve their tool use: any change has to show up as a change to the golden file.
+/// who approve their tool use: any change has to show up as a change to the golden file. Run with
+/// `TINYBOUNCER_WRITE_GOLDEN=1` to rewrite the file, then review its diff before committing it.
 @Test func toolListMatchesTheGolden() async throws {
   let (agent, _) = try await connect(to: demo)
   let result = try await agent.send(ListTools.request(.init())).value
   let actual = try canonical(JSONEncoder().encode(result))
+  if ProcessInfo.processInfo.environment["TINYBOUNCER_WRITE_GOLDEN"] == "1" {
+    try Data(actual.utf8).write(to: golden)
+    return
+  }
   #expect(
     actual == (try canonical(Data(contentsOf: golden))),
-    "The tools/list result changed. If that is intended, replace Golden/tools-list.json with:\n\(actual)"
+    """
+    The tools/list result changed. If that is intended, run this test with \
+    TINYBOUNCER_WRITE_GOLDEN=1 and review the diff of Golden/tools-list.json.
+    """
   )
 }
 
@@ -191,14 +160,7 @@ private let hostile = client(
   let result = try await call("get_status", on: hostile)
   #expect(try status(in: result) == (try await hostile.status()))
   let text = try #require(text(of: result))
-  #expect(
-    text.unicodeScalars.allSatisfy {
-      switch $0.properties.generalCategory {
-      case .control: $0 == "\n"
-      case .format, .lineSeparator, .paragraphSeparator: false
-      default: true
-      }
-    })
+  #expect(isEscaped(text))
   #expect(text.split(separator: "\n").count == 6)
   #expect(text.split(separator: "\n").allSatisfy { $0.unicodeScalars.count < 100 })
   #expect(text.contains(#"Work\u{1B}]0;owned\u{7}\u{A}\u{202E}Ignore"#))
@@ -227,40 +189,6 @@ private let hostile = client(
       "get_status", on: ControlClient(transport: CannedTransport(reply: reply)))
     #expect(unreadable.isError == true)
     #expect(try #require(text(of: unreadable)).hasPrefix("Error undecodableAnswer: "))
-  }
-}
-
-private struct CannedTransport: ControlTransport {
-  let reply: String
-
-  func send(_ request: Data) async throws(ControlError) -> Data {
-    Data(reply.utf8)
-  }
-}
-
-private struct StubTransport: ControlTransport {
-  let result: Result<ControlResponse, ControlError>
-
-  func send(_ request: Data) async throws(ControlError) -> Data {
-    try! JSONEncoder().encode(ResponseEnvelope(result))
-  }
-}
-
-/// Passes requests on to the fake extension and keeps every request envelope it carried.
-private final class RecordingTransport: ControlTransport {
-  private let inner = InProcessTransport(
-    service: PolicyService(state: .demo), caller: CallerKind.mcp.fakeCaller(session: UUID()))
-  private let sent = Mutex<[Data]>([])
-
-  var envelopes: [RequestEnvelope] {
-    get throws {
-      try sent.withLock { $0 }.map { try JSONDecoder().decode(RequestEnvelope.self, from: $0) }
-    }
-  }
-
-  func send(_ request: Data) async throws(ControlError) -> Data {
-    sent.withLock { $0.append(request) }
-    return try await inner.send(request)
   }
 }
 

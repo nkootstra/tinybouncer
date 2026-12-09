@@ -126,6 +126,7 @@ let package = Package(
       name: "MCPContractTests",
       dependencies: [
         "TinyBouncerMCP", "TinyBouncerClient", "FakeExtension", "ControlAPI", "TinyBouncerService",
+        "TinyBouncerCore", "SchemaValidation",
         .product(name: "MCP", package: "swift-sdk"),
       ],
       exclude: ["Golden"],

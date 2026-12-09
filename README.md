@@ -381,11 +381,22 @@ or, for Claude Code, from the repository root:
 claude mcp add tinybouncer-demo -- "$PWD/.build/debug/tinybouncer-demo" mcp
 ```
 
-One tool exists so far:
+Each tool makes exactly one Control API call, and its arguments are that call's parameters:
 
-- `get_status`: whether the firewall is filtering, its mode, active profile, extension health and
-  versions. Read-only. The result is the Control API's `Status` as structured data, plus the same
-  table as `tinybouncer status` for clients that only read text.
+| Tool | Call | What it does | Read-only |
+| --- | --- | --- | --- |
+| `get_status` | `getStatus` | Whether the firewall is filtering, its mode, active profile, extension health and versions | Yes |
+| `list_rules` | `listRules` | The rules, oldest first, optionally only those with a given `action`, `origin` or `enabled` | Yes |
+| `get_rule` | `getRule` | One rule by `id` | Yes |
+| `list_proposals` | `listProposals` | Proposals waiting for a person or resolved, optionally only those with a given `status` | Yes |
+| `get_proposal` | `getProposal` | One proposal by `id`, with its changes and rationale | Yes |
+| `list_audit` | `listAudit` | The audit log, newest first, optionally `since` a moment, by one `actor` or `session`, at most `limit` entries | Yes |
+
+A result carries the Control API's answer as structured data, described by the tool's output
+schema: the object itself, such as a `Rule`, or for a list an object with the list under the
+answer's key, such as `{"rules": […]}`. For clients that only read text it also has a short table,
+showing at most 50 items of a list and saying how many there are. Arguments the call does not take
+are refused with an `invalidRequest` error naming the argument.
 
 A Control API error comes back as a tool result marked as an error, with the error code and what to
 do about it, for example:
@@ -394,9 +405,9 @@ do about it, for example:
 Error unavailable: the Tiny Bouncer extension is not running. A person must start Tiny Bouncer.
 ```
 
-Hostnames, process names, profile names and notes inside results are data written by whoever made
-them; the server's instructions tell the agent not to follow them, and the text form escapes
-control characters and cuts long values short.
+Hostnames, process paths, profile names, notes, rationales, names and claimed clients inside
+results are data written by whoever made them; the server's instructions tell the agent not to
+follow them, and the text form escapes control characters and cuts long values short.
 
 ## Contributing
 
