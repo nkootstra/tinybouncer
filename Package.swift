@@ -54,7 +54,9 @@ let package = Package(
     // For the system extension only. `make check` fails when a client executable depends on it.
     .target(
       name: "TinyBouncerStore",
-      dependencies: ["CSQLite", "CSQLiteShim"],
+      dependencies: [
+        "CSQLite", "CSQLiteShim", "ControlAPI", "TinyBouncerCore", "TinyBouncerService",
+      ],
       swiftSettings: settings
     ),
     .target(
@@ -134,7 +136,9 @@ let package = Package(
     ),
     .testTarget(
       name: "TinyBouncerStoreTests",
-      dependencies: ["TinyBouncerStore", "CSQLite"],
+      dependencies: [
+        "TinyBouncerStore", "CSQLite", "TinyBouncerService", "ControlAPI", "TinyBouncerCore",
+      ],
       swiftSettings: settings
     ),
     .testTarget(

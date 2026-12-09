@@ -19,6 +19,22 @@ func withTemporaryDirectory<Result>(
   return try body(URL(fileURLWithPath: String(cString: resolved), isDirectory: true))
 }
 
+/// `withTemporaryDirectory` for a body that awaits.
+func withAwaitingTemporaryDirectory<Result>(
+  _ body: (URL) async throws -> Result
+) async throws -> Result {
+  let created = FileManager.default.temporaryDirectory
+    .appendingPathComponent("tinybouncer-store-\(UUID().uuidString)", isDirectory: true)
+  try FileManager.default.createDirectory(at: created, withIntermediateDirectories: false)
+  defer { try? FileManager.default.removeItem(at: created) }
+  guard let resolved = realpath(created.path, nil) else {
+    throw PlainSQLiteError(message: "cannot resolve \(created.path)")
+  }
+  let path = String(cString: resolved)
+  free(resolved)
+  return try await body(URL(fileURLWithPath: path, isDirectory: true))
+}
+
 /// Runs SQL on a plain SQLite connection, without the store's hardening, the way another
 /// program would write a file.
 func writeWithPlainSQLite(_ path: String, _ sql: String) throws {
