@@ -104,7 +104,9 @@
       "enum": [
         "applied",
         "proposed",
-        "refused"
+        "refused",
+        "rejected",
+        "expired"
       ],
       "type": "string"
     },
