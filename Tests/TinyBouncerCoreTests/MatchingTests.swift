@@ -17,8 +17,6 @@ struct MatchCase: Sendable, CustomTestStringConvertible {
   var testDescription: String { name }
 }
 
-private let helper = ProcessIdentity(codeID: helperCodeID, path: "/usr/libexec/example-helper")
-
 @Test(arguments: [
   MatchCase(
     "domain covers itself", rule(remote: .domain("example.com")),

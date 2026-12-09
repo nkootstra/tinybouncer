@@ -20,8 +20,6 @@ private struct SeededGenerator: RandomNumberGenerator {
   }
 }
 
-private let helper = ProcessIdentity(codeID: helperCodeID, path: "/usr/libexec/example-helper")
-
 /// Small pools, so that matches and ties on many precedence steps are common.
 private let remotes: [RemoteMatch] = [
   .any, .localNetwork, .host("api.example.com"), .domain("example.com"),

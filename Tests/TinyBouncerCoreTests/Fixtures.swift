@@ -4,6 +4,7 @@ import TinyBouncerCore
 let browserCodeID = "ABCDE12345/com.example.browser"
 let browserPath = "/Applications/Example Browser.app/Contents/MacOS/Example Browser"
 let helperCodeID = "ABCDE12345/com.example.helper"
+let helper = ProcessIdentity(codeID: helperCodeID, path: "/usr/libexec/example-helper")
 
 /// A rule that covers everything unless told otherwise, enabled and approved.
 func rule(

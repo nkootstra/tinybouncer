@@ -29,7 +29,6 @@ struct PrecedenceCase: Sendable, CustomTestStringConvertible {
   var testDescription: String { name }
 }
 
-private let helper = ProcessIdentity(codeID: helperCodeID, path: "/usr/libexec/example-helper")
 /// The browser, acting through a helper, connecting to api.example.com at 192.0.2.7:443.
 private let target = connection(host: "api.example.com", ip: "192.0.2.7", via: helper)
 private let localPrinter = connection(host: "printer.example.com", ip: "192.168.1.20", via: helper)
@@ -71,10 +70,10 @@ private func weak(
     protocol: `protocol`, direction: direction, action: action, priority: priority)
 }
 
+/// Specific values for the steps before the one a row tests, shared by winner and loser.
 private let specific = (
-  remote: ipRange("192.0.2.0/24"), ports: ports(PortRange(443)), protocol: ProtocolMatch.tcp,
-  process: ProcessMatch.codeID(browserCodeID), via: ProcessMatch.codeID(helperCodeID),
-  owner: OwnerMatch.me, direction: DirectionMatch.outgoing
+  remote: ipRange("192.0.2.0/24"), ports: ports(PortRange(443)),
+  process: ProcessMatch.codeID(browserCodeID), via: ProcessMatch.codeID(helperCodeID)
 )
 
 @Test(arguments: [
