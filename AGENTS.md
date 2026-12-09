@@ -75,8 +75,13 @@ no system extension, and the parts marked "planned" do not exist.
 - TinyBouncerStore (`Sources/TinyBouncerStore`): the database layer over the operating system's
   SQLite (`CSQLite`, a system library, and `CSQLiteShim`, a C shim for `sqlite3_db_config`, which
   Swift cannot call as it is variadic). No third-party code; SQLite is never vendored, and Linux
-  needs `libsqlite3-dev`. So far it only reports the linked SQLite's version. Nothing uses it yet,
-  and the clients may never link it. Builds on macOS and Linux.
+  needs `libsqlite3-dev`. `StoreDatabase` is one hardened connection, never `Sendable`, opened
+  with `open(at:schema:quickCheck:)`, which classifies the file (`StoreOpening`: `notOurs`,
+  `newer`, `unreadable` or `ready`) before writing anything, backs it up with `VACUUM INTO` and
+  applies a `StoreSchema`'s migrations, each in its own transaction. `StoreKind` (`policy`,
+  `history`) fixes the file's `application_id` and durability. Values reach SQL only as bound
+  parameters. There are no tables yet, nothing uses it, and the clients may never link it.
+  Builds on macOS and Linux.
 - Planned, in the same Swift package: Identity (maps a flow to a code identity), and in the store
   the tables for rules, proposals, audit log and history.
 - Planned, as app bundles: the system extension that hosts the filter and serves the Control API,
@@ -176,4 +181,12 @@ no system extension, and the parts marked "planned" do not exist.
   connect a real SDK client in-process. `tools/list` is pinned by
   `Tests/MCPContractTests/Golden/tools-list.json`; the output schema of `get_status` comes from
   `statusSchema()` in `Sources/ControlAPISchema/ControlAPISchema.swift`
+- Store hardening, opening and migrations: `Sources/TinyBouncerStore`, guarded by
+  `Tests/TinyBouncerStoreTests`. Every connection setting and its read-back is in
+  `StoreDatabase.harden` and `applyDurability` (`HardeningTests.swift`); file modes, the backup
+  and refused symbolic links in `FileTests.swift`; the classification order, and that a file
+  that is not ready is left byte for byte as it was, in `ClassificationTests.swift`; migrations,
+  STRICT and foreign-key checks and rollback in `MigrationTests.swift`; the minimum SQLite
+  (3.37, for STRICT tables) in `SQLiteLibraryTests.swift`. Its public type names are on the
+  `Tests/NameClashTests` list too
 - Commit conventions and sign-off: `CONTRIBUTING.md`
