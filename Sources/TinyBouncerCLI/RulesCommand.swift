@@ -8,6 +8,10 @@ struct RulesCommand: ParsableCommand {
     commandName: "rules",
     abstract: "Read the firewall rules.",
     subcommands: [ListRulesCommand.self])
+
+  func run() throws {
+    throw missingSubcommand
+  }
 }
 
 extension RuleAction: ExpressibleByArgument {}

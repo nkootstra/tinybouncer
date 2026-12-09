@@ -15,7 +15,7 @@ public func run(arguments: [String], client: ControlClient, console: Console) as
     return report(parserError: error, console: console)
   }
   guard let command = parsed as? ClientCommand else {
-    // A group such as `tinybouncer rules` has nothing to run: the parser shows its help.
+    // A command group, or the parser's own `help` command.
     do {
       try parsed.run()
       return ExitStatus.success
@@ -74,4 +74,12 @@ struct TinyBouncer: ParsableCommand {
 
   /// No release has been made yet; set at the first one.
   static let toolVersion = "0.0.0-dev"
+
+  func run() throws {
+    throw missingSubcommand
+  }
 }
+
+/// A command group run on its own: a usage error rather than help with exit code 0, so a script
+/// such as `tinybouncer rules | jq` cannot succeed on help text.
+let missingSubcommand = ValidationError("Missing subcommand")

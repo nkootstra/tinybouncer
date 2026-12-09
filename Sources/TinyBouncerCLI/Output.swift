@@ -32,12 +32,13 @@ struct Output {
     }
   }
 
-  /// One JSON document: sorted keys so the same answer always prints the same text.
+  /// One JSON document: sorted keys so the same answer always prints the same text, and no raw
+  /// characters that a terminal would act on.
   private static func encode(_ value: some Encodable) -> String? {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     guard let data = try? encoder.encode(value) else { return nil }
-    return String(decoding: data, as: UTF8.self) + "\n"
+    return TerminalText.escapingJSON(String(decoding: data, as: UTF8.self)) + "\n"
   }
 
   /// What went wrong and what to do about it, for a person.

@@ -21,6 +21,25 @@ enum TerminalText {
     return result
   }
 
+  /// Encoded JSON with the characters `sanitized` spells out written as `\uXXXX` escapes, which
+  /// decode to the same value. The encoder already escapes C0 controls but passes DEL, C1
+  /// controls such as CSI, and bidi and line separators through raw; below DEL, only the JSON's
+  /// own whitespace is left.
+  static func escapingJSON(_ json: String) -> String {
+    var result = ""
+    for scalar in json.unicodeScalars {
+      if scalar.value < 0x7F || isSafe(scalar) {
+        result.unicodeScalars.append(scalar)
+      } else {
+        for unit in String(scalar).utf16 {
+          let hex = String(unit, radix: 16, uppercase: true)
+          result += "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
+        }
+      }
+    }
+    return result
+  }
+
   private static func isSafe(_ scalar: Unicode.Scalar) -> Bool {
     switch scalar.properties.generalCategory {
     case .control, .format, .lineSeparator, .paragraphSeparator: false

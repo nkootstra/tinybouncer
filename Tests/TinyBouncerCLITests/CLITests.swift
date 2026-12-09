@@ -87,6 +87,10 @@ func jsonOutputDecodesIntoControlAPITypes(terminal: Bool) async throws {
   #expect(status.exitCode == 0)
   #expect(status.stderr.isEmpty)
   #expect(status.stdout.hasSuffix("}\n"))
+  let keys = ["activeProfile", "apiVersion", "extensionHealth", "filter", "mode", "productVersion"]
+  let positions = keys.compactMap { status.stdout.range(of: "\"\($0)\" :")?.lowerBound }
+  #expect(positions.count == keys.count)
+  #expect(positions == positions.sorted())
   #expect(try decode(Response.self, from: status.stdout) == .status(try await demo.status()))
 
   let rules = await invoke(["rules", "list"] + flag, terminal: terminal)
@@ -129,19 +133,25 @@ func schemaPrintsTheCommittedFile(terminal: Bool) async throws {
   #expect(outcome.stderr.isEmpty)
 }
 
-/// Help and version go to stdout with 0; usage errors go to stderr with 2 and show the usage.
-@Test(arguments: [
-  (["--help"], Int32(0), "USAGE: tinybouncer"),
+private let helpCases: [([String], Int32, String)] = [
+  (["--help"], 0, "USAGE: tinybouncer"),
   (["rules", "--help"], 0, "USAGE: tinybouncer rules"),
   (["rules", "list", "--help"], 0, "--unapproved"),
   (["status", "--help"], 0, "--json"),
   (["schema", "--help"], 0, "USAGE: tinybouncer schema"),
+  (["help", "status"], 0, "USAGE: tinybouncer status"),
   (["--version"], 0, "Control API 1"),
+  ([], 2, "Usage: tinybouncer"),
+  (["rules"], 2, "Usage: tinybouncer"),
   (["bogus"], 2, "Usage: tinybouncer"),
   (["status", "--bogus"], 2, "Usage: tinybouncer status"),
   (["rules", "list", "--action", "maybe"], 2, "Usage: tinybouncer rules list"),
   (["rules", "list", "--enabled", "--disabled"], 2, "Usage: tinybouncer rules list"),
-])
+]
+
+/// Help and version go to stdout with 0; usage errors go to stderr with 2 and show the usage. A
+/// missing subcommand is a usage error, so `tinybouncer rules | jq` cannot succeed on help text.
+@Test(arguments: helpCases)
 func helpAndUsageErrors(arguments: [String], exitCode: Int32, expected: String) async {
   let outcome = await invoke(arguments)
   #expect(outcome.exitCode == exitCode)
@@ -202,27 +212,87 @@ func controlErrorsMapToExitCodes(error: ControlError, exitCode: Int32, sentence:
   #expect(try decode(ControlError.self, from: json.stderr) == error)
 }
 
+private let hostile = Rule(
+  id: demoRuleID(9), process: .path("/tmp/\u{9B}31mevil\u{7F}"), owner: .me,
+  remote: .host("evil.example\u{1B}]0;owned\u{07}\nfake row"), ports: .any, protocol: .tcp,
+  direction: .outgoing, action: .allow, priority: .normal, lifetime: .forever, enabled: true,
+  approved: true, origin: .user,
+  notes: "line one\r\nline two\u{202E}\u{2028}" + String(repeating: "x", count: 10_000),
+  createdBy: "test", createdAt: Date(timeIntervalSince1970: 1_790_000_000))
+
+private func unsafeScalars(in text: String) -> [Unicode.Scalar] {
+  text.unicodeScalars.filter {
+    switch $0.properties.generalCategory {
+    case .control: $0 != "\n"
+    case .format, .lineSeparator, .paragraphSeparator: true
+    default: false
+    }
+  }
+}
+
 /// Hostnames, process names and notes come from whoever made the rule; on a terminal they must not
 /// move the cursor, set the title or start new lines, and cannot grow without bound.
 @Test func hostileRuleTextIsEscapedOnATerminal() async {
-  let hostile = Rule(
-    id: demoRuleID(9), process: .path("/tmp/\u{9B}31mevil"), owner: .me,
-    remote: .host("evil.example\u{1B}]0;owned\u{07}\nfake row"), ports: .any, protocol: .tcp,
-    direction: .outgoing, action: .allow, priority: .normal, lifetime: .forever, enabled: true,
-    approved: true, origin: .user,
-    notes: "line one\r\nline two\u{202E}" + String(repeating: "x", count: 10_000),
-    createdBy: "test", createdAt: Date(timeIntervalSince1970: 1_790_000_000))
   let client = ControlClient(transport: StubTransport(result: .success(.rules([hostile]))))
   let outcome = await invoke(["rules", "list"], client: client)
   #expect(outcome.exitCode == 0)
   let lines = outcome.stdout.split(separator: "\n", omittingEmptySubsequences: false)
   #expect(lines.count == 3)
   #expect(lines.last == "")
-  let unsafe = outcome.stdout.unicodeScalars.filter {
-    $0 != "\n"
-      && ($0.properties.generalCategory == .control || $0.properties.generalCategory == .format)
-  }
-  #expect(unsafe.isEmpty)
+  #expect(unsafeScalars(in: outcome.stdout).isEmpty)
   #expect(outcome.stdout.contains(#"evil.example\u{1B}]0;owned\u{7}\u{A}fake row"#))
   #expect(lines.allSatisfy { $0.unicodeScalars.count < 400 })
+}
+
+/// JSON escapes only C0 controls by itself; DEL, C1 controls such as CSI, and bidi or line
+/// separators are escaped too, so `--json` on a terminal is as safe as the table. The value is
+/// unchanged.
+@Test func hostileRuleTextIsEscapedInJSON() async throws {
+  let client = ControlClient(transport: StubTransport(result: .success(.rules([hostile]))))
+  let outcome = await invoke(["rules", "list", "--json"], client: client)
+  #expect(outcome.exitCode == 0)
+  #expect(unsafeScalars(in: outcome.stdout).isEmpty)
+  #expect(try decode(Response.self, from: outcome.stdout) == .rules([hostile]))
+}
+
+private let unusualStatus = Status(
+  filter: .paused(until: Date(timeIntervalSince1970: 1_790_003_600)), mode: .silentDeny,
+  extensionHealth: .degraded, productVersion: "1.2.3")
+
+private let unusualRule = Rule(
+  id: demoRuleID(7), process: .codeID("TEAMID/com.example.app"),
+  via: .path("/usr/libexec/helper"), owner: .me, remote: .localNetwork,
+  ports: .only([PortRange(8000, through: 8100)!, PortRange(53)]), protocol: .udp,
+  direction: .both, action: .ask, priority: .high, lifetime: .forever, enabled: false,
+  approved: false, origin: .import, createdBy: "test",
+  createdAt: Date(timeIntervalSince1970: 1_790_000_000))
+
+/// The forms the demo policy does not show.
+@Test(arguments: [
+  (
+    ["status"], Response.status(unusualStatus),
+    """
+    Filter           paused until 2026-09-21T15:13:20Z
+    Mode             silentDeny
+    Active profile   none
+    Extension        degraded
+    API version      1
+    Product version  1.2.3
+
+    """
+  ),
+  (
+    ["rules", "list"], .rules([unusualRule]),
+    """
+    ID                                    ACTION  STATE                 PROCESS                                         REMOTE         PORTS         PROTOCOL  DIRECTION  ORIGIN  NOTES
+    6F0C6E2A-0B1D-4B8E-9C11-000000000007  ask     disabled, unapproved  TEAMID/com.example.app via /usr/libexec/helper  local network  53,8000-8100  udp       both       import
+
+    """
+  ),
+])
+func humanOutputForOtherForms(arguments: [String], response: Response, expected: String) async {
+  let client = ControlClient(transport: StubTransport(result: .success(response)))
+  let outcome = await invoke(arguments, client: client)
+  #expect(outcome.exitCode == 0)
+  #expect(outcome.stdout == expected)
 }
