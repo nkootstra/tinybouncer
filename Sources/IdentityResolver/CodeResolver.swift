@@ -25,7 +25,30 @@
   /// revocation and notarization checks), and none prompts. Nothing reads the process's arguments
   /// or environment. The executable path is the one code signing reports; it is shown, never used
   /// to decide.
+  ///
+  /// `resolve` answers from a `SharedIdentityCache` keyed by the token's pid and pid version, so it
+  /// is safe to call from many flows at once, a second flow from the same process image does no
+  /// Security framework work, and a new image (after `exec` or pid reuse) is always looked up.
+  /// Copies share the cache.
   public struct CodeResolver: Sendable {
+    private let cache: SharedIdentityCache
+
+    /// `imageCapacity` is how many process images to remember; the least recently used goes first.
+    public init(imageCapacity: Int = 1024) {
+      cache = SharedIdentityCache(imageCapacity: imageCapacity)
+    }
+
+    /// The code `token` names, checked at least as far as `verification`, from the cache when it
+    /// has an answer. See `lookUp(_:verifying:)` for the answers and `SharedIdentityCache` for
+    /// which are kept.
+    public func resolve(
+      _ token: AuditToken, verifying verification: Resolution.Verification = .kernelOnly
+    ) -> Resolution {
+      cache.resolution(for: token.fields.image, verifying: verification) {
+        Self.lookUp(token, verifying: verification)
+      }
+    }
+
     /// Looks up the code `token` names, with no cache.
     ///
     /// `verification` is how far to check: `.kernelOnly` stops after the dynamic check, and
