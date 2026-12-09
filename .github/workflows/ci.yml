@@ -26,6 +26,9 @@ jobs:
           persist-credentials: false
       - run: swift --version
       - run: make check
+      # The app and the system extension in Apps/, unsigned; Xcode projects build on macOS only.
+      - if: runner.os == 'macOS'
+        run: make app
 
   sign-off:
     name: sign-off

@@ -33,7 +33,7 @@ the installer and menu-bar apps, Identity's resolver and the store's history tab
   its macOS resolver is planned. Its public types go on the `NameClashTests` list too.
 
 - ExtensionLogic, AppLogic: the pure decisions of the development extension and app in `Apps/`
-  (Xcode project, thin shells; `make app` builds it unsigned, macOS only). Build on Linux.
+  (Xcode project, thin shells; `make app` builds it unsigned on macOS, in CI too). Build on Linux.
 
 The shipping executables (`tinybouncer`, `tinybouncer-mcp`) never link FakeExtension,
 TinyBouncerService or TinyBouncerStore; `make shipping` enforces it.
