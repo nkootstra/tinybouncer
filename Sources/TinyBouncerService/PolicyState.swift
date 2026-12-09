@@ -7,21 +7,16 @@ import TinyBouncerCore
 ///
 /// It holds what a `PolicySnapshot` is made from (the rules, active profile, mode and filter) and
 /// not a snapshot itself, which keeps only the rules in force while `listRules` answers with all of
-/// them. Held in memory for now; the rules store will load it from disk without changing how the
-/// service handles requests.
+/// them. The service keeps the rules, proposals and audit log in a `PolicyStore` as well, and
+/// commits what each request changed there before it answers.
 ///
 /// The rules change only through `apply`, which takes only what the write gate authorized, and a
 /// proposal only through `file`, `approve`, `reject` and `expireProposals`. Each of those appends
 /// the audit entries for what it did in the same step, so nothing changes without an entry.
 public struct PolicyState: Hashable, Sendable {
-  /// The most entries `audit` keeps; past it, the oldest is dropped.
-  public static let maximumAuditEntries = 10_000
-
   public private(set) var rules: [Rule]
   public private(set) var proposals: [ProposalRecord]
-  /// Every write recorded, oldest first. Held in memory for now, so it starts empty with the
-  /// service and keeps at most `maximumAuditEntries`, dropping the oldest; the SQLite store will
-  /// keep it on disk instead.
+  /// Every write recorded, oldest first, as far back as the store keeps them.
   public private(set) var audit: [AuditEntry] = []
   public var filter: FilterState
   public var mode: OperationMode
@@ -259,14 +254,54 @@ public struct PolicyState: Hashable, Sendable {
     proposals[index].resolvedAt = now.wholeSeconds
   }
 
-  /// Appends `entry`, dropping the oldest past `maximumAuditEntries`, and returns its id.
+  /// Appends `entry` and returns its id.
   @discardableResult
   private mutating func record(_ entry: AuditEntry) -> UUID {
     audit.append(entry)
-    if audit.count > Self.maximumAuditEntries {
-      audit.removeFirst(audit.count - Self.maximumAuditEntries)
-    }
     return entry.id
+  }
+
+  // MARK: Persistence
+
+  /// Replaces the rules, proposals and audit log with what a store holds.
+  mutating func adopt(_ stored: StoredPolicy) {
+    rules = stored.rules
+    proposals = stored.proposals
+    audit = stored.audit
+  }
+
+  /// What the store needs to keep to go from `earlier` to this state: rules and proposals compared
+  /// by id, and the audit entries appended since. Only for a state made from `earlier` by the
+  /// mutating methods above, which never remove a proposal or an audit entry.
+  func changes(since earlier: PolicyState) -> PolicyCommit {
+    let earlierRules = Dictionary(earlier.rules.map { ($0.id, $0) }) { first, _ in first }
+    let ruleIDs = Set(rules.map(\.id))
+    let earlierProposals = Dictionary(earlier.proposals.map { ($0.id, $0) }) { first, _ in first }
+    return PolicyCommit(
+      addedRules: rules.filter { earlierRules[$0.id] == nil },
+      updatedRules: rules.filter { rule in earlierRules[rule.id].map { $0 != rule } ?? false },
+      removedRuleIDs: earlier.rules.map(\.id).filter { !ruleIDs.contains($0) },
+      addedProposals: proposals.filter { earlierProposals[$0.id] == nil },
+      updatedProposals: proposals.filter { proposal in
+        earlierProposals[proposal.id].map { $0 != proposal } ?? false
+      },
+      appendedAudit: Array(audit.dropFirst(earlier.audit.count)))
+  }
+
+  /// Removes the audit log and returns it.
+  mutating func takeAudit() -> [AuditEntry] {
+    var taken: [AuditEntry] = []
+    swap(&taken, &audit)
+    return taken
+  }
+
+  /// Puts back an audit log taken with `takeAudit`, without the oldest entries past `capacity`, as
+  /// the store dropped them; nil keeps every one.
+  mutating func restoreAudit(_ log: [AuditEntry], keepingAtMost capacity: Int?) {
+    audit = log
+    if let capacity, audit.count > capacity {
+      audit.removeFirst(audit.count - capacity)
+    }
   }
 }
 
@@ -310,6 +345,15 @@ public struct ProposalRecord: Identifiable, Hashable, Sendable {
     self.status = status
     self.resolvedBy = resolvedBy
     self.resolvedAt = resolvedAt?.wholeSeconds
+  }
+
+  /// The record as it stands at `now`: a pending proposal whose `expiresAt` has come is expired,
+  /// even while the service could not record that because the store refused it.
+  func asOf(_ now: Date) -> ProposalRecord {
+    guard status == .pending, expiresAt <= now else { return self }
+    var expired = self
+    expired.status = .expired
+    return expired
   }
 
   /// The proposal as the Control API answers with it.

@@ -15,9 +15,13 @@ public actor PolicyService {
   /// one per service, so its own entries group together as one connection's do.
   public nonisolated let serviceSession: UUID
   private var state: PolicyState
+  private let store: any PolicyStore
   private let now: @Sendable () -> Date
   private let newID: @Sendable () -> UUID
 
+  /// A service whose rules, proposals and audit log start as `state` holds them and are kept in an
+  /// `InMemoryPolicyStore`, gone with the process.
+  ///
   /// - Parameters:
   ///   - now: The clock the service dates what it makes by. Tests pass a fixed one.
   ///   - newID: Where the ids of what the service makes come from. Tests pass a counter.
@@ -28,7 +32,37 @@ public actor PolicyService {
     newID: @escaping @Sendable () -> UUID = { UUID() },
     serviceSession: UUID = UUID()
   ) {
+    let store = InMemoryPolicyStore(
+      StoredPolicy(rules: state.rules, proposals: state.proposals, audit: state.audit))
+    var state = state
+    state.adopt(store.load())
+    self.init(loaded: state, store: store, now: now, newID: newID, serviceSession: serviceSession)
+  }
+
+  /// A service that keeps its rules, proposals and audit log in `store`, loading them from it now.
+  /// The rest, such as the mode, comes from `state`, whose own rules, proposals and audit log are
+  /// replaced. Throws when the store cannot be loaded.
+  public init(
+    state: PolicyState,
+    store: sending any PolicyStore,
+    now: @escaping @Sendable () -> Date = { Date() },
+    newID: @escaping @Sendable () -> UUID = { UUID() },
+    serviceSession: UUID = UUID()
+  ) throws(PolicyStoreIssue) {
+    var state = state
+    let stored = try store.load()
+    state.adopt(stored)
+    state.restoreAudit(stored.audit, keepingAtMost: store.auditCapacity)
+    self.init(loaded: state, store: store, now: now, newID: newID, serviceSession: serviceSession)
+  }
+
+  private init(
+    loaded state: PolicyState, store: sending any PolicyStore,
+    now: @escaping @Sendable () -> Date, newID: @escaping @Sendable () -> UUID,
+    serviceSession: UUID
+  ) {
     self.state = state
+    self.store = store
     self.now = now
     self.newID = newID
     self.serviceSession = serviceSession
@@ -66,14 +100,49 @@ public actor PolicyService {
     }
     // One reading of the clock per request, so everything it makes or expires agrees on the time.
     let now = now()
-    state.expireProposals(at: now, serviceSession: serviceSession, newID: newID)
-    return answer(request, from: caller, claiming: envelope.client, at: now)
+    // The request works on a copy. What it changed, expired proposals included, reaches the store
+    // in one commit before the service adopts the copy and answers. If the store refuses it, the
+    // service keeps the state it had, which is what the store still holds: a request that changed
+    // something of its own is told nothing was done, and one that only expired proposals, such as
+    // a read, is answered again from the state it had, where `ProposalRecord.asOf` still treats
+    // those proposals as expired. A request that changed nothing never reaches the store. The
+    // audit log is set aside meanwhile, so the copy holds only what this request records and the
+    // log is never copied.
+    var log = state.takeAudit()
+    var next = state
+    next.expireProposals(at: now, serviceSession: serviceSession, newID: newID)
+    let expired = next
+    var result = answer(
+      request, on: &next, auditBefore: log, from: caller, claiming: envelope.client, at: now)
+    let changes = next.changes(since: state)
+    if !changes.isEmpty {
+      let changedSomethingOfItsOwn = next != expired
+      do {
+        try store.commit(changes)
+      } catch {
+        next = state
+        result = .failure(.unavailable)
+        if !changedSomethingOfItsOwn {
+          var unchanged = state
+          let again = answer(
+            request, on: &unchanged, auditBefore: log, from: caller, claiming: envelope.client,
+            at: now)
+          if unchanged.changes(since: state).isEmpty { result = again }
+        }
+      }
+    }
+    log.append(contentsOf: next.takeAudit())
+    next.restoreAudit(log, keepingAtMost: store.auditCapacity)
+    state = next
+    return result
   }
 
   // No default case: a new call does not compile until it is answered here, which is what keeps
-  // `getCapabilities` truthful.
+  // `getCapabilities` truthful. `state` holds only what this request recorded in the audit log;
+  // `auditBefore` holds the rest.
   private func answer(
-    _ request: ControlRequest, from caller: Caller, claiming client: ClaimedClient?, at now: Date
+    _ request: ControlRequest, on state: inout PolicyState, auditBefore: [AuditEntry],
+    from caller: Caller, claiming client: ClaimedClient?, at now: Date
   ) -> Result<ControlResponse, ControlError> {
     switch request {
     case .getStatus:
@@ -92,34 +161,36 @@ public actor PolicyService {
       state.rules.first { $0.id == id }.map { .success(.rule($0)) } ?? .failure(.notFound)
     case .addRule(let rule, let rationale, let dryRun):
       write(
-        .addRule(rule), notes: rule.notes, rationale: rationale, dryRun: dryRun, from: caller,
+        .addRule(rule), on: &state, notes: rule.notes, rationale: rationale, dryRun: dryRun,
+        from: caller,
         claiming: client, at: now
       ).map(ControlResponse.change)
     case .removeRule(let id, let ifRevision, let rationale, let dryRun):
       write(
-        .removeRule(id: id, ifRevision: ifRevision), notes: nil, rationale: rationale,
+        .removeRule(id: id, ifRevision: ifRevision), on: &state, notes: nil, rationale: rationale,
         dryRun: dryRun, from: caller, claiming: client, at: now
       ).map(ControlResponse.change)
     case .updateRule(let id, let ifRevision, let set, let rationale, let dryRun):
       write(
-        .updateRule(id: id, ifRevision: ifRevision, set: set), notes: set.notes,
+        .updateRule(id: id, ifRevision: ifRevision, set: set), on: &state, notes: set.notes,
         rationale: rationale, dryRun: dryRun, from: caller, claiming: client, at: now
       ).map(ControlResponse.change)
     case .listProposals(let query):
       .success(
         .proposals(
-          state.proposals.filter(query.passes).sorted(by: Self.listOrder).map(\.proposal)))
+          state.proposals.map { $0.asOf(now) }.filter(query.passes).sorted(by: Self.listOrder)
+            .map(\.proposal)))
     case .getProposal(let id):
-      state.proposals.first { $0.id == id }.map { .success(.proposal($0.proposal)) }
+      state.proposals.first { $0.id == id }.map { .success(.proposal($0.asOf(now).proposal)) }
         ?? .failure(.notFound)
     case .approveProposal(let id):
-      resolveProposal(id, approve: true, by: caller, claiming: client, at: now).map(
+      resolveProposal(id, approve: true, on: &state, by: caller, claiming: client, at: now).map(
         ControlResponse.resolution)
     case .rejectProposal(let id):
-      resolveProposal(id, approve: false, by: caller, claiming: client, at: now).map(
+      resolveProposal(id, approve: false, on: &state, by: caller, claiming: client, at: now).map(
         ControlResponse.resolution)
     case .listAudit(let query):
-      listAudit(query)
+      listAudit(query, in: [auditBefore, state.audit].joined())
     }
   }
 
@@ -129,9 +200,12 @@ public actor PolicyService {
   /// its error and leaves the proposal pending, for a person to reject. So does a change to a rule
   /// that was removed or changed since it was proposed: `notFound` or `revisionConflict`.
   private func resolveProposal(
-    _ id: UUID, approve: Bool, by caller: Caller, claiming client: ClaimedClient?, at now: Date
+    _ id: UUID, approve: Bool, on state: inout PolicyState, by caller: Caller,
+    claiming client: ClaimedClient?, at now: Date
   ) -> Result<ProposalResolution, ControlError> {
-    guard let record = state.proposals.first(where: { $0.id == id }) else {
+    // As of `now`: a proposal whose time has come is expired even when the store could not record
+    // it yet.
+    guard let record = state.proposals.first(where: { $0.id == id })?.asOf(now) else {
       return .failure(.notFound)
     }
     guard record.status == .pending else {
@@ -164,7 +238,8 @@ public actor PolicyService {
   /// when the real call would: the caps on the caller's text, then what makes the change
   /// impossible (`PolicyState.check`), then the gate, then the cap on pending proposals.
   private func write(
-    _ change: PolicyChange, notes: String?, rationale: String, dryRun: Bool, from caller: Caller,
+    _ change: PolicyChange, on state: inout PolicyState, notes: String?, rationale: String,
+    dryRun: Bool, from caller: Caller,
     claiming client: ClaimedClient?, at now: Date
   ) -> Result<ChangeOutcome, ControlError> {
     if let refusal = notes.flatMap({
@@ -201,7 +276,8 @@ public actor PolicyService {
         return .failure(error)
       }
     case .propose:
-      guard state.proposals.count(where: { $0.status == .pending }) < Proposal.maximumPending
+      guard
+        state.proposals.count(where: { $0.asOf(now).status == .pending }) < Proposal.maximumPending
       else {
         return .failure(.tooManyProposals)
       }
@@ -214,7 +290,9 @@ public actor PolicyService {
 
   /// Newest first: the reverse of the order entries were recorded in, which a clock set back cannot
   /// disturb.
-  private func listAudit(_ query: AuditQuery) -> Result<ControlResponse, ControlError> {
+  private func listAudit(
+    _ query: AuditQuery, in audit: FlattenSequence<[[AuditEntry]]>
+  ) -> Result<ControlResponse, ControlError> {
     let limit = query.limit ?? AuditQuery.defaultLimit
     guard (1...AuditQuery.maximumLimit).contains(limit) else {
       return .failure(
@@ -223,7 +301,7 @@ public actor PolicyService {
     return .success(
       .audit(
         Array(
-          state.audit.reversed().lazy.filter { entry in
+          audit.reversed().lazy.filter { entry in
             (query.since.map { entry.at >= $0 } ?? true)
               && (query.actor.map { entry.actor.identity.name == $0 } ?? true)
               && (query.session.map { entry.actor.identity.session == $0 } ?? true)

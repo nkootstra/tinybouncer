@@ -289,7 +289,8 @@ func everyWriteOutcomeIsRecordedOnce(claim: ClaimedClient?) async throws {
   }
 }
 
-/// The log keeps the newest 10,000 entries: the one after that pushes out the oldest, and only it.
+/// The in-memory store keeps the newest 10,000 entries: the one after that pushes out the oldest,
+/// and only it, and the service lists what the store keeps.
 @Test func theAuditLogDropsTheOldestPastItsCap() async throws {
   let service = ServiceUnderTest()
   let first = Caller(role: .editor, name: "first")
@@ -297,7 +298,7 @@ func everyWriteOutcomeIsRecordedOnce(claim: ClaimedClient?) async throws {
   let definition = newRule(.deny, number: 1)
   // An add and a removal of the same rule, again and again: 10,001 entries in all.
   var added = UUID()
-  for index in 0...PolicyState.maximumAuditEntries {
+  for index in 0...InMemoryPolicyStore.maximumAuditEntries {
     let caller = index == 0 ? first : index == 1 ? second : person
     let request: ControlRequest =
       index.isMultiple(of: 2)

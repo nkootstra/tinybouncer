@@ -70,6 +70,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `ControlAPITests/RulesFileTests.swift`, `CompatibilityTests.swift`
 - Request handling, size cap, version, role check before anything else:
   `TinyBouncerService/PolicyService.swift` → `TinyBouncerServiceTests/PolicyServiceTests.swift`
+- Committing each request through a store, reads when it refuses: `TinyBouncerService/PolicyStore.swift`,
+  `PolicyService.swift` → `TinyBouncerServiceTests/StoreCommitTests.swift`
 - Write gate and write steps: `TinyBouncerService/PolicyGate.swift`, `PolicyService.write` →
   `TinyBouncerServiceTests/GateTests.swift`, `GateOracleTests.swift`, `AddRuleTests.swift`,
   `RemoveRuleTests.swift`, `UpdateRuleTests.swift`
