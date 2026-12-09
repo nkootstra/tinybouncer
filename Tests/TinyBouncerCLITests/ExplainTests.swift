@@ -106,11 +106,13 @@ func explainRefusesAnIncompleteConnection(arguments: [String]) async throws {
   let explanation = VerdictExplanation(
     verdict: .known(.deny), decidedBy: .known(.rule),
     rule: ExplainedRule(id: demoRuleID(7), revision: 2, action: .ask),
-    mode: .unknown(.string("lock\u{1B}[2Jdown")),
+    // Characters JSON leaves as they are, so only the CLI's escaping keeps them off the terminal.
+    mode: .unknown(.string("lock\u{2028}down")),
     filter: .unknown(.object(["state": .string("stopping")])),
     outranked: [
       ExplainedRule(
-        id: demoRuleID(8), revision: 1, action: .allow, lostOn: .unknown(.string("age\u{7}")))
+        id: demoRuleID(8), revision: 1, action: .allow,
+        lostOn: .unknown(.string("age\u{202E}")))
     ],
     storeIssue: .known(.unreadable))
   let (client, _) = stub(.success(.explanation(explanation)))
@@ -122,7 +124,7 @@ func explainRefusesAnIncompleteConnection(arguments: [String]) async throws {
     outcome.stdout == """
       Verdict       deny
       Decided by    rule 6F0C6E2A-0B1D-4B8E-9C11-000000000007, revision 2
-      Mode          unknown: "lock\\u001b[2Jdown"
+      Mode          unknown: "lock\\u{2028}down"
       Filter        unknown: {"state":"stopping"}
       Saved policy  not read: unreadable
       The rule asks, and outside alert mode an ask rule gets the mode's verdict.
@@ -130,7 +132,7 @@ func explainRefusesAnIncompleteConnection(arguments: [String]) async throws {
 
       Other rules that cover it, best first:
       ID                                    REVISION  ACTION  LOST ON
-      6F0C6E2A-0B1D-4B8E-9C11-000000000008  1         allow   unknown: "age\\u0007"
+      6F0C6E2A-0B1D-4B8E-9C11-000000000008  1         allow   unknown: "age\\u{202E}"
 
       """)
 
