@@ -12,6 +12,16 @@ private struct AnyKey: CodingKey {
   }
 }
 
+extension KeyedDecodingContainer {
+  /// Nil only when the key is absent. `decodeIfPresent` reads an explicit `null` as absent, so a
+  /// strict object would accept a value its schema refuses.
+  package func decodeUnlessAbsent<Value: Decodable>(_ type: Value.Type, forKey key: Key) throws
+    -> Value?
+  {
+    contains(key) ? try decode(type, forKey: key) : nil
+  }
+}
+
 extension Decoder {
   /// Throws when the object being decoded has a key outside `allowed`. Synthesized decoding drops
   /// unknown keys, which would let a caller send fields the service silently ignores.

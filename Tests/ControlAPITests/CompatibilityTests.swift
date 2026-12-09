@@ -128,7 +128,8 @@ extension JSON {
 /// Every way a newer version could extend `document`: an unknown key in each object, and an
 /// unknown value at each place the schema allows only listed values, added next to the others
 /// where that place is an element of a list. At each place that keeps values it does not know, a
-/// value of every other kind too.
+/// value of every other kind too. And `null` at every key an object that refuses unknown keys may
+/// leave out: there, null is not a way of leaving it out.
 private func mutations(of document: JSON, in validation: Validation) -> [(String, JSON)] {
   let keys = document.objectPaths.map { path in
     (
@@ -161,7 +162,19 @@ private func mutations(of document: JSON, in validation: Validation) -> [(String
       )
     }
   }
-  return keys + values + kinds
+  let nulls = validation.optionalClosedKeys.compactMap { path -> (String, JSON)? in
+    guard case .key(let name)? = path.last else { return nil }
+    return (
+      "null at \(path.map(\.description).joined())",
+      document.changing(at: path.dropLast()) {
+        if case .object(var members) = $0 {
+          members[name] = .null
+          $0 = .object(members)
+        }
+      }
+    )
+  }
+  return keys + values + kinds + nulls
 }
 
 /// The schema and the decoder a client or the service really uses must agree on every extension

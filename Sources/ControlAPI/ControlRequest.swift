@@ -78,7 +78,7 @@ extension ControlRequest: Codable {
       self = .getCapabilities
     case .listRules:
       try decoder.refuseKeys(except: [CodingKeys.call, .query])
-      self = .listRules(try container.decodeIfPresent(RuleQuery.self, forKey: .query) ?? .init())
+      self = .listRules(try container.decodeUnlessAbsent(RuleQuery.self, forKey: .query) ?? .init())
     case .getRule:
       try decoder.refuseKeys(except: [CodingKeys.call, .id])
       self = .getRule(id: try container.decode(UUID.self, forKey: .id))
@@ -122,9 +122,9 @@ extension RuleQuery: Codable {
     try decoder.refuseKeys(except: CodingKeys.allCases)
     let container = try decoder.container(keyedBy: CodingKeys.self)
     self.init(
-      action: try container.decodeIfPresent(RuleAction.self, forKey: .action),
-      origin: try container.decodeIfPresent(RuleOrigin.self, forKey: .origin),
-      enabled: try container.decodeIfPresent(Bool.self, forKey: .enabled))
+      action: try container.decodeUnlessAbsent(RuleAction.self, forKey: .action),
+      origin: try container.decodeUnlessAbsent(RuleOrigin.self, forKey: .origin),
+      enabled: try container.decodeUnlessAbsent(Bool.self, forKey: .enabled))
   }
 
   public func encode(to encoder: any Encoder) throws {
