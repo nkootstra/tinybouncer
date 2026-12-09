@@ -22,8 +22,8 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   policy on its own, and anything that allows more traffic becomes a proposal that a person
   confirms. The Control API can add, update and remove a rule, list, read, approve and reject
   proposals, and list the audit log of every write so far. `tinybouncer rules add`, `rules update`
-  and `rules remove` make rule changes; no command reads or resolves proposals or the audit log
-  yet, and no MCP tool calls those yet.
+  and `rules remove` make rule changes and `tinybouncer proposals` reads and decides proposals; no
+  command reads the audit log yet, and no MCP tool calls those yet.
   The audit log is kept in memory for now and holds the latest 10,000 entries.
 - **The audit log says who, and how sure it is.** Each entry records the caller in three tiers:
   verified by the host (kind, name, a session per connection, and the user and code signature),
@@ -133,6 +133,10 @@ ID                                    ACTION  PRIORITY  STATE     PROCESS       
 | `tinybouncer rules add --file <path>` | Add the rule in a JSON file (`-` for standard input), or propose it when it would let more traffic through |
 | `tinybouncer rules update <id> --if-revision <n>` | Change a rule: `--enable`, `--disable`, `--notes <text>`, or `--file` with a JSON `set` object; proposed when it would let more traffic through |
 | `tinybouncer rules remove <id> --if-revision <n>` | Remove a rule, or propose removing it when that would let more traffic through |
+| `tinybouncer proposals list` | The proposals, oldest first, with who asked, until when, and their changes in a few words. Filter with `--status pending\|approved\|rejected\|expired` |
+| `tinybouncer proposals show <id>` | Who asked, their reason labelled as their words, and every change in full |
+| `tinybouncer proposals approve <id>` | Make every change of a pending proposal, or none; needs the `editor` role |
+| `tinybouncer proposals reject <id>` | Close a pending proposal without changing anything; needs the `editor` role |
 | `tinybouncer schema` | The Control API's JSON Schema, byte for byte the committed file, or with `--rules-file` the rules file's; works without the extension |
 | `tinybouncer mcp` | The MCP server for AI agents; see [Use with AI agents](#use-with-ai-agents) |
 
@@ -199,6 +203,40 @@ Proposed: a person must approve this change before it takes effect; nothing chan
 Proposal 2B1F0E57-3C1D-4D6A-9E0B-7A51C1D2E3F4 waits until 2026-12-10T09:00:00Z.
 Audit entry 8D2C4F6A-1B3E-4A5C-8D7E-9F0A1B2C3D4E.
 ```
+
+### Proposals
+
+A proposal holds changes that an agent, or this tool running as one, asked for and a person has to
+decide. `proposals show` gives everything needed to decide: who asked, when it expires, each change
+in full, and the reason, labelled as the requester's own words, since anyone can write anything
+there.
+
+```sh
+swift run --quiet tinybouncer-demo proposals list
+swift run --quiet tinybouncer-demo proposals show 6F0C6E2A-0B1D-4B8E-9C11-000000000101
+swift run --quiet tinybouncer-demo proposals approve 6F0C6E2A-0B1D-4B8E-9C11-000000000101  # exits 3
+```
+
+```text
+ID            6F0C6E2A-0B1D-4B8E-9C11-000000000101
+Status        pending
+Requested by  example-agent
+Created at    2026-01-01T05:00:00Z
+Expires at    2099-01-01T00:00:00Z
+
+Reason given by example-agent:
+  Fictional demo proposal: the example backup tool uploads to backup.example.org.
+
+Change 1 of 1: add a rule
+ACTION  PRIORITY  STATE   PROCESS                        OWNER  REMOTE              TRAFFIC      LIFETIME  NOTES
+allow             active  /usr/local/bin/example-backup  me     backup.example.org  tcp out 443  forever   Nightly backup
+```
+
+Approving and rejecting need the `editor` role, which the extension gives only to a person, so the
+last line exits with 3. A change from a newer release that this one cannot read is shown as
+`unknown change`, and `proposals approve` refuses such a proposal without approving it: it could not
+show everything approving would change. To check that, it reads the proposal first, which makes it
+the one command that sends two calls (`getProposal`, then `approveProposal`).
 
 ## Rules files
 

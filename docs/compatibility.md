@@ -198,6 +198,8 @@ A client finds the calls a service supports with `getCapabilities` instead of co
 | A rule with an unknown criterion or value | That call fails: exit 1, `undecodableAnswer` | No tool returns rules yet |
 | Unknown `status` of a change's outcome | Exit 1, naming the status, escaped, and saying it cannot tell whether anything changed; `--json` prints the answer as received on standard output | No tool makes changes yet |
 | Unknown `effect` of a dry run | Exit 0; the text shows `unknown: <JSON>`, escaped | No tool makes changes yet |
+| Unknown `status` of a proposal | Exit 0; the table shows `unknown: <JSON>`, escaped | No tool reads proposals yet |
+| A change in a proposal it cannot read | Exit 0; shown as `unknown change` with its JSON, escaped, listed first; `proposals approve` refuses the proposal, exit 1, without approving it | No tool reads proposals yet |
 | An answer it cannot read at all | Exit 1, `undecodableAnswer` | Tool error `undecodableAnswer` |
 | A refusal of this API version | Exit 1, `unsupportedVersion` | Tool error `unsupportedVersion` |
 
@@ -207,7 +209,8 @@ that sent `undecodableAnswer` would be read as `unrecognized`.
 
 Tests: `answersFromANewerServiceAreHandledAsDocumented`, `jsonOutputPassesUnknownValuesOnAsReceived`
 and `controlErrorsMapToExitCodes` in `CLITests.swift`, `writeOutcomesOnATerminal` and
-`writeOutcomesAsJSON` in `RuleWriteTests.swift`; `valuesFromANewerServiceAreMarkedUnknown` and
+`writeOutcomesAsJSON` in `RuleWriteTests.swift`, `everyKindOfChangeIsShownInFull`,
+`approveRefusesWhatItCannotShow` and `hostileProposalTextIsEscaped` in `ProposalTests.swift`; `valuesFromANewerServiceAreMarkedUnknown` and
 `controlErrorsAreToolErrors` in `MCPContractTests.swift`.
 
 ## Keeping the schema honest
