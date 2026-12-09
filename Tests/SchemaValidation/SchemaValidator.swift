@@ -1,7 +1,7 @@
 import Foundation
 
 /// A parsed JSON value. Numbers are integers only: the Control API has no floating point.
-enum JSON: Codable, Hashable {
+package enum JSON: Codable, Hashable {
   case null
   case bool(Bool)
   case integer(Int)
@@ -9,7 +9,7 @@ enum JSON: Codable, Hashable {
   case array([JSON])
   case object([String: JSON])
 
-  init(from decoder: any Decoder) throws {
+  package init(from decoder: any Decoder) throws {
     let container = try decoder.singleValueContainer()
     // Bool first, so `true` never reads as 1.
     if container.decodeNil() {
@@ -27,11 +27,11 @@ enum JSON: Codable, Hashable {
     }
   }
 
-  init(_ data: Data) throws {
+  package init(_ data: Data) throws {
     self = try JSONDecoder().decode(JSON.self, from: data)
   }
 
-  func encode(to encoder: any Encoder) throws {
+  package func encode(to encoder: any Encoder) throws {
     var container = encoder.singleValueContainer()
     switch self {
     case .null: try container.encodeNil()
@@ -43,17 +43,17 @@ enum JSON: Codable, Hashable {
     }
   }
 
-  var data: Data {
+  package var data: Data {
     get throws { try JSONEncoder().encode(self) }
   }
 }
 
 /// One step from a JSON value into a member or element.
-enum PathStep: Hashable, CustomStringConvertible {
+package enum PathStep: Hashable, CustomStringConvertible {
   case key(String)
   case index(Int)
 
-  var description: String {
+  package var description: String {
     switch self {
     case .key(let key): "/\(key)"
     case .index(let index): "/\(index)"
@@ -61,25 +61,29 @@ enum PathStep: Hashable, CustomStringConvertible {
   }
 }
 
-struct SchemaViolation: Error, CustomStringConvertible {
-  let description: String
+package struct SchemaViolation: Error, CustomStringConvertible {
+  package let description: String
+
+  package init(description: String) {
+    self.description = description
+  }
 }
 
 /// What validating one instance found.
-struct Validation {
+package struct Validation {
   /// The alternatives the instance took (see `SchemaValidator.alternatives`).
-  var taken: Set<String> = []
+  package var taken: Set<String> = []
   /// Where in the instance a value was checked against `enum` or `const`: the places a newer
   /// service could send a value this version does not know.
-  var enumPositions: Set<[PathStep]> = []
+  package var enumPositions: Set<[PathStep]> = []
   /// Where in the instance a value was checked against an `anyOf` that ends in a fallback for
   /// values this version does not know: any string, or anything at all.
-  var openPositions: Set<[PathStep]> = []
+  package var openPositions: Set<[PathStep]> = []
   /// The keys an object that refuses unknown keys may leave out, each as the path to its value
   /// whether the instance has the key or not.
-  var optionalClosedKeys: Set<[PathStep]> = []
+  package var optionalClosedKeys: Set<[PathStep]> = []
 
-  mutating func formUnion(_ other: Validation) {
+  package mutating func formUnion(_ other: Validation) {
     taken.formUnion(other.taken)
     enumPositions.formUnion(other.enumPositions)
     openPositions.formUnion(other.openPositions)
@@ -89,7 +93,7 @@ struct Validation {
 
 /// A JSON Schema validator for exactly the keywords the Control API schema uses. It rejects any
 /// other keyword, so the schema cannot rely on one that is silently not checked here.
-struct SchemaValidator {
+package struct SchemaValidator {
   private static let keywords: Set<String> = [
     "$schema", "$defs", "$ref", "description", "type", "properties", "required",
     "additionalProperties", "items", "maxItems", "maxLength", "minimum", "maximum", "enum", "const",
@@ -101,9 +105,9 @@ struct SchemaValidator {
   /// Every `oneOf` and `anyOf` branch and declared property in the schema, as
   /// `<schema path>/oneOf/<index>` and `<schema path>/properties/<name>`, so tests can check
   /// samples reach all of them.
-  let alternatives: Set<String>
+  package let alternatives: Set<String>
 
-  init(schema: JSON) throws {
+  package init(schema: JSON) throws {
     guard case .object(let root) = schema else { throw SchemaViolation(description: "Root") }
     self.root = root
     var alternatives: Set<String> = []
@@ -113,7 +117,7 @@ struct SchemaValidator {
 
   /// Validates `instance` against the whole schema.
   @discardableResult
-  func validate(_ instance: JSON) throws -> Validation {
+  package func validate(_ instance: JSON) throws -> Validation {
     try check(instance, against: .object(root), at: "#", in: [])
   }
 
