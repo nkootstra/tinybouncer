@@ -13,7 +13,8 @@ clients of it. The project is in early development; the parts marked "planned" d
   Linux.
 - PolicyService (`Sources/PolicyService`): turns request envelope bytes into response envelope
   bytes from in-memory policy state. The host passes the caller's role; the request never carries
-  it. The system extension will wrap it. Foundation only; builds on macOS and Linux.
+  it. The system extension will wrap it. No OS networking or XPC imports; builds on macOS and
+  Linux.
 - ControlClient (`Sources/ControlClient`): the typed client shared by the app, CLI and MCP server,
   sending envelopes through a `ControlTransport`. `ControlClient(environment:caller:)` picks the
   transport: with `TINYBOUNCER_FAKE=1` an in-process fake extension serving a fixed demo policy,
