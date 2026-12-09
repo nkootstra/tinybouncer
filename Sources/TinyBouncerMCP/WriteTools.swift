@@ -2,7 +2,8 @@ import ControlAPI
 import Foundation
 import TinyBouncerClient
 
-// The tools that change rules. Each goes through the service's write gate, which applies a change
+// The tools that change rules, the mode and the filter. Each goes through the service's write
+// gate, which applies a change
 // that can only take traffic away and files anything else as a proposal for a person. There is
 // deliberately no tool to approve or reject a proposal: that is the person's decision the gate
 // waits for, and an agent that could make it would widen access on its own.
@@ -113,5 +114,87 @@ extension ToolDefinition {
     let outcome = try await client.updateRule(
       id: id, ifRevision: ifRevision, set: set, rationale: rationale, dryRun: dryRun)
     return try .answer(outcome, text: ToolText.text(of: outcome, for: .update))
+  }
+
+  /// Wraps `setMode`.
+  static let setMode = ToolDefinition(
+    name: "set_mode", call: .setMode,
+    description: """
+      Set the firewall's mode, which decides every connection no rule covers, and outside alert \
+      every one an ask rule covers: silentDeny denies it, alert asks a person, silentAllow allows \
+      it. A move toward silentDeny (silentAllow to alert or silentDeny, alert to silentDeny) can \
+      only take traffic away, so it is applied at once. Any other move \(writeGate) Setting the \
+      mode the firewall is in already is refused with invalidRequest. Calls the Control API's \
+      setMode.
+      """,
+    annotations: .write(destructive: true),
+    parameters: writeParameters.merging([
+      "mode": "The mode to set: silentDeny, alert or silentAllow. get_status shows the current one."
+    ]) { $1 }
+  ) { arguments, client throws(ControlError) in
+    guard case .setMode(let mode, let rationale, let dryRun) = try arguments.request(.setMode)
+    else { throw ToolArguments.notThisCall }
+    let outcome = try await client.setMode(mode, rationale: rationale, dryRun: dryRun)
+    return try .answer(outcome, text: ToolText.text(of: outcome, for: .setMode))
+  }
+
+  /// Wraps `pauseFilter`.
+  static let pauseFilter = ToolDefinition(
+    name: "pause_filter", call: .pauseFilter,
+    description: """
+      Pause filtering for 1 to 1440 minutes: while paused, every connection is allowed, and \
+      filtering resumes by itself when the time is up. A pause always lets more traffic through, \
+      so it is never applied at once from this server: it is filed as a proposal that a person \
+      must approve in Tiny Bouncer, and the result has status proposed and the proposal's id. \
+      That is a success, not an error: tell the user to review the proposal, and do not retry or \
+      try another way to get the change made. rationale is shown to that person as your own \
+      words. The pause starts when a person approves it. Pausing a paused filter sets a new end. \
+      With dryRun true nothing changes and the result says the pause would be filed as a \
+      proposal. There is no tool to turn the filter off. Calls the Control API's pauseFilter.
+      """,
+    annotations: .write(destructive: true),
+    parameters: writeParameters.merging([
+      "minutes": "How long to pause, from 1 to 1440 (a day), counted from when the pause starts.",
+      "dryRun": """
+      If true, nothing changes: the result says the pause would be filed as a proposal, or the \
+      error says why it cannot be. False unless given.
+      """,
+    ]) { $1 }
+  ) { arguments, client throws(ControlError) in
+    guard
+      case .pauseFilter(let minutes, let rationale, let dryRun) = try arguments.request(
+        .pauseFilter)
+    else { throw ToolArguments.notThisCall }
+    let outcome = try await client.pauseFilter(
+      minutes: minutes, rationale: rationale, dryRun: dryRun)
+    return try .answer(outcome, text: ToolText.text(of: outcome, for: .pauseFilter))
+  }
+
+  /// Wraps `resumeFilter`.
+  static let resumeFilter = ToolDefinition(
+    name: "resume_filter", call: .resumeFilter,
+    description: """
+      End a pause now, so the rules and the mode decide again. This can only take traffic away, \
+      so it is applied at once; nothing is filed for a person. Resuming a filter that is not \
+      paused is refused with invalidRequest. As nothing is filed, rationale is checked against \
+      its limit and not kept. With dryRun true nothing changes and the result says it would be \
+      applied. Calls the Control API's resumeFilter.
+      """,
+    annotations: .write(destructive: false),
+    parameters: writeParameters.merging([
+      "rationale": """
+      Why you resume filtering, at most 500 characters. A resume is applied at once and files no \
+      proposal, so nobody reads it and it is not kept.
+      """,
+      "dryRun": """
+      If true, nothing changes: the result says the resume would be applied at once, or the \
+      error says why it cannot be. False unless given.
+      """,
+    ]) { $1 }
+  ) { arguments, client throws(ControlError) in
+    guard case .resumeFilter(let rationale, let dryRun) = try arguments.request(.resumeFilter)
+    else { throw ToolArguments.notThisCall }
+    let outcome = try await client.resumeFilter(rationale: rationale, dryRun: dryRun)
+    return try .answer(outcome, text: ToolText.text(of: outcome, for: .resumeFilter))
   }
 }

@@ -50,7 +50,7 @@ struct ToolDefinition: Sendable {
 
   static let all: [ToolDefinition] = [
     .getStatus, .listRules, .getRule, .listProposals, .getProposal, .listAudit, .addRule,
-    .updateRule, .removeRule,
+    .updateRule, .removeRule, .setMode, .pauseFilter, .resumeFilter,
   ]
 
   /// Runs the tool named `name` with `arguments`, the JSON object the agent sent, or returns nil

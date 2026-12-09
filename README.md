@@ -26,7 +26,7 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   `tinybouncer audit` lists the audit log. The MCP server has a tool for each of these except
   approving and rejecting a proposal, which only a person does. The Control API also sets the mode
   and pauses and resumes filtering, through the same gate: `tinybouncer mode set`, `filter pause`
-  and `filter resume`.
+  and `filter resume`, and the tools `set_mode`, `pause_filter` and `resume_filter`.
   The audit log is kept in memory for now and holds the latest 10,000 entries.
 - **The audit log says who, and how sure it is.** Each entry records the caller in three tiers:
   verified by the host (kind, name, a session per connection, and the user and code signature),
@@ -409,8 +409,11 @@ Each tool makes exactly one Control API call, and its arguments are that call's 
 | `add_rule` | `addRule` | Adds a rule, or files it as a proposal | No |
 | `update_rule` | `updateRule` | Replaces what `set` names on rule `id` at revision `ifRevision`, or files the update as a proposal | No (destructive) |
 | `remove_rule` | `removeRule` | Removes rule `id` at revision `ifRevision`, or files the removal as a proposal | No (destructive) |
+| `set_mode` | `setMode` | Sets `mode` at once when the move is toward `silentDeny`, or files it as a proposal | No (destructive) |
+| `pause_filter` | `pauseFilter` | Files a pause of 1 to 1440 `minutes` as a proposal; it starts when a person approves it | No (destructive) |
+| `resume_filter` | `resumeFilter` | Ends a pause at once | No |
 
-The three write tools go through the service's write gate. A change that can only take traffic
+The rule tools go through the service's write gate. A change that can only take traffic
 away (adding a deny rule, removing an allow rule, or an update that only disables an allow rule,
 enables a deny rule or turns a rule into a deny rule) is applied at once. Anything else is filed
 as a proposal that a person approves or rejects in Tiny Bouncer; the tool returns it with status
