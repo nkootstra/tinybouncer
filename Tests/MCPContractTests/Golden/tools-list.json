@@ -59,6 +59,15 @@
               "silentDeny"
             ],
             "type": "string"
+          },
+          "StoreIssue": {
+            "description": "Why the service could not read its saved policy and runs degraded: no rules, alert mode, every change refused.",
+            "enum": [
+              "notOurs",
+              "newer",
+              "unreadable"
+            ],
+            "type": "string"
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -100,6 +109,16 @@
           },
           "productVersion": {
             "type": "string"
+          },
+          "storeIssue": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/StoreIssue"
+              },
+              {
+                "type": "string"
+              }
+            ]
           }
         },
         "required": [

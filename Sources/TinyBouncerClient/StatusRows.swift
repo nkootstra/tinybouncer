@@ -20,9 +20,20 @@ extension FirewallStatus {
       ["Mode", mode.shown(\.rawValue)],
       ["Active profile", activeProfile ?? "none"],
       ["Extension", extensionHealth.shown(\.rawValue)],
-      ["API version", String(apiVersion)],
-      ["Product version", productVersion],
     ]
+      + (storeIssue.map { [["Saved policy", $0.shown(Self.storeIssueText)]] } ?? []) + [
+        ["API version", String(apiVersion)],
+        ["Product version", productVersion],
+      ]
+  }
+
+  /// Why no saved rules apply, short enough for the table; the file is always left as it was.
+  private static func storeIssueText(_ issue: StoreIssue) -> String {
+    switch issue {
+    case .notOurs: "not read: the file belongs to another program"
+    case .newer: "not read: written by a newer Tiny Bouncer; reinstall it"
+    case .unreadable: "not read: the file is damaged or cannot be read"
+    }
   }
 }
 

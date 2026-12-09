@@ -16,6 +16,8 @@ public actor PolicyService {
   public nonisolated let serviceSession: UUID
   private var state: PolicyState
   private let store: any PolicyStore
+  /// Why the store could not be loaded; set, the service runs degraded and never writes to it.
+  private let storeIssue: StoreIssue?
   private let now: @Sendable () -> Date
   private let newID: @Sendable () -> UUID
 
@@ -41,28 +43,51 @@ public actor PolicyService {
 
   /// A service that keeps its rules, proposals and audit log in `store`, loading them from it now.
   /// The rest, such as the mode, comes from `state`, whose own rules, proposals and audit log are
-  /// replaced. Throws when the store cannot be loaded.
+  /// replaced.
+  ///
+  /// When the store cannot be loaded, the service runs degraded rather than guess: no rules, no
+  /// proposals and no audit log, `alert` mode, so that every connection asks a person instead of
+  /// being allowed or denied wholesale, `extensionHealth` `degraded` and `getStatus` naming the
+  /// issue. Reads answer from that; every write is refused with `storeUnavailable`, and the store
+  /// is never written to, so the file stays as it was for a person to look at.
   public init(
     state: PolicyState,
     store: sending any PolicyStore,
     now: @escaping @Sendable () -> Date = { Date() },
     newID: @escaping @Sendable () -> UUID = { UUID() },
     serviceSession: UUID = UUID()
-  ) throws(PolicyStoreIssue) {
+  ) {
     var state = state
-    let stored = try store.load()
-    state.adopt(stored)
-    state.restoreAudit(stored.audit, keepingAtMost: store.auditCapacity)
-    self.init(loaded: state, store: store, now: now, newID: newID, serviceSession: serviceSession)
+    let issue: StoreIssue?
+    do {
+      let stored = try store.load()
+      state.adopt(stored)
+      state.restoreAudit(stored.audit, keepingAtMost: store.auditCapacity)
+      issue = nil
+    } catch {
+      state.adopt(StoredPolicy())
+      state.mode = .alert
+      state.extensionHealth = .degraded
+      issue =
+        switch error {
+        case .notOurs: .notOurs
+        case .newer: .newer
+        case .unreadable: .unreadable
+        }
+    }
+    self.init(
+      loaded: state, store: store, storeIssue: issue, now: now, newID: newID,
+      serviceSession: serviceSession)
   }
 
   private init(
-    loaded state: PolicyState, store: sending any PolicyStore,
+    loaded state: PolicyState, store: sending any PolicyStore, storeIssue: StoreIssue? = nil,
     now: @escaping @Sendable () -> Date, newID: @escaping @Sendable () -> UUID,
     serviceSession: UUID
   ) {
     self.state = state
     self.store = store
+    self.storeIssue = storeIssue
     self.now = now
     self.newID = newID
     self.serviceSession = serviceSession
@@ -97,6 +122,14 @@ public actor PolicyService {
     let request = envelope.request
     guard request.isPermitted(role: caller.role) else {
       return .failure(.notPermitted(requiredRole: .known(request.minimumRole)))
+    }
+    if storeIssue != nil {
+      guard !Self.writes(request) else { return .failure(.storeUnavailable) }
+      // Nothing to expire and nothing to commit: answered from the empty state, never stored.
+      var unchanged = state
+      return answer(
+        request, on: &unchanged, auditBefore: [], from: caller, claiming: envelope.client,
+        at: now())
     }
     // One reading of the clock per request, so everything it makes or expires agrees on the time.
     let now = now()
@@ -137,6 +170,18 @@ public actor PolicyService {
     return result
   }
 
+  /// Whether `request` asks to change the policy, dry runs included: what a degraded service
+  /// refuses. No default case, so a new call does not compile until it is decided here.
+  private static func writes(_ request: ControlRequest) -> Bool {
+    switch request {
+    case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule, .listProposals,
+      .getProposal, .listAudit:
+      false
+    case .addRule, .removeRule, .updateRule, .approveProposal, .rejectProposal:
+      true
+    }
+  }
+
   // No default case: a new call does not compile until it is answered here, which is what keeps
   // `getCapabilities` truthful. `state` holds only what this request recorded in the audit log;
   // `auditBefore` holds the rest.
@@ -150,7 +195,8 @@ public actor PolicyService {
         .status(
           FirewallStatus(
             filter: state.filter, mode: state.mode, activeProfile: state.activeProfile,
-            extensionHealth: state.extensionHealth, productVersion: state.productVersion)))
+            extensionHealth: state.extensionHealth, storeIssue: storeIssue,
+            productVersion: state.productVersion)))
     case .getVersion:
       .success(.version(ServiceVersion(productVersion: state.productVersion)))
     case .getCapabilities:

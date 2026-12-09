@@ -11,7 +11,8 @@ import TinyBouncerCore
 // where a newer service may send a new value, the place that uses it is open.
 private let closedDefinitions: Set<String> = [
   "RequestEnvelope", "Request", "Call", "RuleQuery", "Role", "FilterState", "OperationMode",
-  "ExtensionHealth", "RuleDefinition", "ProcessMatch", "OwnerMatch", "RemoteMatch", "PortMatch",
+  "ExtensionHealth", "StoreIssue", "RuleDefinition", "ProcessMatch", "OwnerMatch", "RemoteMatch",
+  "PortMatch",
   "ProtocolMatch", "DirectionMatch", "RuleAction", "RulePriority", "RuleLifetime", "RuleOrigin",
   // A change is closed like a rule definition; where a proposal holds one, any value is kept.
   "PolicyChange", "ChangeStatus", "ChangeEffect", "ProposalStatus", "ProposalQuery",
@@ -246,6 +247,7 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
   switch envelope.result {
   case .success(.status(let status)):
     status.filter.isUnknown || status.mode.isUnknown || status.extensionHealth.isUnknown
+      || status.storeIssue?.isUnknown == true
   case .success(.change(let outcome)):
     outcome.status.isUnknown || outcome.effect?.isUnknown == true
       || outcome.proposal?.carriesUnknown == true
