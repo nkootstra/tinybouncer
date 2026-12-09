@@ -130,6 +130,72 @@ func dryRunSaysWhatWouldHappenAndChangesNothing(
   #expect(twoChanges.outcome.status == .known(.proposed))
 }
 
+/// A move of the mode toward silentDeny is applied, any other move is filed for a person, and the
+/// text says which mode the firewall is in.
+@Test func setModeGoesThroughTheWriteGate() async throws {
+  let client = deterministic()
+  let tightened = try await change("set_mode", ["mode": "silentDeny"], on: client)
+  #expect(tightened.outcome == .applied(mode: .silentDeny, auditID: tightened.outcome.auditID))
+  #expect(
+    text(of: tightened.result)
+      == "Applied: the mode is silentDeny now. The change only takes traffic away.\n")
+  #expect(try await client.status().mode == .known(.silentDeny))
+
+  let widened = try await change(
+    "set_mode", ["mode": "silentAllow", "rationale": "Fewer prompts"], on: client)
+  #expect(widened.outcome.status == .known(.proposed))
+  #expect(widened.outcome.proposal?.changes == [.known(.setMode(.silentAllow))])
+  #expect(try await client.status().mode == .known(.silentDeny))
+}
+
+/// A pause from this server is always filed for a person, and the filter keeps running; a resume
+/// of a paused filter is applied at once, and the text says the filter runs again.
+@Test func pauseIsProposedAndResumeIsApplied() async throws {
+  let client = deterministic()
+  let paused = try await change("pause_filter", ["minutes": 30], on: client)
+  #expect(paused.outcome.status == .known(.proposed))
+  #expect(paused.outcome.proposal?.changes == [.known(.pauseFilter(minutes: 30))])
+  #expect(try await client.status().filter == .known(.running))
+  let dry = try await change("pause_filter", ["minutes": 30, "dryRun": true], on: client)
+  #expect(dry.outcome == .wouldPropose(.widening))
+
+  let resumable = deterministic(pausedDemo)
+  let resumed = try await change("resume_filter", ["rationale": "Update done"], on: resumable)
+  #expect(resumed.outcome == .applied(filter: .running, auditID: resumed.outcome.auditID))
+  #expect(
+    text(of: resumed.result)
+      == "Applied: the filter is running now. The change only takes traffic away.\n")
+  #expect(try await resumable.status().filter == .known(.running))
+}
+
+/// What an agent may do on its own decides the hints a client shows before a call: every one
+/// writes, and only resuming cannot let more through.
+@Test(arguments: [("set_mode", true), ("pause_filter", true), ("resume_filter", false)])
+func modeAndFilterToolsSayWhetherTheyAreDestructive(name: String, destructive: Bool)
+  async throws
+{
+  let tool = try #require(try await listedTools()[name])
+  #expect(tool.annotations.readOnlyHint == false)
+  #expect(tool.annotations.destructiveHint == destructive)
+  #expect(tool.annotations.idempotentHint == false)
+}
+
+/// The reason an agent gives for a pause reaches the person exactly as written, and comes back
+/// escaped in the text.
+@Test func aHostileReasonForAPauseIsKeptAsDataAndEscapedAsText() async throws {
+  let client = deterministic()
+  let filed = try await change(
+    "pause_filter", ["minutes": 30, "rationale": .string(hostileText)], on: client)
+  let proposal = try #require(filed.outcome.proposal)
+  #expect(proposal.rationale == hostileText)
+  let shown = try await call(
+    "get_proposal", arguments: ["id": .string(proposal.id.uuidString)], on: client)
+  let text = try #require(text(of: shown))
+  #expect(isEscaped(text))
+  #expect(text.contains("Rationale     " + escapedHostileText))
+  #expect(text.contains("pause the filter for 30 minutes, allowing every connection"))
+}
+
 /// Why the write tools are not idempotent: the same widening call twice files two proposals.
 @Test func repeatingAWideningCallFilesAnotherProposal() async throws {
   let client = deterministic()

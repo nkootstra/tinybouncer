@@ -69,6 +69,12 @@ let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] 
     ],
     .updateRule
   ),
+  ("set_mode", ["mode": "silentDeny"], .setMode),
+  ("set_mode", ["mode": "silentAllow", "rationale": "Fewer prompts", "dryRun": true], .setMode),
+  ("pause_filter", ["minutes": 30], .pauseFilter),
+  ("pause_filter", ["minutes": 1440, "rationale": "Update", "dryRun": true], .pauseFilter),
+  ("resume_filter", [:], .resumeFilter),
+  ("resume_filter", ["rationale": "Update done", "dryRun": true], .resumeFilter),
 ]
 
 /// Each tool wraps exactly one Control API call: every listed tool, called with arguments its
@@ -82,7 +88,8 @@ let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] 
     try validate(.object(arguments), against: tool.inputSchema)
     #expect(tool.description?.hasSuffix("the Control API's \(expected.rawValue).") == true)
 
-    let recorder = RecordingTransport()
+    // A resume needs a pause to end.
+    let recorder = RecordingTransport(state: name == "resume_filter" ? pausedDemo : .demo)
     let result = try await call(
       name, arguments: arguments, on: ControlClient(transport: recorder))
     #expect(result.isError != true, "\(name): \(text(of: result) ?? "")")
@@ -159,6 +166,12 @@ let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] 
       "update_rule", ["id": .string(browserRule), "ifRevision": 1, "set": ["notes": .null]],
       "argument set.notes is null; leave it out instead"
     ),
+    ("set_mode", [:], "missing argument mode"),
+    ("set_mode", ["mode": "off"], "argument mode has a value this tool does not accept"),
+    ("pause_filter", [:], "missing argument minutes"),
+    ("pause_filter", ["minutes": "30"], "argument minutes has the wrong type"),
+    ("pause_filter", ["minutes": 30, "until": "2027-01-01T00:00:00Z"], "unknown argument until"),
+    ("resume_filter", ["minutes": 5], "unknown argument minutes"),
   ] as [(String, [String: Value], String)])
 func invalidArgumentsAreRefused(tool name: String, arguments: [String: Value], reason: String)
   async throws
@@ -189,6 +202,9 @@ func invalidArgumentsAreRefused(tool name: String, arguments: [String: Value], r
       "update_rule", ["id": .string(browserRule), "ifRevision": 1, "set": ["enabled": false]],
       "unavailable"
     ),
+    ("set_mode", ["mode": "silentDeny"], "unavailable"),
+    ("pause_filter", ["minutes": 30], "unavailable"),
+    ("resume_filter", [:], "unavailable"),
   ] as [(String, [String: Value], String)])
 func withoutTheExtensionEveryToolIsUnavailable(
   tool name: String, arguments: [String: Value], code: String
@@ -240,6 +256,18 @@ func withoutTheExtensionEveryToolIsUnavailable(
     (
       "update_rule", ["id": .string(browserRule), "ifRevision": 1, "set": [:]],
       "Error invalidRequest: the request was refused: set names nothing to change."
+    ),
+    (
+      "set_mode", ["mode": "alert"],
+      "Error invalidRequest: the request was refused: the mode is alert already."
+    ),
+    (
+      "pause_filter", ["minutes": 0],
+      "Error invalidRequest: the request was refused: minutes must be from 1 to 1440."
+    ),
+    (
+      "resume_filter", [:],
+      "Error invalidRequest: the request was refused: the filter is not paused."
     ),
   ] as [(String, [String: Value], String)])
 func serviceErrorsAreToolErrors(tool name: String, arguments: [String: Value], expected: String)

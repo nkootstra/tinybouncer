@@ -115,6 +115,12 @@ extension Value {
 
 /// The moment a `deterministic` service reads from its clock, always.
 let fixedNow = Date(timeIntervalSince1970: 1_767_312_000)
+
+/// The demo policy with filtering paused until long after any test, so a resume has something to
+/// end.
+let pausedDemo = PolicyState(
+  rules: PolicyState.demo.rules, filter: .paused(until: Date(timeIntervalSince1970: 4_070_908_800)),
+  mode: .alert, extensionHealth: .healthy, productVersion: "1.0")
 let fixedSession = UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000301")!
 
 /// A client of a fake extension serving `state` with a fixed clock and ids counting up from
@@ -155,9 +161,13 @@ struct StubTransport: ControlTransport {
 
 /// Passes requests on to the fake extension and keeps every request envelope it carried.
 final class RecordingTransport: ControlTransport {
-  private let inner = InProcessTransport(
-    service: PolicyService(state: .demo), caller: CallerKind.mcp.fakeCaller(session: UUID()))
+  private let inner: InProcessTransport
   private let sent = Mutex<[Data]>([])
+
+  init(state: PolicyState = .demo) {
+    inner = InProcessTransport(
+      service: PolicyService(state: state), caller: CallerKind.mcp.fakeCaller(session: UUID()))
+  }
 
   var envelopes: [RequestEnvelope] {
     get throws {
