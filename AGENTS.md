@@ -8,10 +8,11 @@ clients of it. The project is in early development; the parts marked "planned" d
 
 - TinyBouncerCore (`Sources/TinyBouncerCore`): rule model, matcher and precedence. No OS
   networking imports; builds on macOS and Linux.
-- Planned, in the same Swift package: Identity (maps a flow to a code identity), ControlAPI
-  (versioned Codable requests, responses and events, caller roles, JSON Schema export), Store
-  (SQLite for rules, proposals, audit log and history), ControlClient (the client shared by the
-  app, CLI and MCP server), and the `tinybouncer` and `tinybouncer-mcp` executables.
+- ControlAPI (`Sources/ControlAPI`): the versioned Control API, the caller roles and the role each
+  call needs. Foundation and TinyBouncerCore only; builds on macOS and Linux.
+- Planned, in the same Swift package: Identity (maps a flow to a code identity), Store (SQLite for
+  rules, proposals, audit log and history), ControlClient (the client shared by the app, CLI and
+  MCP server), and the `tinybouncer` and `tinybouncer-mcp` executables.
 - Planned, as app bundles: the system extension that hosts the filter and serves the Control API,
   an installer app and a menu-bar app for alerts and proposal approvals.
 
@@ -24,4 +25,6 @@ clients of it. The project is in early development; the parts marked "planned" d
 ## Where behaviour is defined
 
 - Rule precedence and matching: `Tests/TinyBouncerCoreTests`
+- Roles and the minimum role of each call: `Sources/ControlAPI/Role.swift`,
+  `Sources/ControlAPI/Request.swift`, guarded by `Tests/ControlAPITests/RoleTests.swift`
 - Commit conventions and sign-off: `CONTRIBUTING.md`

@@ -1,0 +1,45 @@
+import ControlAPI
+import Foundation
+import Testing
+
+/// Which roles may make each call. Written out cell by cell so that a change to a call's minimum
+/// role, or to the role order, shows up here as a deliberate edit.
+private let permitted: [Call: Set<Role>] = [
+  .getStatus: [.reader, .agent, .operator, .editor, .admin],
+  .getVersion: [.reader, .agent, .operator, .editor, .admin],
+  .getCapabilities: [.reader, .agent, .operator, .editor, .admin],
+  .listRules: [.reader, .agent, .operator, .editor, .admin],
+  .getRule: [.reader, .agent, .operator, .editor, .admin],
+]
+
+/// One request for each call. The switch has no default, so a new call does not compile until it
+/// has a sample here and a row in `permitted`.
+private func sampleRequest(for call: Call) -> Request {
+  switch call {
+  case .getStatus: .getStatus
+  case .getVersion: .getVersion
+  case .getCapabilities: .getCapabilities
+  case .listRules: .listRules(RuleFilter())
+  case .getRule: .getRule(id: UUID())
+  }
+}
+
+@Test func everyCallHasADecidedMinimumRole() {
+  #expect(Set(permitted.keys) == Set(Call.allCases))
+}
+
+@Test(arguments: Call.allCases, Role.allCases)
+func requestIsPermittedExactlyForItsRoles(call: Call, role: Role) {
+  let request = sampleRequest(for: call)
+  #expect(request.call == call)
+  #expect(request.isPermitted(role: role) == permitted[call, default: []].contains(role))
+}
+
+@Test func rolesAreOrderedFromLeastToMostPowerful() {
+  let order: [Role] = [.reader, .agent, .operator, .editor, .admin]
+  #expect(Role.allCases.sorted() == order)
+  for (lower, higher) in zip(order, order.dropFirst()) {
+    #expect(lower < higher)
+    #expect(!(higher < lower))
+  }
+}
