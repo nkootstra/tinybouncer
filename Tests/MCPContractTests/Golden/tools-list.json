@@ -9,7 +9,9 @@
       },
       "description": "Show whether the Tiny Bouncer firewall is filtering connections, its mode for connections no rule covers, the active profile, the health of its system extension and its versions. Read-only; calls the Control API's getStatus.",
       "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
+        "properties": {},
         "type": "object"
       },
       "name": "get_status",

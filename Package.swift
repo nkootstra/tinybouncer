@@ -74,7 +74,7 @@ let package = Package(
     .target(
       name: "TinyBouncerMCP",
       dependencies: [
-        "ControlAPI", "ControlAPISchema", "TinyBouncerClient", "UntrustedText",
+        "ControlAPI", "ControlAPISchema", "TinyBouncerClient", "TinyBouncerCore", "UntrustedText",
         .product(name: "MCP", package: "swift-sdk"),
       ],
       swiftSettings: settings

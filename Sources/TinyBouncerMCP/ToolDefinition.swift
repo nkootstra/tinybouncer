@@ -1,12 +1,15 @@
 import ControlAPI
+import ControlAPISchema
 import Foundation
 import TinyBouncerClient
+import TinyBouncerCore
 import UntrustedText
 
 /// A tool the MCP server offers, as plain values: the MCP SDK stays inside `MCPServer`.
 ///
-/// Each tool wraps exactly one Control API call. The server has no authority of its own; the
-/// service checks every call against the `agent` role.
+/// Each tool wraps exactly one Control API call, `call`, and its arguments are that call's
+/// parameters. The server has no authority of its own; the service checks every call against the
+/// `agent` role.
 struct ToolDefinition: Sendable {
   /// MCP's tool annotations. Hints for the agent's client, not a security boundary.
   struct Annotations: Hashable, Sendable {
@@ -14,28 +17,116 @@ struct ToolDefinition: Sendable {
     var destructive: Bool
     var idempotent: Bool
     var openWorld: Bool
+
+    /// A tool that only reads: calling it again changes nothing, and it reaches only the firewall.
+    static let readOnly = Annotations(
+      readOnly: true, destructive: false, idempotent: true, openWorld: false)
   }
 
   var name: String
+  /// The one Control API call the tool makes.
+  var call: ControlCall
   var description: String
   var annotations: Annotations
   /// JSON Schema documents, as JSON.
   var inputSchema: Data
   var outputSchema: Data
-  var call: @Sendable (ControlClient) async throws(ControlError) -> ToolResult
+  var run: @Sendable (ToolArguments, ControlClient) async throws(ControlError) -> ToolResult
+
+  /// - Parameter parameters: A description of each of the call's parameters, for the input schema.
+  init(
+    name: String, call: ControlCall, description: String, annotations: Annotations,
+    parameters: [String: String] = [:],
+    run: @escaping @Sendable (ToolArguments, ControlClient) async throws(ControlError) -> ToolResult
+  ) {
+    self.name = name
+    self.call = call
+    self.description = description
+    self.annotations = annotations
+    self.inputSchema = parametersSchema(of: call, descriptions: parameters)
+    self.outputSchema = answerSchema(of: call)
+    self.run = run
+  }
 
   static let all: [ToolDefinition] = [.getStatus]
 
-  /// Runs the tool named `name`, or returns nil when there is no such tool.
-  static func call(_ name: String, hasArguments: Bool, client: ControlClient) async -> ToolResult? {
+  /// Runs the tool named `name` with `arguments`, the JSON object the agent sent, or returns nil
+  /// when there is no such tool.
+  static func call(_ name: String, arguments: Data, client: ControlClient) async -> ToolResult? {
     guard let tool = all.first(where: { $0.name == name }) else { return nil }
     do throws(ControlError) {
-      // Every tool so far takes no arguments; refusing them keeps a typo from being ignored.
-      guard !hasArguments else { throw .invalidRequest(reason: "\(name) takes no arguments") }
-      return try await tool.call(client)
+      return try await tool.run(ToolArguments(json: arguments), client)
     } catch {
       return .failure(error)
     }
+  }
+}
+
+/// The arguments of a tool call, read as strictly as the Control API reads a request: a key the
+/// call does not define, an explicit `null` or a value of the wrong type is `invalidRequest`.
+struct ToolArguments: Sendable {
+  private let members: [String: JSONValue]
+
+  init(json: Data) throws(ControlError) {
+    guard let members = try? JSONDecoder().decode([String: JSONValue].self, from: json) else {
+      throw .invalidRequest(reason: "the arguments must be a JSON object")
+    }
+    self.members = members
+  }
+
+  /// The arguments as the parameters of `call`: the request the tool sends.
+  func request(_ call: ControlCall) throws(ControlError) -> ControlRequest {
+    // The tool decides the call; an agent's `call` would otherwise replace it.
+    guard members["call"] == nil else { throw .invalidRequest(reason: "unknown argument call") }
+    var request = members
+    request["call"] = .string(call.rawValue)
+    return try Self.decode(ControlRequest.self, from: request)
+  }
+
+  private static func decode<Value: Decodable>(
+    _ type: Value.Type, from members: [String: JSONValue]
+  )
+    throws(ControlError) -> Value
+  {
+    do {
+      return try JSONDecoder().decode(type, from: JSONEncoder().encode(members))
+    } catch let error as ControlError {
+      throw error
+    } catch {
+      throw .invalidRequest(reason: reason(for: error))
+    }
+  }
+
+  /// What is wrong with the arguments, naming the argument but never echoing the decoder's
+  /// message, which differs by platform and can repeat what was sent.
+  private static func reason(for error: any Error) -> String {
+    guard let error = error as? DecodingError else { return "the arguments could not be read" }
+    switch error {
+    case .keyNotFound(let key, let context):
+      return "missing argument \(path(context.codingPath + [key]))"
+    case .typeMismatch(_, let context):
+      return "argument \(path(context.codingPath)) has the wrong type"
+    case .valueNotFound(_, let context):
+      return "argument \(path(context.codingPath)) is null; leave it out instead"
+    case .dataCorrupted(let context) where context.underlyingError is UnknownKey:
+      return "unknown argument \(path(context.codingPath))"
+    case .dataCorrupted(let context):
+      return "argument \(path(context.codingPath)) has a value this tool does not accept"
+    @unknown default:
+      return "the arguments could not be read"
+    }
+  }
+
+  /// Such as `set.definition.ports[0]`.
+  private static func path(_ keys: [any CodingKey]) -> String {
+    let text = keys.reduce(into: "") { text, key in
+      if let index = key.intValue {
+        text += "[\(index)]"
+      } else {
+        text += (text.isEmpty ? "" : ".") + key.stringValue
+      }
+    }
+    return text.isEmpty ? "(the arguments)" : text
   }
 }
 
@@ -48,6 +139,14 @@ struct ToolResult: Hashable, Sendable {
   /// attacker-controlled values.
   var text: String
   var isError: Bool
+
+  /// The Control API's answer as structured content, and `text` for clients that read only text.
+  static func answer(_ value: some Encodable, text: String) throws(ControlError) -> ToolResult {
+    guard let structured = try? JSONEncoder().encode(value) else {
+      throw .invalidRequest(reason: "The answer could not be encoded as JSON")
+    }
+    return ToolResult(structuredContent: structured, text: text, isError: false)
+  }
 
   /// A Control API error as a result the agent can read: its code and what to do about it.
   static func failure(_ error: ControlError) -> ToolResult {
