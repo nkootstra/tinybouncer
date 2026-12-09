@@ -215,7 +215,7 @@ public struct PolicyState: Hashable, Sendable {
     let auditID = record(
       AuditEntry(
         id: newID(), at: now, actor: person.name, role: person.role, action: .rejectProposal,
-        result: .applied, proposalID: id))
+        result: .rejected, proposalID: id))
     resolve(index, as: .rejected, by: person, at: now)
     return ProposalResolution(proposal: proposals[index].proposal, rules: [], auditID: auditID)
   }
@@ -229,7 +229,7 @@ public struct PolicyState: Hashable, Sendable {
       record(
         AuditEntry(
           id: newID(), at: now, actor: AuditEntry.serviceActor, role: nil,
-          action: .expireProposal, result: .applied, proposalID: proposals[index].id))
+          action: .expireProposal, result: .expired, proposalID: proposals[index].id))
     }
   }
 

@@ -110,12 +110,16 @@ public enum AuditAction: String, Hashable, Sendable, Codable, CaseIterable {
 /// What came of a recorded write. A newer service may add values; a client keeps one it does not
 /// know as unknown.
 public enum AuditResult: String, Hashable, Sendable, Codable, CaseIterable {
-  /// The change was made, or the proposal approved, rejected or expired.
+  /// The change was made, on its own or by approving the proposal that held it.
   case applied
   /// The change was filed as a proposal for a person.
   case proposed
   /// The write gate refused the caller.
   case refused
+  /// A person rejected the proposal; nothing changed.
+  case rejected
+  /// Nobody approved or rejected the proposal before its `expiresAt`; nothing changed.
+  case expired
 }
 
 extension AuditAction: ExtensibleValue {}

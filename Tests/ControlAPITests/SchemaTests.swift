@@ -123,8 +123,8 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
   ]
 
 /// Audit entries that between them fill every field: a change by a person with the rule before
-/// and after, the service's own expiry without a role, and, as a client reads a newer service's
-/// entry, a role, action and result it does not know.
+/// and after, the service's own expiry without a role, a rejection, and, as a client reads a newer
+/// service's entry, a role, action and result it does not know.
 let sampleAuditEntries: [AuditEntry] = [
   AuditEntry(
     id: UUID(), at: createdAt, actor: "person", role: .editor, action: .approveProposal,
@@ -132,7 +132,10 @@ let sampleAuditEntries: [AuditEntry] = [
     before: sampleRules[1], after: sampleRules[2]),
   AuditEntry(
     id: UUID(), at: createdAt, actor: AuditEntry.serviceActor, role: nil, action: .expireProposal,
-    result: .applied, proposalID: sampleProposal.id),
+    result: .expired, proposalID: sampleProposal.id),
+  AuditEntry(
+    id: UUID(), at: createdAt, actor: "person", role: .editor, action: .rejectProposal,
+    result: .rejected, proposalID: sampleProposal.id),
   {
     var entry = AuditEntry(
       id: UUID(), at: createdAt, actor: "example-agent", role: .agent, action: .addRule,
