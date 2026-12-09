@@ -87,10 +87,10 @@ extension RemoteMatch {
       return Self.localNetworkRanges.contains { $0.contains(anyFormOf: address) }
     case .host(let host):
       guard let hostname else { return false }
-      return Hostname.equal(hostname, host)
+      return Hostname.equal(hostname, host.text)
     case .domain(let domain):
       guard let hostname else { return false }
-      return Hostname.isWithin(hostname, domain: domain)
+      return Hostname.isWithin(hostname, domain: domain.text)
     case .ip(let range):
       guard let address else { return false }
       return range.contains(anyFormOf: address)
@@ -161,7 +161,7 @@ enum Hostname {
     }
   }
 
-  private static func trimmed(_ name: String) -> Substring.UTF8View {
+  static func trimmed(_ name: String) -> Substring.UTF8View {
     let bytes = name.utf8[...]
     return bytes.last == dot ? bytes.dropLast() : bytes
   }
@@ -172,7 +172,7 @@ enum Hostname {
     lhs.elementsEqual(rhs) { lowercased($0) == lowercased($1) }
   }
 
-  private static func lowercased(_ byte: UInt8) -> UInt8 {
+  static func lowercased(_ byte: UInt8) -> UInt8 {
     (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte) ? byte | 0x20 : byte
   }
 }

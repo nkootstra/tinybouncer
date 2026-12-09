@@ -54,11 +54,11 @@ public enum RemoteMatch: Hashable, Sendable {
   case any
   /// Addresses on the local network: private, link-local and loopback ranges.
   case localNetwork
-  /// Exactly this hostname, compared case-insensitively and ignoring a trailing dot.
-  case host(String)
+  /// Exactly this hostname; a connection's hostname is compared ignoring case and a trailing dot.
+  case host(DNSName)
   /// This domain and every subdomain of it, by whole labels: `example.com` covers
   /// `a.example.com` but not `notexample.com`.
-  case domain(String)
+  case domain(DNSName)
   /// Any address in this range; a single address is a full-length range.
   case ip(IPRange)
 }
@@ -94,10 +94,10 @@ extension RemoteMatch: Codable {
       try container.encode(self == .any ? "any" : "localNetwork")
     case .host(let host):
       var container = encoder.container(keyedBy: CodingKeys.self)
-      try container.encode(host, forKey: .host)
+      try container.encode(host.text, forKey: .host)
     case .domain(let domain):
       var container = encoder.container(keyedBy: CodingKeys.self)
-      try container.encode(domain, forKey: .domain)
+      try container.encode(domain.text, forKey: .domain)
     case .ip(let range):
       var container = encoder.container(keyedBy: CodingKeys.self)
       try container.encode(range, forKey: .ip)
@@ -108,13 +108,32 @@ extension RemoteMatch: Codable {
 extension KeyedDecodingContainer {
   /// A name no connection can have would make the rule silently match nothing, and a deny rule
   /// that matches nothing lets the traffic through.
-  fileprivate func decodeName(forKey key: Key, wildcardHint: String) throws -> String {
+  fileprivate func decodeName(forKey key: Key, wildcardHint: String) throws -> DNSName {
     let name = try decode(String.self, forKey: key)
     if let flaw = Hostname.flaw(in: name, wildcardHint: wildcardHint) {
       throw DecodingError.dataCorruptedError(
         forKey: key, in: self, debugDescription: "\(flaw): \(name)")
     }
-    return name
+    return DNSName(name)
+  }
+}
+
+/// The name in a host or domain rule, kept in the form matching compares: ASCII letters lowercased
+/// and a trailing dot dropped, so two names that cover the same connections are equal values and
+/// encode the same way.
+///
+/// Making one does not check the name; decoding a `RemoteMatch` refuses names no connection can
+/// have.
+public struct DNSName: Hashable, Sendable, ExpressibleByStringLiteral {
+  /// The canonical form, such as `example.com`.
+  public let text: String
+
+  public init(_ name: String) {
+    text = String(decoding: Hostname.trimmed(name).map(Hostname.lowercased), as: UTF8.self)
+  }
+
+  public init(stringLiteral name: String) {
+    self.init(name)
   }
 }
 

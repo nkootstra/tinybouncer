@@ -136,7 +136,7 @@ extension RemoteMatch {
   fileprivate var specificity: Int {
     switch self {
     case .ip(let range): range.prefixLength - range.network.bitWidth
-    case .domain(let domain): Hostname.labelCount(domain)
+    case .domain(let domain): Hostname.labelCount(domain.text)
     case .any, .localNetwork, .host: 0
     }
   }
