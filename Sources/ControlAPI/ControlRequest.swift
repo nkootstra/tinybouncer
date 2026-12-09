@@ -17,6 +17,7 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
   case approveProposal
   case rejectProposal
   case listAudit
+  case setMode
 
   /// The least powerful role allowed to make this call.
   public var minimumRole: CallerRole {
@@ -25,7 +26,7 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
       .getProposal, .listAudit:
       .reader
     // Whether the change is made or filed as a proposal is the write gate's decision.
-    case .addRule, .removeRule, .updateRule: .agent
+    case .addRule, .removeRule, .updateRule, .setMode: .agent
     // A person's decision: only roles that may make any change on their own may make it.
     case .approveProposal, .rejectProposal: .editor
     }
@@ -74,6 +75,11 @@ public enum ControlRequest: Hashable, Sendable {
   case rejectProposal(id: UUID)
   /// The audit entries that pass `query`, newest first.
   case listAudit(AuditQuery)
+  /// Sets what happens to a connection no rule covers, or files the change as a proposal when it
+  /// would let more through, as `addRule` does: `silentDeny` lets least through, then `alert`,
+  /// then `silentAllow`. Setting the mode the firewall has already is `invalidRequest`.
+  /// `rationale` and `dryRun` may be left out, as in `addRule`.
+  case setMode(OperationMode, rationale: String = "", dryRun: Bool = false)
 
   public var call: ControlCall {
     switch self {
@@ -90,6 +96,7 @@ public enum ControlRequest: Hashable, Sendable {
     case .approveProposal: .approveProposal
     case .rejectProposal: .rejectProposal
     case .listAudit: .listAudit
+    case .setMode: .setMode
     }
   }
 
@@ -104,6 +111,7 @@ public enum ControlRequest: Hashable, Sendable {
 extension ControlRequest: Codable {
   private enum CodingKeys: String, CodingKey {
     case call, query, id, definition, lifetime, enabled, notes, rationale, dryRun, ifRevision, set
+    case mode
   }
 
   private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
@@ -181,6 +189,12 @@ extension ControlRequest: Codable {
       try decoder.refuseKeys(except: [CodingKeys.call, .query])
       self = .listAudit(
         try container.decodeUnlessAbsent(AuditQuery.self, forKey: .query) ?? .init())
+    case .setMode:
+      try decoder.refuseKeys(except: [CodingKeys.call, .mode, .rationale, .dryRun])
+      self = .setMode(
+        try container.decode(OperationMode.self, forKey: .mode),
+        rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
+        dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
     }
   }
 
@@ -215,6 +229,10 @@ extension ControlRequest: Codable {
       try container.encode(id, forKey: .id)
     case .listAudit(let query):
       try container.encode(query, forKey: .query)
+    case .setMode(let mode, let rationale, let dryRun):
+      try container.encode(mode, forKey: .mode)
+      try container.encode(rationale, forKey: .rationale)
+      try container.encode(dryRun, forKey: .dryRun)
     }
   }
 }

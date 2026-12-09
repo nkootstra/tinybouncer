@@ -148,6 +148,22 @@ public struct ControlClient: Sendable {
     return resolution
   }
 
+  /// Sets the mode, or files the change as a proposal for a person when it would let more traffic
+  /// through, as `addRule` does: a move toward `silentDeny` (silentDeny < alert < silentAllow) is
+  /// applied at once. An `applied` outcome carries the mode now.
+  ///
+  /// Throws `ControlError.invalidRequest` when the firewall is in `mode` already, and
+  /// `ControlError.tooManyProposals` as `addRule` does.
+  public func setMode(_ mode: OperationMode, rationale: String = "", dryRun: Bool = false)
+    async throws(ControlError) -> ChangeOutcome
+  {
+    guard
+      case .change(let outcome) = try await send(
+        .setMode(mode, rationale: rationale, dryRun: dryRun))
+    else { throw .undecodableAnswer }
+    return outcome
+  }
+
   /// The audit entries that pass `query`, newest first: 100 unless `query.limit` says otherwise.
   /// Throws `ControlError.invalidRequest` for a limit below 1 or above 1,000.
   public func audit(query: AuditQuery = AuditQuery()) async throws(ControlError) -> [AuditEntry] {

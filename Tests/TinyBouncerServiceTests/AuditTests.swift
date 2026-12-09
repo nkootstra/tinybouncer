@@ -129,6 +129,18 @@ func everyWriteOutcomeIsRecordedOnce(claim: ClaimedClient?) async throws {
       request: .updateRule(
         id: deny.id, ifRevision: 1, set: RuleUpdate(enabled: false), dryRun: true),
       caller: person, added: 0),
+    // The mode: made, filed, refused as no change, and stopped short.
+    Step(
+      description: "setMode applied", request: .setMode(.silentDeny), caller: agent, added: 1),
+    Step(
+      description: "setMode proposed", request: .setMode(.silentAllow), caller: agent, added: 1,
+      result: .proposed),
+    Step(
+      description: "setMode to the mode it has", request: .setMode(.silentDeny), caller: person,
+      added: 0),
+    Step(
+      description: "setMode dry run", request: .setMode(.silentAllow, dryRun: true),
+      caller: person, added: 0),
     // Refused before the gate for the caller's role.
     Step(
       description: "addRule by a reader", request: .addRule(newRule(.deny, number: 5)),

@@ -170,6 +170,48 @@ func updateRuleRefusesWhatACallerMayNotSay(rest: String) {
   }
 }
 
+/// A change of the mode names the mode; the rest may be left out.
+@Test func setModeKeepsItsWireSpelling() throws {
+  #expect(
+    try spelling(.setMode(.silentDeny, rationale: "Lock down", dryRun: true))
+      == #"{"call":"setMode","dryRun":true,"mode":"silentDeny","rationale":"Lock down"}"#)
+  #expect(
+    try JSONDecoder().decode(
+      ControlRequest.self, from: Data(#"{"call":"setMode","mode":"alert"}"#.utf8))
+      == .setMode(.alert, rationale: "", dryRun: false))
+  let encoder = JSONEncoder()
+  encoder.outputFormatting = [.sortedKeys]
+  let change = PolicyChange.setMode(.silentAllow)
+  let json = #"{"kind":"setMode","mode":"silentAllow"}"#
+  #expect(String(decoding: try encoder.encode(change), as: UTF8.self) == json)
+  #expect(try JSONDecoder().decode(PolicyChange.self, from: Data(json.utf8)) == change)
+}
+
+/// A mode this version does not know, a missing or `null` one, and anything besides the mode, a
+/// rationale and a dry run, are refused; so is a change of the mode that names anything else.
+@Test(arguments: [
+  #"{"call":"setMode"}"#, #"{"call":"setMode","mode":null}"#,
+  #"{"call":"setMode","mode":"off"}"#, #"{"call":"setMode","mode":"lockdown"}"#,
+  #"{"call":"setMode","mode":"alert","rationale":null}"#,
+  #"{"call":"setMode","mode":"alert","until":"2027-01-01T00:00:00Z"}"#,
+  #"{"call":"setMode","mode":"alert","profile":"Work"}"#,
+])
+func setModeRefusesWhatACallerMayNotSay(json: String) {
+  #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
+  }
+}
+
+@Test(arguments: [
+  #"{"kind":"setMode"}"#, #"{"kind":"setMode","mode":"alert","id":"x"}"#,
+  #"{"kind":"setMode","mode":"lockdown"}"#,
+])
+func aChangeOfTheModeIsClosed(json: String) {
+  #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(PolicyChange.self, from: Data(json.utf8))
+  }
+}
+
 /// A change in a proposal is spelled with every key of its kind and none of another's, so a
 /// removal that also names a definition is not read as a removal.
 @Test func changesKeepTheirWireSpelling() throws {

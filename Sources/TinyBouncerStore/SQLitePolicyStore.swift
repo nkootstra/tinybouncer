@@ -3,13 +3,16 @@ import Foundation
 import TinyBouncerCore
 import TinyBouncerService
 
-/// The rules, proposals and audit log in the policy database, a SQLite file of kind `.policy`.
+/// The rules, proposals, audit log and mode in the policy database, a SQLite file of kind
+/// `.policy`.
 ///
 /// Each row keeps its identifying and ordering values as columns (ids as canonical upper-case
 /// UUID text, revision, times as whole seconds since 1970, a proposal's status, the audit
 /// sequence) and the whole record as JSON in the Control API's own coding, keys sorted, so the
 /// wire coding stays the one definition of a rule. Loading checks that the columns and the JSON
-/// agree and refuses the whole load on the first row it cannot read.
+/// agree and refuses the whole load on the first row it cannot read. The mode is a row of the
+/// `settings` table, named `mode`, its value in the same JSON coding; a name this release does not
+/// know fails the load too.
 ///
 /// The audit table is append-only: this file holds the only SQL that touches it, and no UPDATE or
 /// DELETE statement on it exists (`auditTableIsOnlyAppendedTo` checks the source). It has no
@@ -78,7 +81,16 @@ public final class SQLitePolicyStore: PolicyStore {
             entry TEXT NOT NULL
           ) STRICT
           """)
-      }
+      },
+      StoreMigration { database throws(StoreError) in
+        try database.execute(
+          """
+          CREATE TABLE settings (
+            name TEXT PRIMARY KEY NOT NULL,
+            value TEXT NOT NULL
+          ) STRICT
+          """)
+      },
     ])
 
   // MARK: Loading
@@ -86,7 +98,7 @@ public final class SQLitePolicyStore: PolicyStore {
   public func load() throws(PolicyStoreIssue) -> StoredPolicy {
     let database = try ready()
     do {
-      return StoredPolicy(
+      var stored = StoredPolicy(
         rules: try database.query(
           "SELECT id, revision, created_at, record FROM rules ORDER BY created_at, id"
         ).map(Self.rule),
@@ -98,6 +110,10 @@ public final class SQLitePolicyStore: PolicyStore {
         ).map(Self.proposal),
         audit: try database.query("SELECT sequence, id, at, entry FROM audit ORDER BY sequence")
           .map(Self.auditEntry))
+      for row in try database.query("SELECT name, value FROM settings ORDER BY name") {
+        try Self.setting(row, into: &stored)
+      }
+      return stored
     } catch let error as PolicyStoreIssue {
       throw error
     } catch {
@@ -163,13 +179,33 @@ public final class SQLitePolicyStore: PolicyStore {
       case nil, .known: true
       case .unknown: false
       }
-    guard case .known = entry.action, case .known = entry.result, roleIsKnown,
+    let modesAreKnown = [entry.beforeMode, entry.afterMode].allSatisfy { mode in
+      switch mode {
+      case nil, .known: true
+      case .unknown: false
+      }
+    }
+    guard case .known = entry.action, case .known = entry.result, roleIsKnown, modesAreKnown,
       case .known = entry.actor.identity.kind
     else { throw place.unreadable("it holds a value this release cannot read") }
     guard entry.id.uuidString == id, seconds(entry.at) == at else {
       throw place.unreadable("its columns and its record disagree")
     }
     return entry
+  }
+
+  /// Reads one row of `settings` into `stored`.
+  private static func setting(_ row: [StoreValue], into stored: inout StoredPolicy)
+    throws(PolicyStoreIssue)
+  {
+    let place = Place(table: "settings", row: row)
+    guard row.count == 2, case .text(let name) = row[0], case .text(let value) = row[1] else {
+      throw place.unreadable("unexpected columns")
+    }
+    switch name {
+    case "mode": stored.mode = try place.decode(OperationMode.self, from: value)
+    default: throw place.unreadable("it is a setting this release does not know")
+    }
   }
 
   /// A row being read, for naming it when it cannot be.
@@ -214,6 +250,7 @@ public final class SQLitePolicyStore: PolicyStore {
     let addedProposals = try commit.addedProposals.map(Self.proposalValues)
     let updatedProposals = try commit.updatedProposals.map(Self.proposalValues)
     let audit = try commit.appendedAudit.map(Self.auditValues)
+    let settings = try commit.mode.map { [StoreValue.text("mode"), .text(try Self.json($0))] }
     try database.transaction { database throws(StoreError) in
       for id in commit.removedRuleIDs {
         try Self.expectOneRow(
@@ -247,6 +284,10 @@ public final class SQLitePolicyStore: PolicyStore {
       }
       for values in audit {
         try database.execute("INSERT INTO audit (id, at, entry) VALUES (?, ?, ?)", values)
+      }
+      if let settings {
+        try database.execute("DELETE FROM settings WHERE name = ?", [settings[0]])
+        try database.execute("INSERT INTO settings (name, value) VALUES (?, ?)", settings)
       }
     }
   }

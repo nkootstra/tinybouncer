@@ -172,11 +172,69 @@ private let wideningCases = [
   "lifetime of allow", "lifetime of deny", "disable deny + notes",
 ]
 
+/// Makes `attempt` on `state` through `authorize` and `PolicyState.apply`, the only way a change
+/// reaches the policy, and compares what each connection gets before and after at random times,
+/// each snapshot made from its own state's rules, mode and filter. Expects a change `effect` calls
+/// tightening never to raise a verdict, and counts what it did under the attempt's name. Returns
+/// without counting when the change cannot be made, such as a rule that is there already.
+private func judge(
+  _ attempt: Trial, on state: PolicyState, generation: Int,
+  generator: inout SeededGenerator, counts: inout [String: Counts]
+) throws {
+  let change = attempt.change
+  let classification = effect(of: change, on: state)
+  guard
+    case .apply(let authorized) = authorize(
+      change, authority: .admin, requester: Caller(role: .admin, name: "test"), on: state)
+  else {
+    Issue.record("admin could not make \(change)")
+    return
+  }
+  var after = state
+  do {
+    _ = try after.apply(
+      [authorized], by: Caller(role: .admin, name: "test"), claiming: nil, at: start,
+      newID: { UUID() })
+  } catch {
+    // A rule with the same definition is there already, or the update changes nothing, so
+    // nothing changes.
+    switch error {
+    case .alreadyExists, .invalidRequest: return
+    default: throw error
+    }
+  }
+  counts[attempt.name, default: Counts()].tried += 1
+  if classification == .tightening {
+    counts[attempt.name, default: Counts()].calledTightening += 1
+  }
+  let snapshots = [state, after].map {
+    PolicySnapshot(
+      rules: $0.rules, activeProfile: $0.activeProfile, mode: $0.mode, filter: $0.filter,
+      generation: generation)
+  }
+  var raised = false
+  var lowered = false
+  for connection in connections {
+    let now = moment(&generator)
+    let before = openness(snapshots[0].evaluate(connection, at: now).verdict)
+    let changed = openness(snapshots[1].evaluate(connection, at: now).verdict)
+    if classification == .tightening {
+      #expect(
+        changed <= before,
+        "\(attempt.name): \(change) let \(connection) through more in \(state.mode), \(state.filter)"
+      )
+    }
+    raised = raised || changed > before
+    lowered = lowered || changed < before
+  }
+  if raised { counts[attempt.name, default: Counts()].raised += 1 }
+  if lowered { counts[attempt.name, default: Counts()].lowered += 1 }
+}
+
 /// The oracle for `effect`: for random rules, modes, filter states, connections and times, a
 /// change the gate calls tightening never lets a connection further up deny < ask < allow than
-/// before. The change is made through `authorize` and `PolicyState.apply`, the only way a change
-/// reaches the rules. Checked by hand to fail when `effect` calls adding an allow rule, removing
-/// a deny or ask rule, or disabling a deny rule tightening.
+/// before. Checked by hand to fail when `effect` calls adding an allow rule, removing a deny or ask
+/// rule, or disabling a deny rule tightening.
 @Test func tighteningChangesNeverLetMoreThrough() throws {
   var generator = SeededGenerator(state: 0x6761_7465_6F72_6163)
   var classified: [ChangeEffect: Int] = [:]
@@ -191,55 +249,8 @@ private let wideningCases = [
     let state = PolicyState(
       rules: rules, filter: filter, mode: mode, activeProfile: activeProfile,
       extensionHealth: .healthy, productVersion: "0.1.0")
-    let change = attempt.change
-    let classification = effect(of: change, on: state)
-    classified[classification, default: 0] += 1
-
-    guard
-      case .apply(let authorized) = authorize(
-        change, authority: .admin, requester: Caller(role: .admin, name: "test"), on: state)
-    else {
-      Issue.record("admin could not make \(change)")
-      continue
-    }
-    var after = state
-    do {
-      _ = try after.apply(
-        [authorized], by: Caller(role: .admin, name: "test"), claiming: nil, at: start,
-        newID: { UUID() })
-    } catch {
-      // A rule with the same definition is there already, or the update changes nothing, so
-      // nothing changes.
-      switch error {
-      case .alreadyExists, .invalidRequest: continue
-      default: throw error
-      }
-    }
-    counts[attempt.name, default: Counts()].tried += 1
-    if classification == .tightening {
-      counts[attempt.name, default: Counts()].calledTightening += 1
-    }
-    let snapshots = [state, after].map {
-      PolicySnapshot(
-        rules: $0.rules, activeProfile: activeProfile, mode: mode, filter: filter,
-        generation: trial)
-    }
-    var raised = false
-    var lowered = false
-    for connection in connections {
-      let now = moment(&generator)
-      let before = openness(snapshots[0].evaluate(connection, at: now).verdict)
-      let changed = openness(snapshots[1].evaluate(connection, at: now).verdict)
-      if classification == .tightening {
-        #expect(
-          changed <= before,
-          "\(attempt.name): \(change) let \(connection) through more in \(mode), \(filter)")
-      }
-      raised = raised || changed > before
-      lowered = lowered || changed < before
-    }
-    if raised { counts[attempt.name, default: Counts()].raised += 1 }
-    if lowered { counts[attempt.name, default: Counts()].lowered += 1 }
+    classified[effect(of: attempt.change, on: state), default: 0] += 1
+    try judge(attempt, on: state, generation: trial, generator: &generator, counts: &counts)
   }
   // Guards against a generator change that quietly stops making changes that matter: every case
   // called tightening is called so whenever it is tried and does tighten, and every case listed
@@ -258,4 +269,52 @@ private let wideningCases = [
     let notes = counts["notes of \(action)", default: Counts()]
     #expect(notes.tried > 0 && notes.raised == 0 && notes.lowered == 0)
   }
+}
+
+/// A random change that acts on no rule, against a state in `mode`: a move to another mode.
+private func randomSettingTrial(_ generator: inout SeededGenerator, mode: OperationMode) -> Trial {
+  let target = generator.pick(OperationMode.allCases.filter { $0 != mode })
+  return Trial(name: "mode \(mode) to \(target)", change: .setMode(target))
+}
+
+/// The cases `effect` calls tightening among changes that act on no rule: each move toward
+/// silentDeny, along silentDeny < alert < silentAllow.
+private let tighteningSettingCases = [
+  "mode alert to silentDeny", "mode silentAllow to alert", "mode silentAllow to silentDeny",
+]
+
+/// The cases called widening that the oracle sees let some connection through more.
+private let wideningSettingCases = [
+  "mode silentDeny to alert", "mode alert to silentAllow", "mode silentDeny to silentAllow",
+]
+
+/// The oracle for changes that act on no rule, under random rules, ask rules included, which
+/// follow the mode outside alert. A random generator of its own, so the rule trials above keep
+/// theirs. Checked by hand to fail when `effect` calls a move from silentDeny to alert, or from
+/// alert to silentAllow, tightening.
+@Test func changesBeyondTheRulesNeverLetMoreThroughWhenTightening() throws {
+  var generator = SeededGenerator(state: 0x7365_7474_696E_6773)
+  var counts: [String: Counts] = [:]
+  for trial in 0..<3000 {
+    let mode = generator.pick(OperationMode.allCases)
+    let filter = generator.pick([FilterState.running, .running, .off, .paused(until: start)])
+    let activeProfile = generator.pick([nil, "Work"])
+    let rules = (0..<Int.random(in: 0...8, using: &generator)).map { _ in randomRule(&generator) }
+    let attempt = randomSettingTrial(&generator, mode: mode)
+    let state = PolicyState(
+      rules: rules, filter: filter, mode: mode, activeProfile: activeProfile,
+      extensionHealth: .healthy, productVersion: "0.1.0")
+    try judge(attempt, on: state, generation: trial, generator: &generator, counts: &counts)
+  }
+  for name in tighteningSettingCases {
+    let count = counts[name, default: Counts()]
+    #expect(count.calledTightening == count.tried, "\(name) was not always called tightening")
+    #expect(count.lowered > 5, "\(name) never tightened")
+  }
+  for name in wideningSettingCases {
+    let count = counts[name, default: Counts()]
+    #expect(count.calledTightening == 0, "\(name) was called tightening")
+    #expect(count.raised > 5, "\(name) never widened")
+  }
+  #expect(Set(counts.keys) == Set(tighteningSettingCases + wideningSettingCases))
 }

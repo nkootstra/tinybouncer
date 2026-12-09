@@ -28,6 +28,24 @@ package func effect(of change: PolicyChange, on state: PolicyState) -> ChangeEff
   case .updateRule(let id, let ifRevision, let set):
     guard let rule = state.rule(id: id), rule.revision == ifRevision else { return .widening }
     return updateTightens(from: rule, to: set.applied(to: rule)) ? .tightening : .widening
+  case .setMode(let mode):
+    // The mode decides every connection no rule covers, and every one an ask rule covers outside
+    // alert: deny in silentDeny, ask in alert, allow in silentAllow. A move toward silentDeny
+    // lowers those verdicts and touches no other; any other move, the same mode included, is not
+    // shown to tighten.
+    return mode.openness < state.mode.openness ? .tightening : .widening
+  }
+}
+
+extension OperationMode {
+  /// How much a connection the mode decides gets through: silentDeny < alert < silentAllow, as
+  /// deny < ask < allow.
+  fileprivate var openness: Int {
+    switch self {
+    case .silentDeny: 0
+    case .alert: 1
+    case .silentAllow: 2
+    }
   }
 }
 

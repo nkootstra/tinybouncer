@@ -2,7 +2,7 @@ import Foundation
 import TinyBouncerCore
 
 /// One write the service recorded: who did what, what came of it, and the rule as it was before
-/// and after where a rule changed.
+/// and after where a rule changed, or the mode before and after where the mode changed.
 ///
 /// The service records every write call that reaches the gate and every change to a proposal's
 /// status: a change made, filed as a proposal or refused, and a proposal approved, rejected or
@@ -32,12 +32,16 @@ public struct AuditEntry: Identifiable, Hashable, Sendable {
   public var before: Rule?
   /// The rule after a change added or updated it.
   public var after: Rule?
+  /// The mode before a change of the mode was applied.
+  public var beforeMode: Open<OperationMode>?
+  /// The mode after a change of the mode was applied.
+  public var afterMode: Open<OperationMode>?
   private var storedAt: WholeSecondDate
 
   public init(
     id: UUID, at: Date, actor: AuditActor, action: AuditAction,
     result: AuditResult, ruleID: UUID? = nil, proposalID: UUID? = nil, before: Rule? = nil,
-    after: Rule? = nil
+    after: Rule? = nil, beforeMode: OperationMode? = nil, afterMode: OperationMode? = nil
   ) {
     self.id = id
     self.storedAt = WholeSecondDate(at)
@@ -48,12 +52,14 @@ public struct AuditEntry: Identifiable, Hashable, Sendable {
     self.proposalID = proposalID
     self.before = before
     self.after = after
+    self.beforeMode = beforeMode.map(Open.known)
+    self.afterMode = afterMode.map(Open.known)
   }
 }
 
 extension AuditEntry: Codable {
   private enum CodingKeys: String, CodingKey {
-    case id, actor, action, result, ruleID, proposalID, before, after
+    case id, actor, action, result, ruleID, proposalID, before, after, beforeMode, afterMode
     case storedAt = "at"
   }
 
@@ -69,6 +75,8 @@ extension AuditEntry: Codable {
     proposalID = try container.decodeUnlessAbsent(UUID.self, forKey: .proposalID)
     before = try container.decodeUnlessAbsent(Rule.self, forKey: .before)
     after = try container.decodeUnlessAbsent(Rule.self, forKey: .after)
+    beforeMode = try container.decodeUnlessAbsent(Open<OperationMode>.self, forKey: .beforeMode)
+    afterMode = try container.decodeUnlessAbsent(Open<OperationMode>.self, forKey: .afterMode)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -82,6 +90,8 @@ extension AuditEntry: Codable {
     try container.encodeIfPresent(proposalID, forKey: .proposalID)
     try container.encodeIfPresent(before, forKey: .before)
     try container.encodeIfPresent(after, forKey: .after)
+    try container.encodeIfPresent(beforeMode, forKey: .beforeMode)
+    try container.encodeIfPresent(afterMode, forKey: .afterMode)
   }
 }
 
@@ -150,6 +160,8 @@ public enum AuditAction: String, Hashable, Sendable, Codable, CaseIterable {
   case addRule
   case removeRule
   case updateRule
+  /// A change of the mode.
+  case setMode
   /// A person approved a proposal: one entry for each change it made.
   case approveProposal
   /// A person rejected a proposal.
