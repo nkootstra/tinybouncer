@@ -44,7 +44,7 @@ let package = Package(
     ),
     .executableTarget(
       name: "tinybouncer",
-      dependencies: ["ControlClient", "TinyBouncerCLI"],
+      dependencies: ["ControlClient", "TinyBouncerCLI", "TinyBouncerMCP"],
       swiftSettings: settings
     ),
     // The only target that imports the MCP SDK, and only in MCPServer.swift.

@@ -7,12 +7,25 @@ import ControlClient
 ///
 /// The executable is a thin wrapper around this, so tests run every command in-process. Help and
 /// `--version` go to stdout; usage errors go to stderr with exit code 2, not the parser's 64.
-public func run(arguments: [String], client: ControlClient, console: Console) async -> Int32 {
+///
+/// - Parameters:
+///   - client: Makes the Control API client for a caller kind. Asked once, for the kind the
+///     command runs as.
+///   - serveMCP: Serves MCP on standard input and output with the given client until the agent
+///     disconnects, and returns the exit code.
+public func run(
+  arguments: [String], console: Console, client: @Sendable (CallerKind) -> ControlClient,
+  serveMCP: @Sendable (ControlClient) async -> Int32
+) async -> Int32 {
   var parsed: any ParsableCommand
   do {
     parsed = try TinyBouncer.parseAsRoot(arguments)
   } catch {
     return report(parserError: error, console: console)
+  }
+  if parsed is MCPCommand {
+    // A client made for the MCP server, so the server can never inherit the CLI's role.
+    return await serveMCP(client(.mcp))
   }
   guard let command = parsed as? ClientCommand else {
     // A command group, or the parser's own `help` command.
@@ -25,7 +38,7 @@ public func run(arguments: [String], client: ControlClient, console: Console) as
   }
   let output = Output(console: console, json: command.format.json || !console.isTerminal)
   do {
-    try await command.run(client: client, output: output)
+    try await command.run(client: client(.cli), output: output)
     return ExitStatus.success
   } catch {
     output.report(error)
@@ -65,12 +78,12 @@ struct TinyBouncer: ParsableCommand {
     commandName: "tinybouncer",
     abstract: "Control the Tiny Bouncer application firewall.",
     discussion: """
-      Commands map one-to-one onto Control API calls. Output is \
+      Commands other than mcp map one-to-one onto Control API calls. Output is \
       JSON when --json is passed or standard output is not a terminal. Exit codes: 0 success, 1 other failure, 2 usage error, 3 not \
       permitted, 4 needs a person's approval, 5 extension not running.
       """,
     version: "\(ControlClient.toolVersion) (Control API \(apiVersion))",
-    subcommands: [StatusCommand.self, RulesCommand.self, SchemaCommand.self])
+    subcommands: [StatusCommand.self, RulesCommand.self, SchemaCommand.self, MCPCommand.self])
 
   func run() throws {
     throw missingSubcommand
