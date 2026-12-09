@@ -1,4 +1,5 @@
 import Foundation
+import TinyBouncerCore
 
 /// A value in an answer from the service that a newer service may extend: a firewall mode, filter
 /// state or extension health, or the role an error names.

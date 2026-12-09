@@ -3,8 +3,10 @@ import TinyBouncerCore
 
 /// Everything the policy service answers from: the rules and what the firewall is doing.
 ///
-/// Held in memory for now; the rules store will load it from disk without changing how the service
-/// handles requests.
+/// It holds what a `PolicySnapshot` is made from (the rules, active profile, mode and filter) and
+/// not a snapshot itself, which keeps only the rules in force while `listRules` answers with all of
+/// them. Held in memory for now; the rules store will load it from disk without changing how the
+/// service handles requests.
 public struct PolicyState: Hashable, Sendable {
   public var rules: [Rule]
   public var filter: FilterState

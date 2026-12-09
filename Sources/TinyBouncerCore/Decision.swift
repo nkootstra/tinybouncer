@@ -33,33 +33,36 @@ public enum PrecedenceStep: String, Hashable, Sendable, Codable, CaseIterable {
   fileprivate static let ranked = allCases.filter { $0 != .ruleID }
 }
 
-/// The outcome of deciding a connection against a set of rules: which rule wins, and the
+/// The outcome of deciding a connection against a snapshot's entries: which entry wins, and the
 /// precedence step that made it beat the runner-up, so a verdict can be explained.
 ///
-/// Only rules that are `enabled` and match the connection take part. The outcome
-/// does not depend on the order of the rules.
+/// Every entry that matches the connection takes part; which rules are in force (enabled, in the
+/// active profile, not expired) is for `PolicySnapshot` to say. The outcome does not depend on the
+/// order of the entries.
 public enum Decision: Hashable, Sendable {
-  /// No rule covers the connection.
+  /// No entry covers the connection.
   case noMatch
-  /// Exactly one rule covers the connection.
-  case onlyMatch(Rule)
-  /// Several rules cover the connection; `runnerUp` is the second best.
-  case won(Rule, runnerUp: Rule, decidedBy: PrecedenceStep)
+  /// Exactly one entry covers the connection.
+  case onlyMatch(PolicySnapshot.Entry)
+  /// Several entries cover the connection; `runnerUp` is the second best.
+  case won(PolicySnapshot.Entry, runnerUp: PolicySnapshot.Entry, decidedBy: PrecedenceStep)
 
-  public init(for connection: ConnectionAttempt, among rules: some Sequence<Rule>) {
+  public init(
+    for connection: ConnectionAttempt, among entries: some Sequence<PolicySnapshot.Entry>
+  ) {
     // One pass keeping the best two, so deciding never sorts or allocates.
-    var best: Rule?
-    var second: Rule?
-    for rule in rules where rule.enabled && rule.definition.matches(connection) {
+    var best: PolicySnapshot.Entry?
+    var second: PolicySnapshot.Entry?
+    for entry in entries where entry.definition.matches(connection) {
       guard let leader = best else {
-        best = rule
+        best = entry
         continue
       }
-      if rule.beats(leader) {
+      if entry.beats(leader) {
         second = leader
-        best = rule
-      } else if second.map(rule.beats) ?? true {
-        second = rule
+        best = entry
+      } else if second.map(entry.beats) ?? true {
+        second = entry
       }
     }
     switch (best, second) {
@@ -73,31 +76,31 @@ public enum Decision: Hashable, Sendable {
     }
   }
 
-  /// The rule whose action applies, or nil when no rule matched.
-  public var winner: Rule? {
+  /// The entry whose action applies, or nil when no entry matched.
+  public var winner: PolicySnapshot.Entry? {
     switch self {
     case .noMatch: nil
-    case .onlyMatch(let rule), .won(let rule, _, _): rule
+    case .onlyMatch(let entry), .won(let entry, _, _): entry
     }
   }
 }
 
-extension Rule {
-  fileprivate func beats(_ other: Rule) -> Bool {
+extension PolicySnapshot.Entry {
+  fileprivate func beats(_ other: Self) -> Bool {
     contest(with: other)?.wins ?? false
   }
 
-  /// The first step on which the two rules differ and whether `self` wins it; nil only when
-  /// both rules share an id and tie on every other step.
-  fileprivate func contest(with other: Rule) -> (step: PrecedenceStep, wins: Bool)? {
+  /// The first step on which the two entries differ and whether `self` wins it; nil only when
+  /// both share a rule id and tie on every other step.
+  fileprivate func contest(with other: Self) -> (step: PrecedenceStep, wins: Bool)? {
     for step in PrecedenceStep.ranked {
       let mine = definition.strength(at: step)
       let theirs = other.definition.strength(at: step)
       if mine != theirs { return (step, mine > theirs) }
     }
-    guard id != other.id else { return nil }
-    let precedes = withUnsafeBytes(of: id.uuid) { mine in
-      withUnsafeBytes(of: other.id.uuid) { theirs in mine.lexicographicallyPrecedes(theirs) }
+    guard ruleID != other.ruleID else { return nil }
+    let precedes = withUnsafeBytes(of: ruleID.uuid) { mine in
+      withUnsafeBytes(of: other.ruleID.uuid) { theirs in mine.lexicographicallyPrecedes(theirs) }
     }
     return (.ruleID, precedes)
   }
