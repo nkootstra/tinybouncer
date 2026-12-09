@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in Tiny Bouncer does not work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this.
+
+        If the bug lets something widen network access, bypass a rule or gain a higher role, do not file it here. Report it privately through [a security advisory](https://github.com/nkootstra/tinybouncer/security/advisories/new).
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The exact commands, tool calls or clicks, in order. A rule or rules file that shows the problem helps a lot.
+      placeholder: |
+        1. tinybouncer rules add ...
+        2. tinybouncer rules explain ...
+    validations:
+      required: true
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Where did you see it?
+      multiple: true
+      options:
+        - Command-line tool (tinybouncer)
+        - MCP server (tinybouncer-mcp)
+        - Menu-bar app or installer
+        - Filtering (a connection was wrongly allowed, denied or asked about)
+        - Building or testing from source
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Tiny Bouncer version or commit
+      description: The output of `tinybouncer status`, or the commit you built.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and Swift version
+      description: For example macOS 15.5, or Ubuntu 24.04 with Swift 6.2 when building from source.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output or logs
+      description: Paste any output here. Connection lists show which apps and servers you use, so remove hostnames, addresses and paths you would rather keep private.
+      render: shell
