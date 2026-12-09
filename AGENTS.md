@@ -9,10 +9,12 @@ no system extension, and the parts marked "planned" do not exist.
 
 - TinyBouncerCore (`Sources/TinyBouncerCore`): rule model, matcher and precedence. No OS
   networking imports; builds on macOS and Linux.
-- ControlAPI (`Sources/ControlAPI`): the versioned Control API, the caller roles and the role each
-  call needs, and its JSON Schema export. It also holds `FirewallStatus.rows`, the status table
-  that the CLI and the MCP server both show. Foundation and TinyBouncerCore only; builds on macOS
-  and Linux.
+- ControlAPI (`Sources/ControlAPI`): the versioned Control API's wire types, the caller roles and
+  the role each call needs. Foundation and TinyBouncerCore only; builds on macOS and Linux.
+- ControlAPISchema (`Sources/ControlAPISchema`): the JSON Schema of the Control API,
+  `controlAPISchema()`, and of a status, `statusSchema()`. Kept out of ControlAPI so the system
+  extension links the wire types without the generator; only the CLI, the MCP server and the
+  tests depend on it.
 - TinyBouncerService (`Sources/TinyBouncerService`): `PolicyService`, which turns request
   envelope bytes into response envelope bytes from in-memory policy state. The host passes the
   caller's role; the request never carries it. The system extension will wrap it. No OS
@@ -22,7 +24,8 @@ no system extension, and the parts marked "planned" do not exist.
   `ControlClient(environment:caller:)` picks the transport: with `TINYBOUNCER_FAKE=1` an
   in-process fake extension serving a fixed demo policy, otherwise every call fails with
   `unavailable` until the extension transport exists. The CLI and the MCP server both run as
-  `agent`.
+  `agent`. It also holds `FirewallStatus.rows`, the status table that the CLI and the MCP server
+  both show.
 - TinyBouncerCLI (`Sources/TinyBouncerCLI`): the `tinybouncer` commands, built on
   swift-argument-parser, and `run(arguments:console:client:serveMCP:)`, which parses, runs a
   command and returns the exit code. Each command maps onto one Control API call, except `mcp`,
@@ -70,8 +73,8 @@ no system extension, and the parts marked "planned" do not exist.
   `Sources/TinyBouncerService/PolicyService.swift`, guarded by `Tests/TinyBouncerServiceTests`
 - Client behaviour, caller roles and the `TINYBOUNCER_FAKE` switch: `Sources/TinyBouncerClient`,
   guarded by `Tests/TinyBouncerClientTests`
-- Control API JSON Schema: hand-written in `Sources/ControlAPI/ControlAPISchema.swift`, committed
-  as `Schemas/control-api.schema.json`. Each `$defs` name is spelled out in its type's
+- Control API JSON Schema: hand-written in `Sources/ControlAPISchema/ControlAPISchema.swift`,
+  committed as `Schemas/control-api.schema.json`. Each `$defs` name is spelled out in its type's
   `definitionName`, so it can differ from the Swift name (`FirewallStatus` is `Status`). The
   `ControlRequest`, `ControlResponse` and `ControlError` branches come from exhaustive switches
   over their calls, coding keys and error codes, so a new case does not compile without one;
@@ -87,5 +90,5 @@ no system extension, and the parts marked "planned" do not exist.
   errors become tool errors: `Sources/TinyBouncerMCP`, guarded by `Tests/MCPContractTests`, which
   connect a real SDK client in-process. `tools/list` is pinned by
   `Tests/MCPContractTests/Golden/tools-list.json`; the output schema of `get_status` comes from
-  `statusSchema()` in `Sources/ControlAPI/ControlAPISchema.swift`
+  `statusSchema()` in `Sources/ControlAPISchema/ControlAPISchema.swift`
 - Commit conventions and sign-off: `CONTRIBUTING.md`
