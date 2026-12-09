@@ -47,6 +47,16 @@ let package = Package(
       swiftSettings: settings
     ),
     .target(name: "UntrustedText", swiftSettings: settings),
+    // The operating system's SQLite, never vendored. Linux needs libsqlite3-dev.
+    .systemLibrary(name: "CSQLite", providers: [.apt(["libsqlite3-dev"])]),
+    // sqlite3_db_config is variadic, which Swift cannot call.
+    .target(name: "CSQLiteShim", dependencies: ["CSQLite"]),
+    // For the system extension only. `make check` fails when a client executable depends on it.
+    .target(
+      name: "TinyBouncerStore",
+      dependencies: ["CSQLite", "CSQLiteShim"],
+      swiftSettings: settings
+    ),
     .target(
       name: "TinyBouncerCLI",
       dependencies: [
@@ -116,6 +126,11 @@ let package = Package(
         .product(name: "MCP", package: "swift-sdk"),
       ],
       exclude: ["Golden"],
+      swiftSettings: settings
+    ),
+    .testTarget(
+      name: "TinyBouncerStoreTests",
+      dependencies: ["TinyBouncerStore"],
       swiftSettings: settings
     ),
     .testTarget(
