@@ -12,8 +12,9 @@ import TinyBouncerCore
 /// it only from its own isolation.
 public protocol PolicyStore {
   /// Everything the store holds but the audit log, or why it cannot be read. A store refuses the
-  /// whole load rather than leave out what it cannot read: a missing deny rule would let its
-  /// traffic through.
+  /// whole load rather than leave out a rule, proposal or setting it cannot read: a missing deny
+  /// rule would let its traffic through. An audit entry it cannot read only counts in
+  /// `StoredPolicy.unreadableAuditEntries`: a damaged log must not take the rules down with it.
   func load() throws(PolicyStoreIssue) -> StoredPolicy
 
   /// Keeps everything `commit` describes, or, when it throws, nothing of it.
@@ -29,9 +30,14 @@ public protocol PolicyStore {
 public struct StoredAuditPage: Hashable, Sendable {
   /// The entries that passed the query, newest first.
   public var entries: [AuditEntry]
+  /// How many stored entries from the newest to the oldest in `entries`, or to the oldest kept
+  /// when fewer than the limit passed, cannot be read and so could not be checked against the
+  /// query. A store never skips one without counting it.
+  public var unreadable: Int
 
-  public init(entries: [AuditEntry] = []) {
+  public init(entries: [AuditEntry] = [], unreadable: Int = 0) {
     self.entries = entries
+    self.unreadable = unreadable
   }
 }
 
@@ -49,16 +55,19 @@ public struct StoredPolicy: Hashable, Sendable {
   /// Agent access last set through the service; nil until it was, and the service starts with the
   /// access its host gave it.
   public var agentAccess: AgentAccess?
+  /// How many audit entries the store holds but cannot read. Nothing deletes or rewrites them.
+  public var unreadableAuditEntries: Int
 
   public init(
     rules: [Rule] = [], proposals: [ProposalRecord] = [], mode: OperationMode? = nil,
-    filter: FilterState? = nil, agentAccess: AgentAccess? = nil
+    filter: FilterState? = nil, agentAccess: AgentAccess? = nil, unreadableAuditEntries: Int = 0
   ) {
     self.rules = rules
     self.proposals = proposals
     self.mode = mode
     self.filter = filter
     self.agentAccess = agentAccess
+    self.unreadableAuditEntries = unreadableAuditEntries
   }
 }
 

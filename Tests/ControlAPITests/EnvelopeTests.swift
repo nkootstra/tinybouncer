@@ -314,3 +314,23 @@ func claimsAreCappedInUnicodeScalars(field: String) throws {
     #expect(!text.contains("Ignore"), "\(text)")
   }
 }
+
+/// `auditPage` sits beside `audit` and names no kind of answer, so a client from before it, which
+/// knows only the kinds, still finds exactly one and reads the entries; this one reads both, and
+/// leaves the key out when there is nothing to say.
+@Test func theAuditPageSitsBesideTheEntries() throws {
+  let page = AuditPage(unreadable: 2)
+  let encoded = try JSONEncoder().encode(ControlResponse.audit(sampleAuditEntries, page: page))
+  let object = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+  #expect(Set(object.keys) == ["audit", "auditPage"])
+  #expect(object.keys.filter { ControlResponse.CodingKeys(stringValue: $0) != nil } == ["audit"])
+  #expect(
+    try JSONDecoder().decode(ControlResponse.self, from: encoded)
+      == .audit(sampleAuditEntries, page: page))
+  let plain = try JSONEncoder().encode(ControlResponse.audit(sampleAuditEntries))
+  let keys = try #require(try JSONSerialization.jsonObject(with: plain) as? [String: Any]).keys
+  #expect(Array(keys) == ["audit"])
+  #expect(throws: DecodingError.self) {
+    try decode(ControlResponse.self, #"{"audit": [], "auditPage": null}"#)
+  }
+}

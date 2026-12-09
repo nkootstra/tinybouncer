@@ -172,12 +172,12 @@ public final class SQLitePolicyStore: PolicyStore {
       for row in try database.query("SELECT name, value FROM settings ORDER BY name") {
         try Self.setting(row, into: &stored)
       }
-      // Every audit row must be readable too, though the service reads the log only when asked.
+      // Counted, not refused: a damaged audit log must not take the rules down with it.
       var after: Int64 = 0
       while true {
         let rows = try Self.auditRows(database, where: ["sequence > ?"], [.integer(after)], .up)
         guard let last = rows.last else { break }
-        for row in rows { _ = try row.entry.get() }
+        stored.unreadableAuditEntries += rows.count { (try? $0.entry.get()) == nil }
         after = last.sequence
       }
       return stored
@@ -192,7 +192,9 @@ public final class SQLitePolicyStore: PolicyStore {
   private static let auditChunkSize: Int64 = 500
 
   /// Narrows the rows in SQL by the `actor` and `session` columns, indexed, and by `at`, so the
-  /// only rows decoded are those that pass; each decoded entry is checked against its columns.
+  /// only rows decoded are those that pass; each decoded entry is checked against its columns. A
+  /// row that cannot be read is counted where it is met; one the migration that added the columns
+  /// could not read has neither, so the criteria never meet it, and it is counted on its own.
   public func audit(matching query: AuditQuery, limit: Int) throws(PolicyStoreIssue)
     -> StoredAuditPage
   {
@@ -212,20 +214,34 @@ public final class SQLitePolicyStore: PolicyStore {
       values.append(.text(session.uuidString))
     }
     var page = StoredAuditPage()
-    var before = Int64.max
+    // The oldest row the answer covers: the last one read, or none past the oldest kept.
+    var oldest = Int64.max
     do {
-      while page.entries.count < limit {
+      scan: while true {
         let rows = try Self.auditRows(
-          database, where: ["sequence < ?"] + criteria, [.integer(before)] + values, .down)
-        guard let last = rows.last else { break }
-        for row in rows where page.entries.count < limit {
-          let entry = try row.entry.get()
-          if query.passes(entry) { page.entries.append(entry) }
+          database, where: ["sequence < ?"] + criteria, [.integer(oldest)] + values, .down)
+        guard !rows.isEmpty else {
+          oldest = 0
+          break
         }
-        before = last.sequence
+        for row in rows {
+          oldest = row.sequence
+          switch row.entry {
+          case .success(let entry): if query.passes(entry) { page.entries.append(entry) }
+          case .failure: page.unreadable += 1
+          }
+          if page.entries.count == limit { break scan }
+        }
       }
-    } catch let error as PolicyStoreIssue {
-      throw error
+      if query.actor != nil || query.session != nil {
+        let since = query.since.map { [StoreValue.integer(Self.seconds($0))] } ?? []
+        let unindexed = try database.query(
+          """
+          SELECT count(*) FROM audit WHERE actor IS NULL AND sequence > ?
+          \(since.isEmpty ? "" : "AND at >= ?")
+          """, [.integer(oldest)] + since)
+        if case .integer(let count) = unindexed.first?.first { page.unreadable += Int(count) }
+      }
     } catch {
       throw .unreadable(reason: "\(error)")
     }

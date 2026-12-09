@@ -78,7 +78,7 @@ private func decisions(_ results: [Result<ControlResponse, ControlError>]) -> [R
 >] {
   results.map { result in
     result.map { response in
-      guard case .audit(let entries) = response else { return response }
+      guard case .audit(let entries, _) = response else { return response }
       return .audit(
         entries.map {
           var entry = $0
@@ -102,10 +102,10 @@ func claimedInfoNeverChangesADecision(role: CallerRole) async throws {
     let results = try await script(as: caller, claiming: claim)
     #expect(decisions(results) == expected, "claiming \(String(reflecting: claim))")
     let byClaimedName = results[results.count - 2]
-    if case .success(.audit(let entries)) = byClaimedName {
+    if case .success(.audit(let entries, _)) = byClaimedName {
       #expect(entries.isEmpty, "claiming \(String(reflecting: claim))")
     }
-    guard case .success(.audit(let entries)) = results.last else { continue }
+    guard case .success(.audit(let entries, _)) = results.last else { continue }
     #expect(
       entries.allSatisfy {
         $0.actor.identity.kind == .known(.service) || $0.actor.claimedClient == claim

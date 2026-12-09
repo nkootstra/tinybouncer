@@ -58,7 +58,7 @@ private func outcome(_ result: Result<ControlResponse, ControlError>) throws -> 
     try await service.send(.listRules(RuleQuery()), as: .reader).map(\.isChange) == .success(false))
 
   guard
-    case .success(.audit(let entries)) = try await service.send(
+    case .success(.audit(let entries, _)) = try await service.send(
       .listAudit(AuditQuery(actor: "mcp")), as: .reader)
   else { throw ControlError.undecodableAnswer }
   #expect(entries.count == 1)

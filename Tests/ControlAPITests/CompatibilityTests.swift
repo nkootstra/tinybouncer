@@ -11,7 +11,8 @@ import TinyBouncerCore
 // where a newer service may send a new value, the place that uses it is open.
 private let closedDefinitions: Set<String> = [
   "RequestEnvelope", "Request", "Call", "RuleQuery", "Role", "FilterState", "OperationMode",
-  "AgentAccess", "ExtensionHealth", "StoreIssue", "RuleDefinition", "ProcessMatch", "OwnerMatch",
+  "AgentAccess", "ExtensionHealth", "StoreIssue", "AuditIssue", "RuleDefinition", "ProcessMatch",
+  "OwnerMatch",
   "RemoteMatch",
   "PortMatch",
   "ProtocolMatch", "DirectionMatch", "RuleAction", "RulePriority", "RuleLifetime", "RuleOrigin",
@@ -31,7 +32,7 @@ private let closedDefinitions: Set<String> = [
 ]
 private let openDefinitions: Set<String> = [
   "ResponseEnvelope", "Response", "ControlError", "Status", "Version", "Capabilities", "Rule",
-  "ChangeOutcome", "Proposal", "ProposalResolution", "AuditEntry", "AuditActor",
+  "ChangeOutcome", "Proposal", "ProposalResolution", "AuditEntry", "AuditActor", "AuditPage",
   "CallerIdentity", "CallerUser", "CallerCode", "CallerObserved", "CallerExecutable",
   "VerdictExplanation", "ExplainedRule",
   "RulesExport", "ImportOutcome",
@@ -256,6 +257,7 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
   case .success(.status(let status)):
     status.filter.isUnknown || status.mode.isUnknown || status.extensionHealth.isUnknown
       || status.storeIssue?.isUnknown == true || status.agentAccess?.isUnknown == true
+      || status.auditIssue?.isUnknown == true
   case .success(.change(let outcome)):
     outcome.status.isUnknown || outcome.effect?.isUnknown == true
       || outcome.mode?.isUnknown == true || outcome.filter?.isUnknown == true
@@ -267,7 +269,7 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
   case .success(.proposals(let proposals)): proposals.contains(where: \.carriesUnknown)
   case .success(.proposal(let proposal)): proposal.carriesUnknown
   case .success(.resolution(let resolution)): resolution.proposal.carriesUnknown
-  case .success(.audit(let entries)):
+  case .success(.audit(let entries, _)):
     entries.contains {
       $0.action.isUnknown || $0.result.isUnknown || $0.actor.role?.isUnknown == true
         || $0.actor.identity.kind.isUnknown || $0.beforeMode?.isUnknown == true

@@ -56,8 +56,10 @@ package func answerSchema(of call: ControlCall) -> Data {
     case .importRules: ImportOutcome.jsonSchema
     case .listAudit:
       list(
-        of: AuditEntry.self, under: .audit, "The audit entries that passed the query, newest first."
-      )
+        of: AuditEntry.self, under: .audit,
+        "The audit entries that passed the query, newest first, and what auditPage says about the "
+          + "part of the log they come from.",
+        beside: ["auditPage": .ref(AuditPage.self)])
     case .explainVerdict: VerdictExplanation.jsonSchema
     }
   return schema.document(definingReferencedFrom: controlAPIDefinitions).serialized
@@ -65,8 +67,11 @@ package func answerSchema(of call: ControlCall) -> Data {
 
 private func list(
   of type: any JSONSchemaDescribing.Type, under key: ControlResponse.CodingKeys,
-  _ description: String
+  _ description: String, beside companions: [String: JSONSchema] = [:]
 ) -> JSONSchema {
-  .openObject([key.rawValue: .array(of: .ref(type))], required: [key.rawValue])
-    .described(description)
+  .openObject(
+    companions.merging([key.rawValue: .array(of: .ref(type))]) { _, list in list },
+    required: [key.rawValue]
+  )
+  .described(description)
 }

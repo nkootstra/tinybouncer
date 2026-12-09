@@ -519,13 +519,14 @@ private let unusualRule = Rule(
     .status(
       FirewallStatus(
         filter: .running, mode: .alert, extensionHealth: .healthy, agentAccess: .off,
-        productVersion: "1.2.3")),
+        auditIssue: .unreadableEntries, productVersion: "1.2.3")),
     """
     Filter           running
     Mode             alert
     Agent access     off: the MCP server is refused
     Active profile   none
     Extension        healthy
+    Audit log        damaged: some entries cannot be read; the rules still apply
     API version      1
     Product version  1.2.3
 

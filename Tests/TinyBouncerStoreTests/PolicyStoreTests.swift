@@ -259,36 +259,83 @@ private let tamperings: [(String, String, UUID)] = [
     id(13)
   ),
   (
-    "UPDATE audit SET entry = replace(entry, '\"proposed\"', '\"pondered\"') "
-      + "WHERE id = '\(id(22).uuidString)'", "audit", id(22)
-  ),
-  ("UPDATE audit SET at = 0 WHERE id = '\(id(21).uuidString)'", "audit", id(21)),
-  ("UPDATE audit SET actor = 'person' WHERE id = '\(id(22).uuidString)'", "audit", id(22)),
-  (
-    "UPDATE audit SET session = '\(id(501).uuidString)' WHERE id = '\(id(22).uuidString)'",
-    "audit", id(22)
-  ),
-  (
-    "UPDATE audit SET entry = replace(entry, '\"beforeMode\":\"alert\"', "
-      + "'\"beforeMode\":\"lockdown\"') WHERE id = '\(id(25).uuidString)'", "audit", id(25)
-  ),
-  (
     "UPDATE proposals SET record = replace(record, '\"silentAllow\"', '\"lockdown\"') "
       + "WHERE id = '\(id(14).uuidString)'", "proposals", id(14)
-  ),
-  (
-    "UPDATE audit SET entry = replace(entry, '\"beforeFilter\":\"running\"', "
-      + "'\"beforeFilter\":\"stopping\"') WHERE id = '\(id(26).uuidString)'", "audit", id(26)
-  ),
-  (
-    "UPDATE audit SET entry = replace(entry, '\"afterAgentAccess\":\"off\"', "
-      + "'\"afterAgentAccess\":\"readOnly\"') WHERE id = '\(id(29).uuidString)'", "audit", id(29)
   ),
   (
     "UPDATE proposals SET record = replace(record, '\"minutes\":30', '\"minutes\":0') "
       + "WHERE id = '\(id(15).uuidString)'", "proposals", id(15)
   ),
 ]
+
+/// SQL that leaves an audit row this release cannot read, and the row.
+private let auditTamperings: [(String, UUID)] = [
+  ("UPDATE audit SET entry = '{' WHERE id = '\(id(22).uuidString)'", id(22)),
+  (
+    "UPDATE audit SET entry = replace(entry, '\"proposed\"', '\"pondered\"') "
+      + "WHERE id = '\(id(22).uuidString)'", id(22)
+  ),
+  ("UPDATE audit SET at = 0 WHERE id = '\(id(21).uuidString)'", id(21)),
+  ("UPDATE audit SET actor = 'person' WHERE id = '\(id(22).uuidString)'", id(22)),
+  ("UPDATE audit SET session = '\(id(501).uuidString)' WHERE id = '\(id(22).uuidString)'", id(22)),
+  (
+    "UPDATE audit SET entry = replace(entry, '\"beforeMode\":\"alert\"', "
+      + "'\"beforeMode\":\"lockdown\"') WHERE id = '\(id(25).uuidString)'", id(25)
+  ),
+  (
+    "UPDATE audit SET entry = replace(entry, '\"beforeFilter\":\"running\"', "
+      + "'\"beforeFilter\":\"stopping\"') WHERE id = '\(id(26).uuidString)'", id(26)
+  ),
+  (
+    "UPDATE audit SET entry = replace(entry, '\"afterAgentAccess\":\"off\"', "
+      + "'\"afterAgentAccess\":\"readOnly\"') WHERE id = '\(id(29).uuidString)'", id(29)
+  ),
+]
+
+/// The columns and entry of audit row `id`, as the file holds them.
+private func auditRow(_ id: UUID, in file: String) throws -> [StoreValue] {
+  try openReady(file, SQLitePolicyStore.schema).query(
+    "SELECT sequence, id, at, actor, session, entry FROM audit WHERE id = ?", [.text(id.uuidString)]
+  ).first ?? []
+}
+
+/// An audit row this release cannot read does not fail the load: the load counts it, a read of
+/// the log counts it where it lies and returns every other entry, new entries are still appended,
+/// and the row stays exactly as it was.
+@Test(arguments: auditTamperings)
+func anUnreadableAuditRowIsCountedAndLeftAsItWas(sql: String, row: UUID) throws {
+  try withTemporaryDirectory { directory throws in
+    let file = path(in: directory)
+    do {
+      let store = SQLitePolicyStore(at: file)
+      try store.commit(firstCommit)
+      try store.commit(secondCommit())
+    }
+    try writeWithPlainSQLite(file, sql)
+    let damaged = try auditRow(row, in: file)
+    let store = SQLitePolicyStore(at: file)
+    var expected = expectedAfterBothCommits()
+    expected.unreadableAuditEntries = 1
+    #expect(try store.load() == expected)
+    let readable = expectedAuditAfterBothCommits.filter { $0.id != row }
+    #expect(
+      try store.audit(matching: AuditQuery(), limit: AuditQuery.maximumLimit)
+        == StoredAuditPage(entries: readable.reversed(), unreadable: 1))
+    // Newer than the damaged row: the oldest in the answer is newer still, so it is not counted.
+    #expect(
+      try store.audit(matching: AuditQuery(), limit: 1)
+        == StoredAuditPage(entries: [readable[readable.count - 1]]))
+
+    let appended = AuditEntry(
+      id: id(30), at: start + 900, actor: AuditActor(identity: person.identity, role: .editor),
+      action: .setMode, result: .applied, beforeMode: .silentAllow, afterMode: .alert)
+    try store.commit(PolicyCommit(appendedAudit: [appended], mode: .alert))
+    #expect(
+      try store.audit(matching: AuditQuery(), limit: AuditQuery.maximumLimit)
+        == StoredAuditPage(entries: [appended] + readable.reversed(), unreadable: 1))
+    #expect(try auditRow(row, in: file) == damaged)
+  }
+}
 
 @Test(arguments: tamperings)
 func anUnreadableRowFailsTheWholeLoad(sql: String, table: String, row: UUID) throws {
@@ -369,7 +416,10 @@ func anUnreadableSettingFailsTheWholeLoad(sql: String, name: String) throws {
       kind: .policy, migrations: Array(SQLitePolicyStore.schema.migrations.prefix(2)))
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-    let entries = firstCommit.appendedAudit
+    // Two by a person around two by an agent, the second of them unreadable.
+    let entries = [id(21), id(22), id(25), id(26)].compactMap { wanted in
+      firstCommit.appendedAudit.first { $0.id == wanted }
+    }
     do {
       let database = try openReady(file, second)
       for (index, entry) in entries.enumerated() {
@@ -410,6 +460,29 @@ func anUnreadableSettingFailsTheWholeLoad(sql: String, name: String) throws {
         file,
         "SELECT count(*) FROM sqlite_schema WHERE name IN ('audit_by_actor', 'audit_by_session')")
         == 2)
+
+    // The row without columns is counted by every read whose answer reaches back to it, those
+    // narrowed by actor or session included, which can never select it.
+    let store = SQLitePolicyStore(at: file)
+    #expect(try store.load().unreadableAuditEntries == 1)
+    let byPerson = [entries[3], entries[0]]
+    for (query, limit, expected) in [
+      (AuditQuery(), 2, StoredAuditPage(entries: [entries[3], entries[2]])),
+      (
+        AuditQuery(), 3,
+        StoredAuditPage(entries: [entries[3], entries[2], entries[0]], unreadable: 1)
+      ),
+      (AuditQuery(actor: "person"), 1, StoredAuditPage(entries: [entries[3]])),
+      (AuditQuery(actor: "person"), 2, StoredAuditPage(entries: byPerson, unreadable: 1)),
+      (
+        AuditQuery(session: person.identity.session), 9,
+        StoredAuditPage(entries: byPerson, unreadable: 1)
+      ),
+      (AuditQuery(actor: "nobody"), 9, StoredAuditPage(unreadable: 1)),
+      (AuditQuery(since: start + 1, actor: "nobody"), 9, StoredAuditPage()),
+    ] {
+      #expect(try store.audit(matching: query, limit: limit) == expected, "\(query) \(limit)")
+    }
   }
 }
 
@@ -668,6 +741,58 @@ func aFileThatIsNotReadyDegradesTheServiceAndStaysAsItWas(fixture: Fixture) asyn
       try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == names,
       "files were added or removed next to it")
     withExtendedLifetime(service) {}
+  }
+}
+
+/// A damaged audit log leaves the rules in force: the service is healthy, says the log is damaged,
+/// lists what it can read and how much it cannot, and records new writes.
+@Test func aDamagedAuditLogLeavesThePolicyInForce() async throws {
+  try await withAwaitingTemporaryDirectory { directory async throws in
+    let file = path(in: directory)
+    do {
+      let store = SQLitePolicyStore(at: file)
+      try store.commit(firstCommit)
+      try store.commit(secondCommit())
+    }
+    try writeWithPlainSQLite(file, auditTamperings[0].0)
+    let service = PolicyService(
+      state: PolicyState(
+        rules: [], filter: .running, mode: .alert, extensionHealth: .healthy,
+        productVersion: "0.1.0"),
+      store: SQLitePolicyStore(at: file), now: { start + 1000 })
+
+    #expect(
+      try await send(.getStatus, as: person, to: service)
+        == .success(
+          .status(
+            FirewallStatus(
+              filter: .running, mode: .silentAllow, extensionHealth: .healthy,
+              agentAccess: .on, auditIssue: .unreadableEntries, productVersion: "0.1.0"))))
+    #expect(
+      try await send(.listRules(RuleQuery()), as: person, to: service)
+        == .success(.rules(expectedAfterBothCommits().rules)))
+    let readable = expectedAuditAfterBothCommits.filter { $0.id != auditTamperings[0].1 }
+    #expect(
+      try await send(.listAudit(AuditQuery()), as: person, to: service)
+        == .success(.audit(readable.reversed(), page: AuditPage(unreadable: 1))))
+
+    guard
+      case .success(.change(let outcome)) = try await send(
+        .setMode(.silentDeny), as: person, to: service),
+      let auditID = outcome.auditID
+    else {
+      Issue.record("setMode failed")
+      return
+    }
+    guard
+      case .success(.audit(let entries, let page)) = try await send(
+        .listAudit(AuditQuery()), as: person, to: service)
+    else {
+      Issue.record("listAudit failed")
+      return
+    }
+    #expect(entries.map(\.id) == [auditID] + readable.reversed().map(\.id))
+    #expect(page == AuditPage(unreadable: 1))
   }
 }
 

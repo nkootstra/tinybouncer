@@ -18,6 +18,9 @@ public actor PolicyService {
   private let store: any PolicyStore
   /// Why the store could not be loaded; set, the service runs degraded and never writes to it.
   private let storeIssue: StoreIssue?
+  /// Whether the store holds audit entries it cannot read, as loading found or a read met since.
+  /// The rest of the policy is in force all the same.
+  private var auditIsDamaged: Bool
   private let now: @Sendable () -> Date
   private let newID: @Sendable () -> UUID
   /// How many writes each caller below `editor` made lately. In memory only: a restart of the
@@ -65,9 +68,11 @@ public actor PolicyService {
   ) {
     var state = state
     let issue: StoreIssue?
+    var auditIsDamaged = false
     do {
       let stored = try store.load()
       state.adopt(stored)
+      auditIsDamaged = stored.unreadableAuditEntries > 0
       issue = nil
     } catch {
       state.degrade()
@@ -79,18 +84,19 @@ public actor PolicyService {
         }
     }
     self.init(
-      loaded: state, store: store, storeIssue: issue, now: now, newID: newID,
-      serviceSession: serviceSession)
+      loaded: state, store: store, storeIssue: issue, auditIsDamaged: auditIsDamaged, now: now,
+      newID: newID, serviceSession: serviceSession)
   }
 
   private init(
     loaded state: PolicyState, store: sending any PolicyStore, storeIssue: StoreIssue? = nil,
-    now: @escaping @Sendable () -> Date, newID: @escaping @Sendable () -> UUID,
-    serviceSession: UUID
+    auditIsDamaged: Bool = false, now: @escaping @Sendable () -> Date,
+    newID: @escaping @Sendable () -> UUID, serviceSession: UUID
   ) {
     self.state = state
     self.store = store
     self.storeIssue = storeIssue
+    self.auditIsDamaged = auditIsDamaged
     self.now = now
     self.newID = newID
     self.serviceSession = serviceSession
@@ -245,7 +251,9 @@ public actor PolicyService {
           FirewallStatus(
             filter: state.filter.asOf(now), mode: state.mode, activeProfile: state.activeProfile,
             extensionHealth: state.extensionHealth, storeIssue: storeIssue,
-            agentAccess: state.agentAccess, productVersion: state.productVersion)))
+            agentAccess: state.agentAccess,
+            auditIssue: auditIsDamaged ? .unreadableEntries : nil,
+            productVersion: state.productVersion)))
     case .getVersion:
       .success(.version(ServiceVersion(productVersion: state.productVersion)))
     case .getCapabilities:
@@ -571,8 +579,9 @@ public actor PolicyService {
   }
 
   /// Newest first, read from the store: the reverse of the order entries were recorded in, which a
-  /// clock set back cannot disturb. A degraded service has no audit log to read; a store that
-  /// cannot be read is `storeUnavailable`.
+  /// clock set back cannot disturb. Entries the store cannot read are counted in the answer, never
+  /// left out silently, and from then on `getStatus` reports them. A degraded service has no audit
+  /// log to read; a store that cannot be read at all is `storeUnavailable`.
   private func listAudit(_ query: AuditQuery) -> Result<ControlResponse, ControlError> {
     let limit = query.limit ?? AuditQuery.defaultLimit
     guard (1...AuditQuery.maximumLimit).contains(limit) else {
@@ -581,7 +590,10 @@ public actor PolicyService {
     }
     guard storeIssue == nil else { return .success(.audit([])) }
     do {
-      return .success(.audit(try store.audit(matching: query, limit: limit).entries))
+      let page = try store.audit(matching: query, limit: limit)
+      guard page.unreadable > 0 else { return .success(.audit(page.entries)) }
+      auditIsDamaged = true
+      return .success(.audit(page.entries, page: AuditPage(unreadable: page.unreadable)))
     } catch {
       return .failure(.storeUnavailable)
     }

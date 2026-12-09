@@ -25,6 +25,13 @@
             ],
             "type": "string"
           },
+          "AuditIssue": {
+            "description": "What is wrong with the audit log while the rules are in force: unreadableEntries when some entries cannot be read.",
+            "enum": [
+              "unreadableEntries"
+            ],
+            "type": "string"
+          },
           "ExtensionHealth": {
             "description": "Whether the system extension that filters connections is working.",
             "enum": [
@@ -96,6 +103,16 @@
           },
           "apiVersion": {
             "type": "integer"
+          },
+          "auditIssue": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AuditIssue"
+              },
+              {
+                "type": "string"
+              }
+            ]
           },
           "extensionHealth": {
             "anyOf": [
@@ -2033,6 +2050,16 @@
             ],
             "type": "object"
           },
+          "AuditPage": {
+            "description": "What listAudit says about the part of the log its entries come from.",
+            "properties": {
+              "unreadable": {
+                "description": "How many entries in the part of the log the answer covers cannot be read; left out when none.",
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
           "AuditResult": {
             "description": "What came of a recorded write.",
             "enum": [
@@ -2486,13 +2513,16 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The audit entries that passed the query, newest first.",
+        "description": "The audit entries that passed the query, newest first, and what auditPage says about the part of the log they come from.",
         "properties": {
           "audit": {
             "items": {
               "$ref": "#/$defs/AuditEntry"
             },
             "type": "array"
+          },
+          "auditPage": {
+            "$ref": "#/$defs/AuditPage"
           }
         },
         "required": [
