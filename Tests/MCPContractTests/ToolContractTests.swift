@@ -41,6 +41,16 @@ let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] 
     ],
     .listAudit
   ),
+  ("explain_verdict", ["hostname": "ads.tracking.example.net", "port": 443], .explainVerdict),
+  (
+    "explain_verdict",
+    [
+      "codeID": "TEAMID/com.example.browser", "path": "/Applications/Example Browser.app",
+      "hostname": "www.example.com", "address": "192.0.2.7", "port": 53, "protocol": "udp",
+      "direction": "incoming", "owner": "system",
+    ],
+    .explainVerdict
+  ),
   ("add_rule", ["definition": denyDefinition], .addRule),
   (
     "add_rule",

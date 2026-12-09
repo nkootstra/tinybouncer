@@ -223,7 +223,7 @@ A client finds the calls a service supports with `getCapabilities` instead of co
 | Unknown `status` of a proposal | Exit 0; the table shows `unknown: <JSON>`, escaped | No tool reads proposals yet |
 | A change in a proposal it cannot read | Exit 0; shown as `unknown change` with its JSON, escaped, listed first; `proposals approve` refuses the proposal, exit 1, without approving it | No tool reads proposals yet |
 | Unknown `role`, `action` or `result` of an audit entry, or `kind` of its caller | Exit 0; shown as `unknown: <JSON>`, escaped | No tool reads the audit log yet |
-| Unknown `verdict`, `decidedBy`, `mode`, `filter`, `lostOn` or `inactiveBecause` of an explanation | Exit 0; shown as `unknown: <JSON>`, escaped | No tool explains verdicts yet |
+| Unknown `verdict`, `decidedBy`, `mode`, `filter`, `lostOn` or `inactiveBecause` of an explanation | Exit 0; shown as `unknown: <JSON>`, escaped | Structured content as received; text marked `unknown`, escaped |
 | An answer it cannot read at all | Exit 1, `undecodableAnswer` | Tool error `undecodableAnswer` |
 | A refusal of this API version | Exit 1, `unsupportedVersion` | Tool error `unsupportedVersion` |
 
@@ -236,7 +236,8 @@ and `controlErrorsMapToExitCodes` in `CLITests.swift`, `writeOutcomesOnATerminal
 `writeOutcomesAsJSON` in `RuleWriteTests.swift`, `everyKindOfChangeIsShownInFull`,
 `approveRefusesWhatItCannotShow` and `hostileProposalTextIsEscaped` in `ProposalTests.swift`,
 `hostileAuditTextIsEscaped` in `AuditTests.swift`, `explanationsFromANewerServiceAreShownEscaped`
-in `ExplainTests.swift`; `valuesFromANewerServiceAreMarkedUnknown` and
+in `ExplainTests.swift`; `explainVerdictMarksUnknownValuesAndEscapesThem` in
+`ExplainToolTests.swift`, `valuesFromANewerServiceAreMarkedUnknown` and
 `controlErrorsAreToolErrors` in `MCPContractTests.swift`.
 
 ## Keeping the schema honest

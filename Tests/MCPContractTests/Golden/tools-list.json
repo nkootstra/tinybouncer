@@ -2396,6 +2396,306 @@
     {
       "annotations": {
         "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Say what the firewall would do now with a connection, which need not exist, and why: the verdict (allow, deny or ask), what decided it (a rule by id and revision, the mode when no rule covers the connection, or the filter while it is off or paused), the other rules that cover it with the precedence step each lost on, and the rules that would cover it but are disabled, in another profile or expired. Describe the app by codeID or path, the far end by hostname, address or both, and the port. A rule about a code ID does not cover a connection described only by its path, nor the reverse. Read-only; calls the Control API's explainVerdict.",
+      "inputSchema": {
+        "$defs": {
+          "Direction": {
+            "description": "Whether this Mac opens the connection (outgoing) or accepts it (incoming).",
+            "enum": [
+              "outgoing",
+              "incoming"
+            ],
+            "type": "string"
+          },
+          "NetworkProtocol": {
+            "description": "The IP protocol of a connection.",
+            "enum": [
+              "tcp",
+              "udp",
+              "icmp"
+            ],
+            "type": "string"
+          },
+          "ProcessOwner": {
+            "description": "Whose process it is: the logged-in user's, the system's or another user's.",
+            "enum": [
+              "me",
+              "system",
+              "otherUser"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The IP address of the far end; give it, hostname, or both.",
+            "type": "string"
+          },
+          "codeID": {
+            "description": "The app's code-signing identity, such as TEAMID/com.example.app.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "direction": {
+            "$ref": "#/$defs/Direction",
+            "description": "outgoing (this Mac connects) or incoming (it accepts); outgoing unless given."
+          },
+          "hostname": {
+            "description": "The hostname the app connects to; give it, address, or both.",
+            "maxLength": 254,
+            "type": "string"
+          },
+          "owner": {
+            "$ref": "#/$defs/ProcessOwner",
+            "description": "Whose process it is: me, system or otherUser; me unless given."
+          },
+          "path": {
+            "description": "The app's executable path.",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "port": {
+            "description": "The port: the remote one going out, the local one coming in. Required for tcp and udp, left out for icmp.",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "protocol": {
+            "$ref": "#/$defs/NetworkProtocol",
+            "description": "tcp, udp or icmp; tcp unless given."
+          }
+        },
+        "type": "object"
+      },
+      "name": "explain_verdict",
+      "outputSchema": {
+        "$defs": {
+          "ExplainedRule": {
+            "description": "A rule in an explanation. lostOn, for an outranked rule, is the first precedence step on which the deciding rule beats it; inactiveBecause, for a rule not in force, says why.",
+            "properties": {
+              "action": {
+                "$ref": "#/$defs/RuleAction"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "inactiveBecause": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/InactiveReason"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "lostOn": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/PrecedenceStep"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "revision": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "action"
+            ],
+            "type": "object"
+          },
+          "FilterState": {
+            "description": "Whether connections are being filtered.",
+            "oneOf": [
+              {
+                "enum": [
+                  "running",
+                  "off"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "pausedUntil": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "pausedUntil"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "InactiveReason": {
+            "description": "Why a rule takes no part in deciding: disabled, another profile or expired.",
+            "enum": [
+              "disabled",
+              "otherProfile",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "OperationMode": {
+            "description": "What happens to a connection no rule covers.",
+            "enum": [
+              "alert",
+              "silentAllow",
+              "silentDeny"
+            ],
+            "type": "string"
+          },
+          "PrecedenceStep": {
+            "description": "The steps that rank two rules covering the same connection, in the order they are compared; the first on which they differ decides.",
+            "enum": [
+              "priority",
+              "remoteKind",
+              "remoteSpecificity",
+              "portCount",
+              "protocol",
+              "process",
+              "via",
+              "owner",
+              "direction",
+              "denyWins",
+              "askLoses",
+              "ruleID"
+            ],
+            "type": "string"
+          },
+          "RuleAction": {
+            "description": "What a rule does with a connection it matches.",
+            "enum": [
+              "allow",
+              "deny",
+              "ask"
+            ],
+            "type": "string"
+          },
+          "StoreIssue": {
+            "description": "Why the service could not read its saved policy and runs degraded: no rules, alert mode, every change refused.",
+            "enum": [
+              "notOurs",
+              "newer",
+              "unreadable"
+            ],
+            "type": "string"
+          },
+          "Verdict": {
+            "description": "What happens to a connection.",
+            "enum": [
+              "allow",
+              "deny",
+              "ask"
+            ],
+            "type": "string"
+          },
+          "VerdictSource": {
+            "description": "What decided a verdict: a rule, the mode, or the filter being off or paused.",
+            "enum": [
+              "rule",
+              "mode",
+              "filter"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "The verdict the firewall would give the connection now and what decided it: the rule, when decidedBy is rule; the mode; or the filter being off or paused. outranked lists the other rules in force that cover the connection, best first, and inactive those that would but are disabled, in another profile or expired; both are empty while the filter is off or paused. storeIssue is there when the service runs degraded.",
+        "properties": {
+          "decidedBy": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/VerdictSource"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FilterState"
+              },
+              {}
+            ]
+          },
+          "inactive": {
+            "items": {
+              "$ref": "#/$defs/ExplainedRule"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OperationMode"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "outranked": {
+            "items": {
+              "$ref": "#/$defs/ExplainedRule"
+            },
+            "type": "array"
+          },
+          "rule": {
+            "$ref": "#/$defs/ExplainedRule"
+          },
+          "storeIssue": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/StoreIssue"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Verdict"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "verdict",
+          "decidedBy",
+          "mode",
+          "filter",
+          "outranked",
+          "inactive"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
         "idempotentHint": false,
         "openWorldHint": false,
         "readOnlyHint": false
