@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest something Tiny Bouncer should do, or do differently.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe the situation, not the solution. Who runs into it (a person, a script, an agent) and what do they do today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+      description: If it changes the command-line tool or the MCP server, an example command or tool call is the clearest way to show it.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+  - type: dropdown
+    id: access
+    attributes:
+      label: Could this let an agent or script allow more traffic without a person approving it?
+      description: Tiny Bouncer lets agents tighten policy on their own, while anything that widens access needs a person. Requests that touch this are welcome, but get a closer look.
+      options:
+        - "No"
+        - "Yes"
+        - Not sure
+    validations:
+      required: true
