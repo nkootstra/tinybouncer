@@ -13,6 +13,7 @@ let package = Package(
     .library(name: "ControlAPI", targets: ["ControlAPI"]),
     .library(name: "PolicyService", targets: ["PolicyService"]),
     .library(name: "ControlClient", targets: ["ControlClient"]),
+    .executable(name: "tinybouncer", targets: ["tinybouncer"]),
   ],
   dependencies: [
     .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2")
@@ -28,6 +29,19 @@ let package = Package(
     .target(
       name: "ControlClient",
       dependencies: ["ControlAPI", "PolicyService", "TinyBouncerCore"],
+      swiftSettings: settings
+    ),
+    .target(
+      name: "TinyBouncerCLI",
+      dependencies: [
+        "ControlAPI", "ControlClient", "TinyBouncerCore",
+        .product(name: "ArgumentParser", package: "swift-argument-parser"),
+      ],
+      swiftSettings: settings
+    ),
+    .executableTarget(
+      name: "tinybouncer",
+      dependencies: ["ControlClient", "TinyBouncerCLI"],
       swiftSettings: settings
     ),
     .testTarget(
@@ -48,6 +62,13 @@ let package = Package(
     .testTarget(
       name: "ControlClientTests",
       dependencies: ["ControlClient", "PolicyService", "ControlAPI", "TinyBouncerCore"],
+      swiftSettings: settings
+    ),
+    .testTarget(
+      name: "TinyBouncerCLITests",
+      dependencies: [
+        "TinyBouncerCLI", "ControlClient", "ControlAPI", "TinyBouncerCore",
+      ],
       swiftSettings: settings
     ),
   ]
