@@ -1,13 +1,16 @@
 import ControlClient
 import Foundation
 import TinyBouncerCLI
+import TinyBouncerMCP
 
 @main
 enum TinyBouncerTool {
   static func main() async {
-    let client = ControlClient(environment: ProcessInfo.processInfo.environment, caller: .cli)
+    let environment = ProcessInfo.processInfo.environment
     let code = await run(
-      arguments: Array(CommandLine.arguments.dropFirst()), client: client, console: .standard)
+      arguments: Array(CommandLine.arguments.dropFirst()), console: .standard,
+      client: { ControlClient(environment: environment, caller: $0) },
+      serveMCP: { await MCPServer(client: $0).serveStandardIO() })
     exit(code)
   }
 }
