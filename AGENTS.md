@@ -27,4 +27,6 @@ clients of it. The project is in early development; the parts marked "planned" d
 - Rule precedence and matching: `Tests/TinyBouncerCoreTests`
 - Roles and the minimum role of each call: `Sources/ControlAPI/Role.swift`,
   `Sources/ControlAPI/Request.swift`, guarded by `Tests/ControlAPITests/RoleTests.swift`
+- Control API wire format, API version and error codes: `Sources/ControlAPI`, guarded by
+  `Tests/ControlAPITests/RequestCodingTests.swift` and `Tests/ControlAPITests/EnvelopeTests.swift`
 - Commit conventions and sign-off: `CONTRIBUTING.md`
