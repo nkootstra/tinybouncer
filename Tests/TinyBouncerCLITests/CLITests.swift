@@ -274,7 +274,8 @@ func eachCommandGetsTheClientOfItsCallerKind(
 @Test(arguments: [
   (ControlError.notPermitted(requiredRole: .known(.editor)), Int32(3), "editor"),
   (.notPermitted(requiredRole: .unknown(.string("auditor\n"))), 3, #"unknown: "auditor\n""#),
-  (.needsApproval(proposalID: demoRuleID(42)), 4, "6F0C6E2A-0B1D-4B8E-9C11-000000000042"),
+  (.alreadyExists(ruleID: demoRuleID(42)), 1, "6F0C6E2A-0B1D-4B8E-9C11-000000000042"),
+  (.tooManyProposals, 1, "approve or reject some"),
   (.unavailable, 5, "extension is not running"),
   (.notFound, 1, "Not found"),
   (.invalidRequest(reason: "Unknown field"), 1, "Unknown field"),

@@ -52,16 +52,47 @@ private let sampleStatuses: [FirewallStatus] = [
   }(),
 ]
 
+private let sampleChange = PolicyChange.addRule(
+  NewRule(
+    definition: sampleRules[1].definition, lifetime: .until(createdAt), enabled: false,
+    notes: "Sample"))
+
+/// A proposal a person has resolved, so every field is there.
+let sampleProposal = Proposal(
+  id: UUID(), changes: [sampleChange, .addRule(NewRule(definition: sampleRules[0].definition))],
+  rationale: "Needed for the sample", requestedBy: "example-agent", status: .approved,
+  createdAt: createdAt, expiresAt: createdAt + 86_400, resolvedBy: "person",
+  resolvedAt: createdAt + 60)
+
+/// As a client reads a newer service's proposal: a status and a change it does not know.
+let newerProposal: Proposal = {
+  var proposal = sampleProposal
+  proposal.status = .unknown(.string("withdrawn"))
+  proposal.changes.append(.unknown(.object(["kind": .string("setMode"), "mode": .string("off")])))
+  proposal.resolvedBy = nil
+  proposal.resolvedAt = nil
+  return proposal
+}()
+
+let sampleOutcomes: [ChangeOutcome] = [
+  .applied(sampleRules[1]), .proposed(sampleProposal), .wouldApply(.tightening),
+  .wouldPropose(.widening),
+  ChangeOutcome(
+    status: .unknown(.string("queued")), effect: .unknown(.string("neutral")),
+    proposal: newerProposal),
+]
+
 let sampleResults: [Result<ControlResponse, ControlError>] =
-  sampleStatuses.map { .success(.status($0)) } + [
+  sampleStatuses.map { .success(.status($0)) } + sampleOutcomes.map { .success(.change($0)) } + [
     .success(.version(ServiceVersion(productVersion: "0.1.0"))),
     .success(.capabilities(ServiceCapabilities(calls: Set(ControlCall.allCases)))),
     .success(.rules(sampleRules)),
     .success(.rule(sampleRules[1])),
     .failure(.notPermitted(requiredRole: .known(.admin))),
     .failure(.notPermitted(requiredRole: .unknown(.string("auditor")))),
-    .failure(.needsApproval(proposalID: UUID())),
     .failure(.notFound),
+    .failure(.alreadyExists(ruleID: UUID())),
+    .failure(.tooManyProposals),
     .failure(.invalidRequest(reason: "Unknown field")),
     .failure(.unavailable),
     .failure(.unsupportedVersion(requested: 2, supported: [1])),
@@ -106,6 +137,28 @@ private func sampleEnvelopes() throws -> [Data] {
     taken.formUnion(try validator.validate(JSON(JSONEncoder().encode(status))).taken)
   }
   #expect(validator.alternatives.subtracting(taken).sorted() == [])
+}
+
+/// The schema states the caps the service enforces on text a writer sends, counted in Unicode
+/// scalars as the service counts them.
+@Test(arguments: [
+  ("notes", NewRule.maximumNotesLength), ("rationale", Proposal.maximumRationaleLength),
+])
+func schemaCapsWhatTheServiceCaps(field: String, maximum: Int) throws {
+  let validator = try SchemaValidator(schema: JSON(controlAPISchema()))
+  let request = try JSON(
+    JSONEncoder().encode(RequestEnvelope(sampleRequest(for: .addRule))))
+  func with(_ text: String) -> JSON {
+    guard case .object(var envelope) = request, case .object(var call)? = envelope["request"]
+    else { return request }
+    call[field] = .string(text)
+    envelope["request"] = .object(call)
+    return .object(envelope)
+  }
+  // An "é" written as e and a combining accent is one character and two scalars.
+  let atCap = String(repeating: "e\u{301}", count: maximum / 2)
+  #expect(throws: Never.self) { try validator.validate(with(atCap)) }
+  #expect(throws: SchemaViolation.self) { try validator.validate(with(atCap + "x")) }
 }
 
 @Test func schemaRefusesAStatedRole() throws {

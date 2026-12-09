@@ -12,9 +12,12 @@ private let closedDefinitions: Set<String> = [
   "RequestEnvelope", "Request", "Call", "RuleQuery", "Role", "FilterState", "OperationMode",
   "ExtensionHealth", "RuleDefinition", "ProcessMatch", "OwnerMatch", "RemoteMatch", "PortMatch",
   "ProtocolMatch", "DirectionMatch", "RuleAction", "RulePriority", "RuleLifetime", "RuleOrigin",
+  // A change is closed like a rule definition; where a proposal holds one, any value is kept.
+  "PolicyChange", "ChangeStatus", "ChangeEffect", "ProposalStatus",
 ]
 private let openDefinitions: Set<String> = [
   "ResponseEnvelope", "Response", "ControlError", "Status", "Version", "Capabilities", "Rule",
+  "ChangeOutcome", "Proposal",
 ]
 
 private func definitions() throws -> [String: JSON] {
@@ -223,11 +226,21 @@ extension Open {
   }
 }
 
+extension Proposal {
+  /// Whether it keeps a status or a change this version did not know.
+  fileprivate var carriesUnknown: Bool {
+    status.isUnknown || changes.contains(where: \.isUnknown)
+  }
+}
+
 /// Whether the answer keeps something it did not know: an unknown value or error code.
 private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
   switch envelope.result {
   case .success(.status(let status)):
     status.filter.isUnknown || status.mode.isUnknown || status.extensionHealth.isUnknown
+  case .success(.change(let outcome)):
+    outcome.status.isUnknown || outcome.effect?.isUnknown == true
+      || outcome.proposal?.carriesUnknown == true
   case .failure(.notPermitted(let role)): role.isUnknown
   case .failure(.unrecognized): true
   default: false
@@ -237,7 +250,8 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
 /// Requests are closed, so every extension of one is refused by both. Answers are open except for
 /// rule definitions and lifetimes, so an extension is accepted by both unless it lands in one. A
 /// value of another type where an answer keeps unknown values is accepted by both only where any
-/// value is allowed, the status's `filter`; elsewhere a newer value is still a string.
+/// value is allowed, the status's `filter` and a proposal's changes; elsewhere a newer value is
+/// still a string.
 @Test func schemaAndDecoderAgreeOnEveryExtension() throws {
   let validator = try SchemaValidator(schema: JSON(controlAPISchema()))
   for request in sampleRequests {
@@ -249,7 +263,10 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
       on: ResponseEnvelope(result), validator: validator, carriesUnknown: carriesUnknown)
     open.formUnion(positions.compactMap { $0.last?.description })
   }
-  #expect(open.isSuperset(of: ["/filter", "/mode", "/extensionHealth", "/requiredRole"]))
+  #expect(
+    open.isSuperset(of: [
+      "/filter", "/mode", "/extensionHealth", "/requiredRole", "/status", "/effect", "/0",
+    ]))
 }
 
 /// A rules file is closed, so every extension of one is refused by the schema and the reader

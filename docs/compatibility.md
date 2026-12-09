@@ -19,10 +19,16 @@ less than its sender meant.
   reported as a malformed request.
 - An envelope for another API version is
   `{"code": "unsupportedVersion", "requested": 2, "supported": [1]}`.
-- No request carries a rule record. A rule a client sends will be a `RuleDefinition`.
+- No request carries a rule record. A rule a client sends is a `RuleDefinition`, inside a write
+  such as `addRule`, which names only what the caller may decide: the definition, `lifetime`,
+  `enabled`, `notes`, a `rationale` and `dryRun`. An id, origin, author, date, revision, profile or
+  approval is an unknown field. `notes` may hold at most 1,000 Unicode scalars and `rationale` 500;
+  more is `invalidRequest`, checked after the caller's role, and the schema states the same caps
+  as `maxLength`.
 
-Tests: `requestsWithUnknownOrMissingFieldsAreRefused` and `unknownCallsAreUnsupported` in
-`RequestCodingTests.swift`; `malformedRequestEnvelopesAreRefused` and
+Tests: `requestsWithUnknownOrMissingFieldsAreRefused`, `unknownCallsAreUnsupported` and
+`addRuleRefusesWhatACallerMayNotSay` in `RequestCodingTests.swift`; `longTextIsRefusedAtTheCap` in
+`AddRuleTests.swift` and `schemaCapsWhatTheServiceCaps` in `SchemaTests.swift`; `malformedRequestEnvelopesAreRefused` and
 `requestForAnotherAPIVersionIsUnsupported` in `EnvelopeTests.swift`;
 `hostileRequestsGetAnErrorEnvelope` in `PolicyServiceTests.swift`; `noRequestCarriesARuleRecord`
 in `CompatibilityTests.swift`.
@@ -32,19 +38,25 @@ in `CompatibilityTests.swift`.
 A client reads an answer from a newer service as far as it can.
 
 - Fields it does not know are ignored: in the response envelope, the response, every error, the
-  status, the version, the capabilities and a rule record.
-- A status's `filter`, `mode` and `extensionHealth`, and the `requiredRole` of `notPermitted`, are
-  `Open` values: a value the client does not know, or a known kind of value it cannot read, is kept
-  as `unknown` with the JSON as it came, and is written back unchanged.
-- A newer service adds values to `mode`, `extensionHealth` and `requiredRole`; it does not change
-  their type. An unknown value there must be a string. A status whose `mode` or `extensionHealth`
+  status, the version, the capabilities, a rule record, the outcome of a change and a proposal.
+- A status's `filter`, `mode` and `extensionHealth`, the `requiredRole` of `notPermitted`, the
+  `status` and `effect` of a change's outcome, and a proposal's `status` and each of its
+  `changes` are `Open` values: a value the client does not know, or a known kind of value it
+  cannot read, is kept as `unknown` with the JSON as it came, and is written back unchanged.
+- A newer service adds values to `mode`, `extensionHealth`, `requiredRole` and the `status` and
+  `effect` of an outcome or proposal; it does not change their type. An unknown value there must
+  be a string. An outcome whose known `status` lacks the field it names (`rule` for `applied`,
+  `proposal` for `proposed`, `effect` for a dry run) cannot be read. A status whose `mode` or `extensionHealth`
   is a number, object, array, boolean or null cannot be read, and the call fails with
   `undecodableAnswer`; a `notPermitted` error whose `requiredRole` is not a string is
   `unrecognized`, like any error whose details the client cannot read. `filter` may gain forms of
   any shape, so any JSON value there is kept as `unknown`. The schema says the same: an unknown
   `mode`, `extensionHealth` or `requiredRole` is `{"type": "string"}`, an unknown `filter` is `{}`.
 - An error code the client does not know, or a known one whose details it cannot read, becomes
-  `unrecognized` with that code.
+  `unrecognized` with that code. The codes are `notPermitted`, `notFound`, `alreadyExists`,
+  `tooManyProposals`, `invalidRequest`, `unavailable`, `unsupportedVersion` and
+  `unsupportedCall`. A change that needs a person is not an error: it is an answer whose
+  `status` is `proposed`.
 - Call names in `getCapabilities` that the client does not know are skipped.
 - A client reads the error of an envelope before it checks the envelope's version, so a newer
   service's `unsupportedVersion` refusal is reported as such. Any other answer for another version
@@ -70,8 +82,14 @@ rule without a criterion it did not know would show a broader rule than the one 
 rule fails the call that returned it with the client-side error `undecodableAnswer`, the whole call
 and not just that rule; other calls keep working.
 
+A change in a proposal is closed the same way, at every level, its definition included, but it
+does not fail the call: a change with a key or value the client does not know, of any shape, is
+kept as `unknown` as a whole. It is never shown as a smaller change than the one a person would
+approve, and the rest of the proposal still reads.
+
 Tests: `rejectsUnknownKeysInARuleDefinition`, `rejectsMalformedRuleValues` and
-`ignoresUnknownKeysBesideARuleDefinition` in `RuleCodingTests.swift`.
+`ignoresUnknownKeysBesideARuleDefinition` in `RuleCodingTests.swift`;
+`schemaAndDecoderAgreeOnEveryExtension` in `CompatibilityTests.swift` for changes.
 
 ## Rules files
 

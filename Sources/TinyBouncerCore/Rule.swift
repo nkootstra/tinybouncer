@@ -154,7 +154,8 @@ public enum RuleLifetime: Hashable, Sendable {
 }
 
 extension RuleLifetime {
-  var wholeSeconds: RuleLifetime {
+  /// An `until` date cut to whole seconds, as JSON stores it.
+  package var wholeSeconds: RuleLifetime {
     guard case .until(let date) = self else { return self }
     return .until(date.wholeSeconds)
   }

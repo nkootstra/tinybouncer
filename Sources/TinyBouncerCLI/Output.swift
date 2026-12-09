@@ -49,11 +49,12 @@ struct Output {
     case .notPermitted(let role):
       "Not permitted: this needs the \(TerminalText.sanitized(role.shown(\.rawValue))) role and "
         + "tinybouncer runs as an agent, so ask a person to make the change in Tiny Bouncer."
-    case .needsApproval(let proposalID):
-      "Filed as proposal \(proposalID.uuidString): a person must approve it in Tiny Bouncer "
-        + "before it takes effect."
     case .notFound:
       "Not found: nothing has that id, so check it with `tinybouncer rules list`."
+    case .alreadyExists(let ruleID):
+      "Already exists: rule \(ruleID.uuidString) has the same definition, so nothing was added."
+    case .tooManyProposals:
+      "Too many proposals are waiting: ask a person to approve or reject some in Tiny Bouncer."
     case .invalidRequest(let reason):
       "Invalid request (\(TerminalText.sanitized(reason))), so check the command with --help."
     case .unavailable:

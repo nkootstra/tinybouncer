@@ -1,0 +1,89 @@
+import ControlAPI
+import Foundation
+import Synchronization
+import Testing
+import TinyBouncerCore
+import TinyBouncerService
+
+/// A rule definition for the example app reaching `remote`, which tests vary to get distinct
+/// definitions.
+func sampleDefinition(
+  action: RuleAction, remote: RemoteMatch = .domain("example.com")
+) -> RuleDefinition {
+  RuleDefinition(
+    process: .codeID("ABCDE12345/com.example.app"), owner: .me, remote: remote,
+    ports: .only([PortRange(443)]), protocol: .tcp, direction: .outgoing, action: action,
+    priority: .normal)
+}
+
+/// A clock a test moves by hand. Starts with a fraction of a second, so tests see what the
+/// service cuts to whole seconds.
+final class TestClock: Sendable {
+  static let start = Date(timeIntervalSince1970: 1_790_000_000.75)
+  private let current = Mutex(TestClock.start)
+
+  var now: Date { current.withLock { $0 } }
+
+  func advance(by seconds: TimeInterval) {
+    current.withLock { $0 += seconds }
+  }
+
+  func set(_ date: Date) {
+    current.withLock { $0 = date }
+  }
+}
+
+/// Ids 00000000-0000-4000-8000-000000000001, …002 and so on, in the order the service asks.
+final class TestIDs: Sendable {
+  private let issued = Mutex(0)
+
+  static func id(_ number: Int) -> UUID {
+    UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", number))!
+  }
+
+  func next() -> UUID {
+    TestIDs.id(
+      issued.withLock {
+        $0 += 1
+        return $0
+      })
+  }
+}
+
+/// A service with a test clock and ids, and requests sent to it as encoded envelopes, the way a
+/// client sends them.
+struct ServiceUnderTest {
+  let clock = TestClock()
+  let ids = TestIDs()
+  let service: PolicyService
+
+  init(rules: [Rule] = [], proposals: [ProposalRecord] = []) {
+    let clock = clock
+    let ids = ids
+    service = PolicyService(
+      state: PolicyState(
+        rules: rules, proposals: proposals, filter: .running, mode: .alert,
+        extensionHealth: .healthy, productVersion: "0.1.0"),
+      now: { clock.now }, newID: { ids.next() })
+  }
+
+  func send(_ request: ControlRequest, as caller: Caller) async throws -> Result<
+    ControlResponse, ControlError
+  > {
+    let reply = await service.handle(
+      try JSONEncoder().encode(RequestEnvelope(request)), caller: caller)
+    return try JSONDecoder().decode(ResponseEnvelope.self, from: reply).result
+  }
+
+  func send(_ request: ControlRequest, as role: CallerRole) async throws -> Result<
+    ControlResponse, ControlError
+  > {
+    try await send(request, as: Caller(role: role, name: "\(role)-caller"))
+  }
+
+  func rules() async throws -> [Rule] {
+    guard case .success(.rules(let rules)) = try await send(.listRules(RuleQuery()), as: .reader)
+    else { throw ControlError.undecodableAnswer }
+    return rules
+  }
+}

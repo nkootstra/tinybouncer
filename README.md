@@ -18,9 +18,10 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   nothing an agent does bypasses the checks a person faces.
 - **The verdict path stays local.** The filter decides each connection from rules held in memory,
   with no network or disk access, and never waits on an agent or a cloud service.
-- **Agents propose, people approve what widens access.** An agent will be able to read everything
-  and tighten policy on its own, and anything that allows more traffic will become a proposal that
-  a person confirms. Today the Control API has only read calls.
+- **Agents propose, people approve what widens access.** An agent can read everything and tighten
+  policy on its own, and anything that allows more traffic becomes a proposal that a person
+  confirms. The Control API has one write so far, adding a rule, and no command or MCP tool makes
+  it yet.
 
 Traffic data stays on your devices. Tiny Bouncer does not decrypt TLS and has no cloud service.
 
@@ -144,7 +145,7 @@ Exit codes, defined in
 | 1 | Other failure |
 | 2 | Usage error |
 | 3 | Not permitted |
-| 4 | Filed as a proposal that needs a person's approval |
+| 4 | Filed as a proposal that needs a person's approval; reserved for the commands that will make changes, none of which exists yet |
 | 5 | Extension not running |
 
 ## Rules files

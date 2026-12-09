@@ -31,14 +31,14 @@ extension DecodingError {
 /// Stores a date as an ISO 8601 UTC string with second precision, whatever the encoder's
 /// date strategy, so the JSON does not depend on who writes it. The date is cut to whole
 /// seconds when stored, so a value equals itself after a save and load.
-struct WholeSecondDate: Hashable, Sendable, Codable {
-  let date: Date
+package struct WholeSecondDate: Hashable, Sendable, Codable {
+  package let date: Date
 
-  init(_ date: Date) {
+  package init(_ date: Date) {
     self.date = date.wholeSeconds
   }
 
-  init(from decoder: any Decoder) throws {
+  package init(from decoder: any Decoder) throws {
     let container = try decoder.singleValueContainer()
     let text = try container.decode(String.self)
     guard let date = Date(iso8601Text: text) else {
@@ -48,7 +48,7 @@ struct WholeSecondDate: Hashable, Sendable, Codable {
     self.date = date
   }
 
-  func encode(to encoder: any Encoder) throws {
+  package func encode(to encoder: any Encoder) throws {
     var container = encoder.singleValueContainer()
     try container.encode(date.iso8601Text)
   }
@@ -56,7 +56,7 @@ struct WholeSecondDate: Hashable, Sendable, Codable {
 
 extension Date {
   /// Accepts fractional seconds too, for hand-edited files, and drops them.
-  init?(iso8601Text text: String) {
+  package init?(iso8601Text text: String) {
     let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
     guard let date = (try? Date(text, strategy: .iso8601)) ?? (try? fractional.parse(text)) else {
       return nil
@@ -65,9 +65,9 @@ extension Date {
   }
 
   /// Rounded down, as the ISO 8601 format writes it.
-  var wholeSeconds: Date {
+  package var wholeSeconds: Date {
     Date(timeIntervalSinceReferenceDate: timeIntervalSinceReferenceDate.rounded(.down))
   }
 
-  var iso8601Text: String { formatted(.iso8601) }
+  package var iso8601Text: String { formatted(.iso8601) }
 }

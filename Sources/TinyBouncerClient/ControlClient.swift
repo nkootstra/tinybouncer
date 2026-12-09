@@ -53,6 +53,22 @@ public struct ControlClient: Sendable {
     return rule
   }
 
+  /// Adds `rule`, or files it as a proposal for a person when it would widen access and this
+  /// caller may not do that on its own; the outcome's `status` says which. With `dryRun` nothing
+  /// changes and the outcome says what would happen.
+  ///
+  /// Throws `ControlError.alreadyExists` when a rule with the same definition exists, and
+  /// `ControlError.tooManyProposals` when a proposal is needed but too many are waiting.
+  public func addRule(_ rule: NewRule, rationale: String = "", dryRun: Bool = false)
+    async throws(ControlError) -> ChangeOutcome
+  {
+    guard
+      case .change(let outcome) = try await send(
+        .addRule(rule, rationale: rationale, dryRun: dryRun))
+    else { throw .undecodableAnswer }
+    return outcome
+  }
+
   /// Each call reads its own answer, so an answer one call cannot read, such as a rule with a
   /// criterion from a later release, fails that call and leaves the others working. The client
   /// cannot trust the service more than the service trusts it: an answer that is not an envelope,

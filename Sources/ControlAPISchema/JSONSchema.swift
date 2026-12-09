@@ -53,6 +53,13 @@ struct JSONSchema: Sendable {
     return schema
   }
 
+  /// A string of at most `maximum` Unicode scalars, which JSON Schema calls characters.
+  static func string(atMost maximum: Int) -> JSONSchema {
+    var schema = string
+    schema.keywords["maxLength"] = .integer(maximum)
+    return schema
+  }
+
   static func constant(_ value: String) -> JSONSchema {
     JSONSchema(["const": .string(value)])
   }

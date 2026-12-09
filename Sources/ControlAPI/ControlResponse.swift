@@ -15,12 +15,14 @@ public enum ControlResponse: Hashable, Sendable {
   case rules([Rule])
   /// The answer to `getRule`.
   case rule(Rule)
+  /// The answer to `addRule`.
+  case change(ChangeOutcome)
 }
 
 extension ControlResponse: Codable {
   // Visible to the package so the schema module builds one branch per key.
   package enum CodingKeys: String, CodingKey, CaseIterable {
-    case status, version, capabilities, rules, rule
+    case status, version, capabilities, rules, rule, change
   }
 
   /// Ignores keys it does not know; of those it knows, there must be exactly one.
@@ -37,6 +39,7 @@ extension ControlResponse: Codable {
       self = .capabilities(try container.decode(ServiceCapabilities.self, forKey: key))
     case .rules: self = .rules(try container.decode([Rule].self, forKey: key))
     case .rule: self = .rule(try container.decode(Rule.self, forKey: key))
+    case .change: self = .change(try container.decode(ChangeOutcome.self, forKey: key))
     }
   }
 
@@ -48,6 +51,7 @@ extension ControlResponse: Codable {
     case .capabilities(let capabilities): try container.encode(capabilities, forKey: .capabilities)
     case .rules(let rules): try container.encode(rules, forKey: .rules)
     case .rule(let rule): try container.encode(rule, forKey: .rule)
+    case .change(let outcome): try container.encode(outcome, forKey: .change)
     }
   }
 }

@@ -1,6 +1,7 @@
 import ControlAPI
 import Foundation
 import Testing
+import TinyBouncerCore
 import TinyBouncerService
 
 private let state = PolicyState(
@@ -15,6 +16,7 @@ private func sampleRequest(for call: ControlCall) -> ControlRequest {
   case .getCapabilities: .getCapabilities
   case .listRules: .listRules(RuleQuery())
   case .getRule: .getRule(id: UUID())
+  case .addRule: .addRule(NewRule(definition: sampleDefinition(action: .deny)))
   }
 }
 
@@ -38,9 +40,8 @@ private func send(_ request: ControlRequest, as role: CallerRole) async throws -
   try await send(JSONEncoder().encode(RequestEnvelope(request)), as: role)
 }
 
-/// No call needs more than `reader` yet, so today every cell is permitted. The expectation is
-/// computed from each call's minimum role, so this starts checking real denials as soon as a call
-/// needs more.
+/// The expectation is computed from each call's minimum role, so a reader is refused `addRule`
+/// here before the service looks at the rule.
 @Test(arguments: ControlCall.allCases, CallerRole.allCases)
 func serviceAnswersExactlyTheRolesACallPermits(call: ControlCall, role: CallerRole) async throws {
   let result = try await send(sampleRequest(for: call), as: role)

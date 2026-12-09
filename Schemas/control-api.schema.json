@@ -7,7 +7,8 @@
         "getVersion",
         "getCapabilities",
         "listRules",
-        "getRule"
+        "getRule",
+        "addRule"
       ],
       "type": "string"
     },
@@ -32,6 +33,59 @@
         "calls"
       ],
       "type": "object"
+    },
+    "ChangeEffect": {
+      "description": "Whether a change can only take traffic away or may let more through.",
+      "enum": [
+        "tightening",
+        "widening"
+      ],
+      "type": "string"
+    },
+    "ChangeOutcome": {
+      "description": "What the service did with a requested change: the rule when applied, the proposal when proposed, the effect for a dry run.",
+      "properties": {
+        "effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangeEffect"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "proposal": {
+          "$ref": "#/$defs/Proposal"
+        },
+        "rule": {
+          "$ref": "#/$defs/Rule"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangeStatus"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "type": "object"
+    },
+    "ChangeStatus": {
+      "description": "Whether a change was made or filed as a proposal, or would be in a dry run.",
+      "enum": [
+        "applied",
+        "proposed",
+        "wouldApply",
+        "wouldPropose"
+      ],
+      "type": "string"
     },
     "ControlError": {
       "anyOf": [
@@ -59,27 +113,39 @@
           "type": "object"
         },
         {
-          "description": "The change was filed as a proposal for a person to approve.",
+          "description": "The item the request names does not exist.",
           "properties": {
             "code": {
-              "const": "needsApproval"
+              "const": "notFound"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A rule with the same definition already exists.",
+          "properties": {
+            "code": {
+              "const": "alreadyExists"
             },
-            "proposalID": {
+            "ruleID": {
               "format": "uuid",
               "type": "string"
             }
           },
           "required": [
             "code",
-            "proposalID"
+            "ruleID"
           ],
           "type": "object"
         },
         {
-          "description": "The item the request names does not exist.",
+          "description": "As many proposals as the service keeps are waiting for a person.",
           "properties": {
             "code": {
-              "const": "notFound"
+              "const": "tooManyProposals"
             }
           },
           "required": [
@@ -230,6 +296,39 @@
       ],
       "type": "string"
     },
+    "PolicyChange": {
+      "description": "One change to the policy, every key written. Closed like a rule definition: a client reads a change with a key or value it does not know as unknown, whole.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "definition": {
+              "$ref": "#/$defs/RuleDefinition"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "kind": {
+              "const": "addRule"
+            },
+            "lifetime": {
+              "$ref": "#/$defs/RuleLifetime"
+            },
+            "notes": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "definition",
+            "enabled",
+            "kind",
+            "lifetime",
+            "notes"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "PortMatch": {
       "description": "The remote ports a rule covers.",
       "oneOf": [
@@ -279,6 +378,77 @@
           "type": "object"
         }
       ]
+    },
+    "Proposal": {
+      "description": "Changes that widen access, waiting for a person to approve or reject them, all together.",
+      "properties": {
+        "changes": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/PolicyChange"
+              },
+              {}
+            ]
+          },
+          "type": "array"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "expiresAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "requestedBy": {
+          "type": "string"
+        },
+        "resolvedAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "resolvedBy": {
+          "type": "string"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProposalStatus"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "changes",
+        "rationale",
+        "requestedBy",
+        "status",
+        "createdAt",
+        "expiresAt"
+      ],
+      "type": "object"
+    },
+    "ProposalStatus": {
+      "description": "Where a proposal stands.",
+      "enum": [
+        "pending",
+        "approved",
+        "rejected",
+        "expired"
+      ],
+      "type": "string"
     },
     "ProtocolMatch": {
       "description": "The IP protocol a rule covers.",
@@ -411,6 +581,39 @@
             "id"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "addRule"
+            },
+            "definition": {
+              "$ref": "#/$defs/RuleDefinition"
+            },
+            "dryRun": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "lifetime": {
+              "$ref": "#/$defs/RuleLifetime"
+            },
+            "notes": {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            "rationale": {
+              "maxLength": 500,
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "definition"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -489,6 +692,17 @@
           },
           "required": [
             "rule"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "change": {
+              "$ref": "#/$defs/ChangeOutcome"
+            }
+          },
+          "required": [
+            "change"
           ],
           "type": "object"
         }
