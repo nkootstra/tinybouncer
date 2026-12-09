@@ -97,7 +97,7 @@ every pull request.
 | --- | --- |
 | `make check` | Lint, check the shipping executables' dependencies, build with warnings as errors, run the tests |
 | `make format` | Apply `swift format` to `Package.swift`, `Sources`, `Tests` and `Apps` |
-| `make app` | Build the app and the system extension in `Apps/` unsigned, to check that they compile (macOS only) |
+| `make app` | Build the app and the system extension in `Apps/` unsigned, to check that they compile (macOS only; CI runs it on macOS) |
 | `make app-signed` | Build them signed for development with your team; see [Run the development build](#run-the-development-build) |
 | `make schema` | Regenerate the JSON Schemas in `Schemas/` after a change to the Control API or the rules file format |
 | `make hooks` | Install a pre-push hook that runs `make check` |
