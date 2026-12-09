@@ -92,6 +92,7 @@ private let golden = URL(filePath: #filePath).deletingLastPathComponent()
 /// A Control API error is a tool result the agent can read, not a protocol error.
 @Test(arguments: [
   (ControlError.unavailable, "unavailable", "not running"),
+  (.storeUnavailable, "storeUnavailable", "cannot save changes"),
   (.notPermitted(requiredRole: .known(.editor)), "notPermitted", "editor"),
   (
     .notPermitted(requiredRole: .unknown(.string("auditor"))), "notPermitted",

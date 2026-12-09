@@ -510,6 +510,18 @@
           "type": "object"
         },
         {
+          "description": "The service is running but cannot save changes, so it made none.",
+          "properties": {
+            "code": {
+              "const": "storeUnavailable"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
           "description": "The request was for an API version this service does not speak.",
           "properties": {
             "code": {

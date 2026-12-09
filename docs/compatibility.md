@@ -81,7 +81,9 @@ A client reads an answer from a newer service as far as it can.
 - An error code the client does not know, or a known one whose details it cannot read, becomes
   `unrecognized` with that code. The codes are `notPermitted`, `notFound`, `alreadyExists`,
   `revisionConflict`, `tooManyProposals`, `notPending`, `invalidRequest`, `unavailable`,
-  `unsupportedVersion` and `unsupportedCall`. A change that needs a person is not an error: it is an answer whose
+  `storeUnavailable`, `unsupportedVersion` and `unsupportedCall`. `unavailable` means the
+  extension is not running; `storeUnavailable` means it is running but cannot save changes, so a
+  write changed nothing while reads still answer. A change that needs a person is not an error: it is an answer whose
   `status` is `proposed`.
 - Call names in `getCapabilities` that the client does not know are skipped.
 - A client reads the error of an envelope before it checks the envelope's version, so a newer

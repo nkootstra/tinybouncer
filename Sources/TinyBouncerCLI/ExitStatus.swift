@@ -15,7 +15,8 @@ enum ExitStatus {
     case .notPermitted: 3
     case .unavailable: 5
     case .notFound, .alreadyExists, .revisionConflict, .tooManyProposals, .notPending,
-      .invalidRequest, .unsupportedVersion, .unsupportedCall, .unrecognized, .undecodableAnswer:
+      .invalidRequest, .storeUnavailable, .unsupportedVersion, .unsupportedCall, .unrecognized,
+      .undecodableAnswer:
       failure
     }
   }

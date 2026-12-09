@@ -27,6 +27,8 @@ public enum ControlError: Error, Hashable, Sendable {
   case invalidRequest(reason: String)
   /// The system extension that serves the Control API is not running.
   case unavailable
+  /// The service is running but cannot save changes, so it made none: reads still answer.
+  case storeUnavailable
   /// The request was written for an API version this service does not speak; `supported` lists
   /// the versions it does.
   case unsupportedVersion(requested: Int, supported: [Int])
@@ -48,7 +50,7 @@ extension ControlError: Codable {
   package enum Code: String, Codable, CaseIterable {
     case notPermitted, notFound, alreadyExists, revisionConflict, tooManyProposals, notPending
     case invalidRequest
-    case unavailable, unsupportedVersion, unsupportedCall
+    case unavailable, storeUnavailable, unsupportedVersion, unsupportedCall
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -88,6 +90,8 @@ extension ControlError: Codable {
       self = .invalidRequest(reason: try container.decode(String.self, forKey: .reason))
     case .unavailable:
       self = .unavailable
+    case .storeUnavailable:
+      self = .storeUnavailable
     case .unsupportedVersion:
       self = .unsupportedVersion(
         requested: try container.decode(Int.self, forKey: .requested),
@@ -121,6 +125,8 @@ extension ControlError: Codable {
       try container.encode(reason, forKey: .reason)
     case .unavailable:
       try container.encode(Code.unavailable, forKey: .code)
+    case .storeUnavailable:
+      try container.encode(Code.storeUnavailable, forKey: .code)
     case .unsupportedVersion(let requested, let supported):
       try container.encode(Code.unsupportedVersion, forKey: .code)
       try container.encode(requested, forKey: .requested)

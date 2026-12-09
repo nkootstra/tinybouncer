@@ -121,7 +121,7 @@ public actor PolicyService {
         try store.commit(changes)
       } catch {
         next = state
-        result = .failure(.unavailable)
+        result = .failure(.storeUnavailable)
         if !changedSomethingOfItsOwn {
           var unchanged = state
           let again = answer(
