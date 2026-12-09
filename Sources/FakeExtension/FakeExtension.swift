@@ -30,6 +30,18 @@ extension ControlClient {
     fake(kind.fakeCaller(session: UUID()), state: state)
   }
 
+  /// A client of a fake extension in this process serving `state`, which answers `kind` as
+  /// `kind.fakeCaller(session:)`, with `role` instead of its own when one is given: what
+  /// `tinybouncer-demo --as` asks for. The real extension decides the role from the connecting
+  /// process; nothing can ask it for one.
+  public static func fake(_ kind: CallerKind, role: CallerRole?, state: PolicyState = .demo)
+    -> ControlClient
+  {
+    var caller = kind.fakeCaller(session: UUID())
+    if let role { caller.role = role }
+    return fake(caller, state: state)
+  }
+
   /// A client of a fake extension in this process serving `state`, which answers as `caller`.
   public static func fake(_ caller: Caller, state: PolicyState = .demo) -> ControlClient {
     ControlClient(

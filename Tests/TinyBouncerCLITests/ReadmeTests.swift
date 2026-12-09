@@ -86,8 +86,8 @@ private func readmeCommands() throws -> [ReadmeCommand] {
 }
 
 /// A renamed command or flag in the README fails here instead of on a reader's machine, and so
-/// does an example that no longer ends the way the README says. Each line gets a demo service of
-/// its own, as each run of `tinybouncer-demo` does.
+/// does an example that no longer ends the way the README says. Each `tinybouncer-demo` line gets
+/// what the executable makes: a demo service of its own, with the role `--as` asks for.
 @Test func readmeExamplesExitAsDocumented() async throws {
   let commands = try readmeCommands()
   #expect(commands.contains { $0.tool == .demo && $0.arguments == ["status"] })
@@ -95,10 +95,10 @@ private func readmeCommands() throws -> [ReadmeCommand] {
   // At least one example files a proposal, so the annotation is exercised.
   #expect(commands.contains { $0.exitCode == 4 })
   for command in commands {
-    let isDemo = command.tool == .demo
+    let shipping: @Sendable (ClientNeed) -> ControlClient = { _ in noExtension }
     let outcome = await invoke(
       command.arguments, tool: command.tool,
-      client: isDemo ? ControlClient.fake(.cli) : noExtension)
+      clients: command.tool == .demo ? demoClients : shipping)
     #expect(outcome.exitCode == command.exitCode, "\(command): \(outcome.stderr)")
   }
 }
