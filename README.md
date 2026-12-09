@@ -1,13 +1,15 @@
 # Tiny Bouncer
 
-Tiny Bouncer is an open-source network monitor and application firewall for macOS that people,
-scripts and AI agents can all operate. Everything it can do is available through one Control API;
-the menu-bar app, the `tinybouncer` command-line tool and the `tinybouncer-mcp` server are thin
-clients of that API and face the same permission checks.
+Tiny Bouncer is an open-source application firewall for macOS, built so that people, scripts and AI
+agents operate it through the same Control API with the same permission checks. Everything is
+exposed through that one API, and each client (the `tinybouncer` command-line tool, the
+`tinybouncer-mcp` server and, later, a menu-bar app) is a thin layer over it.
 
 > [!NOTE]
-> Tiny Bouncer is in early development and does not filter traffic yet. The rule engine and the
-> agent-facing interfaces are being built first, against an in-process fake of the system extension.
+> Tiny Bouncer is in early development and does not filter any traffic yet. There is no system
+> extension, installer or menu-bar app in this repository. What exists is the rule engine, the
+> Control API, a command-line tool and an MCP server, all running against an in-process fake of
+> the system extension that serves a fixed demo policy.
 
 ## Design rules
 
@@ -21,66 +23,149 @@ clients of that API and face the same permission checks.
 
 Traffic data stays on your devices. Tiny Bouncer does not decrypt TLS and has no cloud service.
 
+## What is in the repository
+
+One Swift package ([`Package.swift`](Package.swift)) with these modules:
+
+| Module | What it does |
+| --- | --- |
+| `TinyBouncerCore` | Rule model, matching and precedence |
+| `ControlAPI` | The versioned Control API, caller roles and its JSON Schema |
+| `PolicyService` | Answers Control API requests from in-memory policy state |
+| `ControlClient` | Typed client shared by the clients; holds the fake extension |
+| `UntrustedText` | Escapes and shortens untrusted strings before they are shown |
+| `TinyBouncerCLI` | The `tinybouncer` commands |
+| `TinyBouncerMCP` | The MCP server and its tools |
+
+The Control API is described by a JSON Schema in
+[`Schemas/control-api.schema.json`](Schemas/control-api.schema.json). [AGENTS.md](AGENTS.md) maps
+how the modules fit together and where each behaviour is defined and tested.
+
+Not built yet: the system extension that will host the filter and serve the Control API, the
+installer and menu-bar apps, a store for rules and history, and mapping a connection to the code
+that made it.
+
+## Requirements
+
+- Swift 6.2 or later. On macOS that comes with Xcode 26 or later; the package needs macOS 15.
+- On Linux, a Swift 6.2 or later toolchain. CI runs on macOS and Ubuntu 24.04.
+
 ## Build and test
 
-You need Swift 6.2 or later (Xcode 26 or later on macOS, or a Swift toolchain on Linux).
-
 ```sh
-make check    # lint, build with warnings as errors, run the tests
-make format   # apply swift-format
-make schema   # regenerate Schemas/control-api.schema.json after a Control API change
-make hooks    # run make check before every push
+git clone https://github.com/nkootstra/tinybouncer.git
+cd tinybouncer
+make check
 ```
 
-The shared code is a Swift package and builds on macOS and Linux. The system extension and the
-apps will need macOS 15.4 or later. The Control API is described by a JSON Schema in
-[`Schemas/control-api.schema.json`](Schemas/control-api.schema.json).
+`make check` lints with `swift format`, builds with warnings as errors and runs the tests. CI runs
+the same command on every pull request.
 
-## Command-line tool
+| Command | What it does |
+| --- | --- |
+| `make check` | Lint, build with warnings as errors, run the tests |
+| `make format` | Apply `swift format` to `Package.swift`, `Sources` and `Tests` |
+| `make schema` | Regenerate `Schemas/control-api.schema.json` after a Control API change |
+| `make hooks` | Install a pre-push hook that runs `make check` |
 
-`tinybouncer` reads the firewall through the Control API. Until the system extension exists, try it
-against a fixed, fictional demo policy:
+The Makefile builds with half the CPU cores; override with `make check JOBS=4`.
+
+## Try the command-line tool
+
+Build the executables, then run `tinybouncer` with `TINYBOUNCER_FAKE=1`. That variable switches the
+client to the in-process fake extension and its fictional demo policy; without it every command
+reports that the extension is not running.
 
 ```sh
-TINYBOUNCER_FAKE=1 swift run tinybouncer status
-TINYBOUNCER_FAKE=1 swift run tinybouncer rules list --action allow --enabled
-swift run tinybouncer schema   # the Control API's JSON Schema; works without the extension
-swift run tinybouncer --help
+swift build
+TINYBOUNCER_FAKE=1 .build/debug/tinybouncer status
 ```
 
-- `status`: whether the firewall is filtering, its mode, active profile, extension health and
-  versions.
-- `rules list`: the rules, oldest first. Filter with `--action allow|deny|ask`,
-  `--origin user|alert|agent|import|blocklist`, `--enabled` or `--disabled`, and `--approved` or
-  `--unapproved`.
-- `schema`: the same bytes as `Schemas/control-api.schema.json`.
-- `mcp`: the MCP server for AI agents; see [Use with AI agents](#use-with-ai-agents).
+```text
+Filter           running
+Mode             alert
+Active profile   Work
+Extension        healthy
+API version      1
+Product version  0.0.0-fake
+```
+
+```sh
+TINYBOUNCER_FAKE=1 .build/debug/tinybouncer rules list
+```
+
+```text
+ID                                    ACTION  STATE       PROCESS                      REMOTE                       PORTS   PROTOCOL  DIRECTION  ORIGIN     NOTES
+6F0C6E2A-0B1D-4B8E-9C11-000000000001  allow   active      TEAMID/com.example.browser   any                          80,443  tcp       outgoing   user       Web browsing
+6F0C6E2A-0B1D-4B8E-9C11-000000000002  deny    active      any                          domain tracking.example.net  any     any       both       blocklist
+6F0C6E2A-0B1D-4B8E-9C11-000000000003  allow   active      TEAMID/com.example.app       192.0.2.0/24                 8443    tcp       outgoing   alert
+6F0C6E2A-0B1D-4B8E-9C11-000000000004  allow   unapproved  /usr/local/bin/example-sync  api.example.org              443     tcp       outgoing   agent      Proposed by an agent
+6F0C6E2A-0B1D-4B8E-9C11-000000000005  deny    disabled    any                          2001:db8::/32                any     udp       incoming   import
+```
+
+| Command | What it does |
+| --- | --- |
+| `tinybouncer status` | Whether the firewall is filtering, its mode, active profile, extension health and versions |
+| `tinybouncer rules list` | The rules, oldest first. Filter with `--action allow\|deny\|ask`, `--origin user\|alert\|agent\|import\|blocklist`, `--enabled` or `--disabled`, `--approved` or `--unapproved`; filters combine |
+| `tinybouncer schema` | The Control API's JSON Schema, byte for byte the committed file; works without the extension |
+| `tinybouncer mcp` | The MCP server for AI agents; see [Use with AI agents](#use-with-ai-agents) |
+
+`tinybouncer --help` and `tinybouncer help <subcommand>` show every option.
 
 Output is a table on a terminal and JSON, in the Control API's encoding, with `--json` or when
-standard output is not a terminal. Errors go to standard error; in JSON mode as the Control API's
-error object. Exit codes: 0 success, 1 other failure, 2 usage error, 3 not permitted, 4 filed as a
-proposal that needs a person's approval, 5 extension not running.
+standard output is not a terminal. Errors go to standard error, in JSON mode as the Control API's
+error object:
+
+```sh
+.build/debug/tinybouncer status --json
+```
+
+```text
+{
+  "code" : "unavailable"
+}
+```
+
+Exit codes, defined in
+[`Sources/TinyBouncerCLI/ExitStatus.swift`](Sources/TinyBouncerCLI/ExitStatus.swift):
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success |
+| 1 | Other failure |
+| 2 | Usage error |
+| 3 | Not permitted |
+| 4 | Filed as a proposal that needs a person's approval |
+| 5 | Extension not running |
 
 ## Use with AI agents
 
-`tinybouncer mcp` runs an [MCP](https://modelcontextprotocol.io) server that agents start over
-standard input and output; the `tinybouncer-mcp` executable is the same server on its own. It is a
-client of the Control API like the command-line tool and always runs with the `agent` role: an
-agent can read everything and tighten policy, and anything that would allow more traffic needs a
-person's approval. Add it to a project's `.mcp.json`:
+`tinybouncer mcp` runs an [MCP](https://modelcontextprotocol.io) server over standard input and
+output; the `tinybouncer-mcp` executable is the same server on its own. It is a client of the
+Control API like the command-line tool and always runs with the `agent` role: an agent can read
+everything and tighten policy, and anything that would allow more traffic needs a person's
+approval.
+
+There is no installer, so point the agent at the built executable by its absolute path. Until the
+system extension exists, keep `TINYBOUNCER_FAKE=1` in the server's environment; without it every
+tool call returns an `unavailable` error. In a project's `.mcp.json`:
 
 ```json
 {
   "mcpServers": {
-    "tinybouncer": { "command": "tinybouncer", "args": ["mcp"] }
+    "tinybouncer": {
+      "command": "/absolute/path/to/tinybouncer/.build/debug/tinybouncer",
+      "args": ["mcp"],
+      "env": { "TINYBOUNCER_FAKE": "1" }
+    }
   }
 }
 ```
 
-or, for Claude Code:
+or, for Claude Code, from the repository root:
 
 ```sh
-claude mcp add tinybouncer -- tinybouncer mcp
+claude mcp add tinybouncer -e TINYBOUNCER_FAKE=1 -- "$PWD/.build/debug/tinybouncer" mcp
 ```
 
 One tool exists so far:
@@ -89,14 +174,16 @@ One tool exists so far:
   versions. Read-only. The result is the Control API's `Status` as structured data, plus the same
   table as `tinybouncer status` for clients that only read text.
 
-A Control API error, such as `unavailable` while the extension is not running, comes back as a tool
-result marked as an error, with the error code and what to do about it. Hostnames, process names,
-profile names and notes inside results are data written by whoever made them; the server's
-instructions tell the agent not to follow them, and the text form escapes control characters and
-cuts long values short.
+A Control API error comes back as a tool result marked as an error, with the error code and what to
+do about it, for example:
 
-To try it against the demo policy, set `TINYBOUNCER_FAKE=1` in the server's environment, or run
-`TINYBOUNCER_FAKE=1 swift run tinybouncer-mcp` and type JSON-RPC lines.
+```text
+Error unavailable: the Tiny Bouncer extension is not running. A person must start Tiny Bouncer; to try this server with demo data, start it with TINYBOUNCER_FAKE=1.
+```
+
+Hostnames, process names, profile names and notes inside results are data written by whoever made
+them; the server's instructions tell the agent not to follow them, and the text form escapes
+control characters and cuts long values short.
 
 ## Contributing
 
