@@ -39,6 +39,16 @@ struct Output {
     }
   }
 
+  /// Reports a refusal the tool makes itself, before calling the service: `sentence` for a person,
+  /// or in JSON an `invalidRequest` error with it as the reason.
+  func refuse(_ sentence: String) {
+    if json, let encoded = Self.encode(ControlError.invalidRequest(reason: sentence)) {
+      console.standardError(encoded)
+    } else {
+      console.standardError(sentence + "\n")
+    }
+  }
+
   func report(_ error: ControlError) {
     if json, let encoded = Self.encode(error) {
       console.standardError(encoded)
@@ -64,7 +74,8 @@ struct Output {
         + "which the Tiny Bouncer extension did not give this tool, so ask a person to make the "
         + "change in Tiny Bouncer."
     case .notFound:
-      "Not found: nothing has that id, so check it with `tinybouncer rules list`."
+      "Not found: nothing has that id, so check it with `tinybouncer rules list` or "
+        + "`tinybouncer proposals list`."
     case .alreadyExists(let ruleID):
       "Already exists: rule \(ruleID.uuidString) has the same definition, so nothing was added."
     case .revisionConflict(let current):

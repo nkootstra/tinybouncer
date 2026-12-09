@@ -28,6 +28,34 @@ enum RuleText {
     return TerminalText.table([header] + rules.map(row))
   }
 
+  /// A rule a change would add, as a table under the columns of `rules list` it has, with the
+  /// owner and lifetime besides: a person approving it sees every field that decides traffic.
+  static func table(_ rule: NewRule) -> String {
+    let definition = rule.definition
+    return TerminalText.table([
+      [
+        "ACTION", "PRIORITY", "STATE", "PROCESS", "OWNER", "REMOTE", "TRAFFIC", "LIFETIME",
+        "NOTES",
+      ],
+      [
+        definition.action.rawValue, priority(definition), state(enabled: rule.enabled),
+        process(of: definition), definition.owner.rawValue, remote(definition.remote),
+        traffic(of: definition), lifetime(rule.lifetime), rule.notes,
+      ],
+    ])
+  }
+
+  /// A definition on its own, as an update would set it: every criterion.
+  static func table(_ definition: RuleDefinition) -> String {
+    TerminalText.table([
+      ["ACTION", "PRIORITY", "PROCESS", "OWNER", "REMOTE", "TRAFFIC"],
+      [
+        definition.action.rawValue, priority(definition), process(of: definition),
+        definition.owner.rawValue, remote(definition.remote), traffic(of: definition),
+      ],
+    ])
+  }
+
   /// Every field of a rule, one per line, for `rules show`: the revision a write must name, and
   /// the owner and lifetime the list leaves out.
   static func detail(_ rule: Rule) -> String {
