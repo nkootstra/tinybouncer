@@ -3,7 +3,7 @@
 Open-source macOS application firewall. People, scripts and AI agents control it through one
 Control API; the `tinybouncer` CLI and the `tinybouncer-mcp` server, and later the menu-bar app,
 are thin clients of it. It filters no traffic yet: the system extension, the installer and
-menu-bar apps, Identity (flow to code identity) and the store's tables are planned and do not exist.
+menu-bar apps, Identity (flow to code identity) and the store's history tables are planned and do not exist.
 
 ## Modules (`Package.swift`)
 
@@ -26,7 +26,8 @@ menu-bar apps, Identity (flow to code identity) and the store's tables are plann
 - TinyBouncerMCP: the MCP server; each tool is a `ToolDefinition` wrapping one Control API call.
   Served by `tinybouncer-mcp`, `tinybouncer mcp` and `tinybouncer-demo mcp`; always role `agent`.
 - TinyBouncerStore: hardened connections to the OS SQLite (`CSQLite`, `CSQLiteShim`), file checks,
-  migrations. No tables yet; nothing uses it. Builds on Linux with `libsqlite3-dev`.
+  migrations, and `SQLitePolicyStore`, the policy service's store; nothing running uses it yet.
+  Builds on Linux with `libsqlite3-dev`.
 
 The shipping executables (`tinybouncer`, `tinybouncer-mcp`) never link FakeExtension,
 TinyBouncerService or TinyBouncerStore; `make shipping` enforces it.
@@ -86,7 +87,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - README `sh` blocks: `TinyBouncerCLITests/ReadmeTests.swift` runs each line: `tinybouncer-demo`
   exits 0 or the code a trailing `# exits N` gives, `tinybouncer` exits 5
 - MCP tools and server: `TinyBouncerMCP` → `MCPContractTests`, golden `Golden/tools-list.json`
-- Store: `TinyBouncerStore` → `TinyBouncerStoreTests`
+- Store: `TinyBouncerStore` → `TinyBouncerStoreTests`; rules, proposals and audit tables:
+  `SQLitePolicyStore.swift` → `PolicyStoreTests.swift`
 - Public type names: `NameClashTests`, which does not compile on a clash
 
 ## Rules that must hold

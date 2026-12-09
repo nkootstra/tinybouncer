@@ -1,0 +1,322 @@
+import ControlAPI
+import Foundation
+import Testing
+import TinyBouncerCore
+import TinyBouncerService
+import TinyBouncerStore
+
+private let start = Date(timeIntervalSince1970: 1_790_000_000)
+
+private func id(_ number: Int) -> UUID {
+  UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", number))!
+}
+
+private func definition(_ action: RuleAction, host: String) -> RuleDefinition {
+  RuleDefinition(
+    process: .codeID("ABCDE12345/com.example.app"), owner: .me, remote: .host(DNSName(host)),
+    ports: .only([PortRange(443)]), protocol: .tcp, direction: .outgoing, action: action,
+    priority: .normal)
+}
+
+private func rule(_ number: Int, _ action: RuleAction, createdAt: Date = start) -> Rule {
+  Rule(
+    id: id(number), definition: definition(action, host: "host\(number).example.com"),
+    lifetime: .forever, enabled: true, origin: .user, notes: "Rule \(number)",
+    createdBy: "person", createdAt: createdAt)
+}
+
+/// A caller with every tier of identity filled in.
+private let agent = Caller(
+  role: .agent,
+  identity: CallerIdentity(
+    kind: .mcp, name: "example-agent", session: id(500),
+    user: CallerIdentity.User(id: 501, name: "someone"),
+    code: CallerIdentity.Code(
+      codeID: "TEAMID/org.example.agent", signingID: "org.example.agent", teamID: "TEAMID",
+      cdhash: "0123456789abcdef0123456789abcdef01234567"),
+    observed: CallerIdentity.Observed(
+      path: "/usr/local/bin/example-agent", pid: 4243,
+      launchedBy: [CallerIdentity.Executable(codeID: "TEAMID/com.example.shell", path: "/bin/sh")],
+      terminal: false)))
+private let person = Caller(
+  role: .editor, identity: CallerIdentity(kind: .cli, name: "person", session: id(501)))
+
+private func proposal(_ number: Int, _ change: PolicyChange) -> ProposalRecord {
+  ProposalRecord(
+    id: id(number), changes: [change], rationale: "Because \(number)", requester: agent,
+    createdAt: start, expiresAt: start + Proposal.lifetime)
+}
+
+private let firstCommit = PolicyCommit(
+  addedRules: [rule(2, .allow), rule(1, .deny), rule(3, .allow, createdAt: start - 60)],
+  addedProposals: [
+    proposal(11, .addRule(NewRule(definition: definition(.allow, host: "new.example.com")))),
+    proposal(12, .removeRule(id: id(1), ifRevision: 1)),
+    proposal(
+      13,
+      .updateRule(
+        id: id(2), ifRevision: 1,
+        set: RuleUpdate(
+          definition: definition(.deny, host: "host2.example.com"), lifetime: .until(start + 60),
+          enabled: false, notes: "Changed"))),
+  ],
+  appendedAudit: [
+    AuditEntry(
+      id: id(21), at: start, actor: AuditActor(identity: person.identity, role: .editor),
+      action: .addRule, result: .applied, ruleID: id(1), after: rule(1, .deny)),
+    AuditEntry(
+      id: id(22), at: start,
+      actor: AuditActor(
+        identity: agent.identity, role: .agent,
+        claimedClient: ClaimedClient(name: "Example Agent", version: "1.0")),
+      action: .addRule, result: .proposed, proposalID: id(11)),
+  ])
+
+private func secondCommit() -> PolicyCommit {
+  var updated = rule(2, .allow)
+  updated.enabled = false
+  updated.revision = 2
+  var approved = proposal(11, firstCommit.addedProposals[0].changes[0])
+  approved.resolve(as: .approved, by: "person", at: start + 30)
+  return PolicyCommit(
+    addedRules: [rule(4, .allow, createdAt: start + 30)], updatedRules: [updated],
+    removedRuleIDs: [id(1)], updatedProposals: [approved],
+    appendedAudit: [
+      AuditEntry(
+        id: id(23), at: start + 30, actor: AuditActor(identity: person.identity, role: .editor),
+        action: .updateRule, result: .applied, ruleID: id(2), before: rule(2, .allow),
+        after: updated),
+      // Recorded after the entries above with a clock set back: the log keeps the order of
+      // recording.
+      AuditEntry(
+        id: id(24), at: start - 3600, actor: .service(session: id(502)), action: .expireProposal,
+        result: .expired, proposalID: id(12)),
+    ])
+}
+
+extension ProposalRecord {
+  fileprivate mutating func resolve(as status: ProposalStatus, by name: String, at date: Date) {
+    self = ProposalRecord(
+      id: id, changes: changes, rationale: rationale, requester: requester, createdAt: createdAt,
+      expiresAt: expiresAt, status: status, resolvedBy: name, resolvedAt: date)
+  }
+}
+
+/// What the two commits leave, in the order a load gives it: rules and proposals by creation
+/// and then id, the audit log in the order of recording.
+private func expectedAfterBothCommits() -> StoredPolicy {
+  let second = secondCommit()
+  return StoredPolicy(
+    rules: [rule(3, .allow, createdAt: start - 60), second.updatedRules[0], second.addedRules[0]],
+    proposals: [second.updatedProposals[0]] + firstCommit.addedProposals.dropFirst(),
+    audit: firstCommit.appendedAudit + second.appendedAudit)
+}
+
+private func path(in directory: URL) -> String {
+  directory.appendingPathComponent("policy.sqlite").path
+}
+
+@Test func everyRecordKindSurvivesReopening() throws {
+  try withTemporaryDirectory { directory throws in
+    do {
+      let store = SQLitePolicyStore(at: path(in: directory))
+      #expect(try store.load() == StoredPolicy())
+      try store.commit(firstCommit)
+      try store.commit(secondCommit())
+      #expect(try store.load() == expectedAfterBothCommits())
+    }
+    let reopened = SQLitePolicyStore(at: path(in: directory))
+    let loaded = try reopened.load()
+    #expect(loaded == expectedAfterBothCommits())
+    #expect(try reopened.load() == loaded, "a second load gave another order")
+  }
+}
+
+/// What each commit adds to the second, making it fail after the rest of it went through.
+private let failingParts: [(String, PolicyCommit)] = [
+  ("removes a rule that is not there", PolicyCommit(removedRuleIDs: [id(99)])),
+  ("updates a rule that is not there", PolicyCommit(updatedRules: [rule(99, .deny)])),
+  ("adds a rule that is there", PolicyCommit(addedRules: [rule(3, .allow)])),
+  (
+    "updates a proposal that is not there",
+    PolicyCommit(updatedProposals: [proposal(99, .removeRule(id: id(3), ifRevision: 1))])
+  ),
+  ("appends an entry that is there", PolicyCommit(appendedAudit: [firstCommit.appendedAudit[0]])),
+]
+
+@Test(arguments: failingParts)
+func aFailingCommitKeepsNothing(name: String, failing: PolicyCommit) throws {
+  try withTemporaryDirectory { directory throws in
+    let store = SQLitePolicyStore(at: path(in: directory))
+    try store.commit(firstCommit)
+    let before = try store.load()
+    var commit = secondCommit()
+    commit.removedRuleIDs += failing.removedRuleIDs
+    commit.updatedRules += failing.updatedRules
+    commit.addedRules += failing.addedRules
+    commit.updatedProposals += failing.updatedProposals
+    commit.appendedAudit += failing.appendedAudit
+    #expect(throws: (any Error).self) { try store.commit(commit) }
+    #expect(try store.load() == before)
+    #expect(try SQLitePolicyStore(at: path(in: directory)).load() == before)
+    // The connection is usable again.
+    try store.commit(secondCommit())
+    #expect(try store.load() == expectedAfterBothCommits())
+  }
+}
+
+/// SQL a damaged or tampered file could hold, and the row a load must name.
+private let tamperings: [(String, String, UUID)] = [
+  ("UPDATE rules SET record = '{' WHERE id = '\(id(2).uuidString)'", "rules", id(2)),
+  ("UPDATE rules SET revision = 7 WHERE id = '\(id(2).uuidString)'", "rules", id(2)),
+  (
+    "UPDATE rules SET record = replace(record, '\"action\":\"deny\"', '\"action\":\"maybe\"') "
+      + "WHERE id = '\(id(1).uuidString)'", "rules", id(1)
+  ),
+  (
+    "UPDATE rules SET record = replace(record, '\"direction\"', '\"later\":1,\"direction\"') "
+      + "WHERE id = '\(id(1).uuidString)'", "rules", id(1)
+  ),
+  (
+    "UPDATE proposals SET record = replace(record, '\"removeRule\"', '\"renameRule\"') "
+      + "WHERE id = '\(id(12).uuidString)'", "proposals", id(12)
+  ),
+  (
+    "UPDATE proposals SET record = replace(record, '\"role\":\"agent\"', '\"role\":\"boss\"') "
+      + "WHERE id = '\(id(11).uuidString)'", "proposals", id(11)
+  ),
+  (
+    "UPDATE proposals SET status = 'approved' WHERE id = '\(id(13).uuidString)'", "proposals",
+    id(13)
+  ),
+  (
+    "UPDATE audit SET entry = replace(entry, '\"proposed\"', '\"pondered\"') "
+      + "WHERE id = '\(id(22).uuidString)'", "audit", id(22)
+  ),
+  ("UPDATE audit SET at = 0 WHERE id = '\(id(21).uuidString)'", "audit", id(21)),
+]
+
+@Test(arguments: tamperings)
+func anUnreadableRowFailsTheWholeLoad(sql: String, table: String, row: UUID) throws {
+  try withTemporaryDirectory { directory throws in
+    let file = path(in: directory)
+    try SQLitePolicyStore(at: file).commit(firstCommit)
+    try writeWithPlainSQLite(file, sql)
+    #expect {
+      _ = try SQLitePolicyStore(at: file).load()
+    } throws: { error in
+      guard case .unreadable(let reason) = error as? PolicyStoreIssue else { return false }
+      return reason.hasPrefix("\(table) row \(row.uuidString):")
+    }
+  }
+}
+
+/// The audit table is only appended to: no statement in the store's source updates or deletes
+/// from it, or replaces a row of it.
+@Test func auditTableIsOnlyAppendedTo() throws {
+  let sources = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .appendingPathComponent("Sources/TinyBouncerStore")
+  let files = try FileManager.default.contentsOfDirectory(atPath: sources.path)
+    .filter { $0.hasSuffix(".swift") }
+  #expect(files.contains("SQLitePolicyStore.swift"))
+  let pattern = try Regex(
+    #"(?i)(UPDATE(\s+OR\s+\w+)?|DELETE\s+FROM|REPLACE\s+INTO|INSERT\s+OR\s+REPLACE\s+INTO)\s+"?audit\b"#
+  )
+  for file in files {
+    let text = try String(contentsOf: sources.appendingPathComponent(file), encoding: .utf8)
+    #expect(!text.contains(pattern), "\(file) changes the audit table")
+    #expect(!text.contains(try Regex(#"(?i)ON\s+CONFLICT"#)), "\(file) upserts")
+  }
+}
+
+// MARK: The service on the store
+
+private struct Restartable {
+  let path: String
+
+  func service(at now: Date) throws -> PolicyService {
+    try PolicyService(
+      state: PolicyState(
+        rules: [], filter: .running, mode: .alert, extensionHealth: .healthy,
+        productVersion: "0.1.0"),
+      store: SQLitePolicyStore(at: path), now: { now })
+  }
+}
+
+private func send(_ request: ControlRequest, as caller: Caller, to service: PolicyService)
+  async throws -> Result<ControlResponse, ControlError>
+{
+  let reply = await service.handle(
+    try JSONEncoder().encode(RequestEnvelope(request)), caller: caller)
+  return try JSONDecoder().decode(ResponseEnvelope.self, from: reply).result
+}
+
+/// Everything the service lists, as a client reads it. Compared decoded: the encoder's key order
+/// differs from one encoding to the next.
+private func listings(of service: PolicyService) async throws -> [Result<
+  ControlResponse, ControlError
+>] {
+  var replies: [Result<ControlResponse, ControlError>] = []
+  for request: ControlRequest in [
+    .listRules(RuleQuery()), .listProposals(ProposalQuery()),
+    .listAudit(AuditQuery(limit: AuditQuery.maximumLimit)),
+  ] {
+    replies.append(try await send(request, as: person, to: service))
+  }
+  return replies
+}
+
+@Test func aServiceAnswersTheSameAfterARestart() async throws {
+  try await withAwaitingTemporaryDirectory { directory async throws in
+    let files = Restartable(path: path(in: directory))
+    let service = try files.service(at: start)
+    func outcome(_ request: ControlRequest, as caller: Caller) async throws -> ChangeOutcome? {
+      guard case .success(.change(let outcome)) = try await send(request, as: caller, to: service)
+      else { return nil }
+      return outcome
+    }
+    let denied = try #require(
+      try await outcome(
+        .addRule(NewRule(definition: definition(.deny, host: "a.example"))), as: agent)?
+        .rule)
+    let allowed = try #require(
+      try await outcome(
+        .addRule(NewRule(definition: definition(.allow, host: "b.example"))), as: person)?
+        .rule)
+    let first = try #require(
+      try await outcome(
+        .addRule(NewRule(definition: definition(.allow, host: "c.example"))), as: agent)?
+        .proposal)
+    let second = try #require(
+      try await outcome(.removeRule(id: denied.id, ifRevision: 1), as: agent)?.proposal)
+    _ = try #require(
+      try await outcome(
+        .updateRule(id: allowed.id, ifRevision: 1, set: RuleUpdate(notes: "Shared")), as: agent)?
+        .proposal)
+    guard
+      case .success(.resolution(let approval)) = try await send(
+        .approveProposal(id: first.id), as: person, to: service),
+      case .success(.resolution(let rejection)) = try await send(
+        .rejectProposal(id: second.id), as: person, to: service)
+    else {
+      Issue.record("Approving or rejecting failed")
+      return
+    }
+    #expect(approval.proposal.status == .known(.approved) && approval.rules.count == 1)
+    #expect(rejection.proposal.status == .known(.rejected) && rejection.rules.isEmpty)
+    _ = try #require(
+      try await outcome(
+        .updateRule(id: allowed.id, ifRevision: 1, set: RuleUpdate(enabled: false)), as: person))
+    let before = try await listings(of: service)
+
+    let restarted = try files.service(at: start)
+    #expect(try await listings(of: restarted) == before)
+
+    // A day later the last proposal has expired, on whichever service sees it first.
+    let later = try files.service(at: start + Proposal.lifetime)
+    let expired = try await listings(of: later)
+    #expect(expired != before)
+    #expect(try await listings(of: try files.service(at: start + Proposal.lifetime)) == expired)
+  }
+}
