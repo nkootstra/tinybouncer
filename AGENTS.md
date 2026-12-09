@@ -21,8 +21,9 @@ no system extension, and the parts marked "planned" do not exist.
   the snapshot's entries and is the only implementation of precedence. No OS networking imports;
   builds on macOS and Linux.
 - ControlAPI (`Sources/ControlAPI`): the versioned Control API's wire types, the caller roles and
-  the role each call needs, the writes (`PolicyChange`: a `NewRule` to add or a rule to remove at
-  the revision the caller saw; and the `Proposal` that holds changes waiting for a person), and `RulesFile`, the `.tinybouncer-rules` format: bytes in, a
+  the role each call needs, the writes (`PolicyChange`: a `NewRule` to add, or a rule to remove or
+  to update with a `RuleUpdate`, at the revision the caller saw; and the `Proposal` that holds
+  changes waiting for a person), and `RulesFile`, the `.tinybouncer-rules` format: bytes in, a
   `RulesFile` or a `RulesFileError` naming the path out, and back to canonical bytes. It reads and
   writes no files; importing a file will be a Control API write. Foundation and TinyBouncerCore
   only; builds on macOS and Linux.
@@ -137,15 +138,19 @@ no system extension, and the parts marked "planned" do not exist.
   caller that asked): `Sources/TinyBouncerService/PolicyGate.swift`, guarded by `GateTests.swift`
   (every role against tightening and widening) and `GateOracleTests.swift`, which checks against
   random snapshots that no change called tightening lets a connection further up deny < ask <
-  allow; it generates removals of existing rules too and counts, per case, that what is called
-  tightening does tighten and what is called widening does widen. Every write call runs the same
+  allow; it generates removals and updates of existing rules too, each update case on purpose,
+  and counts, per case, that what is called tightening does tighten and what is called widening
+  does widen. `onlyFourUpdatesTighten` in `GateTests.swift` lists every kind of update, alone and
+  combined, with its effect. Every write call runs the same
   steps in `PolicyService.write`: text caps, `PolicyState.check` (what makes the change
   impossible: `alreadyExists`, `notFound`, `revisionConflict`, asked again by `apply`, so an
   approval re-checks it), the gate, the cap on pending proposals, then dry run, apply or file.
   `addRule` (dry runs, `alreadyExists`, the caps on notes, rationale and pending proposals, expiry
   at `expiresAt`): `AddRuleTests.swift`; `removeRule` (only removing an allow rule tightens,
   `ifRevision` required, `notFound`, `revisionConflict` also at approval):
-  `RemoveRuleTests.swift`
+  `RemoveRuleTests.swift`; `updateRule` (the revision goes up by one, provenance is kept, an empty
+  `set` or one that changes nothing is `invalidRequest`, a new definition another rule has is
+  `alreadyExists`): `UpdateRuleTests.swift`
 - Proposals: `listProposals` (oldest first, id as tie-break, filtered by status) and
   `getProposal`, guarded by `ProposalReadTests.swift`. No timers: at the start of every request,
   after the role check, the service marks each pending proposal whose `expiresAt` has come as

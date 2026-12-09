@@ -25,7 +25,40 @@ package func effect(of change: PolicyChange, on state: PolicyState) -> ChangeEff
     // is now is not classified.
     guard let rule = state.rule(id: id), rule.revision == ifRevision else { return .widening }
     return rule.definition.action == .allow ? .tightening : .widening
+  case .updateRule(let id, let ifRevision, let set):
+    guard let rule = state.rule(id: id), rule.revision == ifRevision else { return .widening }
+    return updateTightens(from: rule, to: set.applied(to: rule)) ? .tightening : .widening
   }
+}
+
+/// Whether an update from `before` to `after` is one of the few shown to tighten. It changes
+/// exactly one thing, judged by the result and not by the keys sent, and that one thing is:
+///
+/// - disabling an allow rule, which is removing it as far as traffic goes;
+/// - enabling a deny rule, which is adding it;
+/// - turning an allow or ask rule into a deny rule with every other criterion the same. The rule
+///   ranks at least as high as before on every step of precedence, so it still wins what it won,
+///   now with deny, and where it now wins too, the verdict becomes deny.
+///
+/// Notes cannot change a verdict, but they are what a person reads to decide about a rule, so an
+/// agent rewriting them waits for a person. A new lifetime can lengthen an allow rule or shorten a
+/// deny rule, and `untilQuit` and `untilLogout` end outside any snapshot, so no lifetime change is
+/// trusted. Everything else, an ask rule enabled or disabled included, is widening.
+private func updateTightens(from before: Rule, to after: Rule) -> Bool {
+  let changed = [
+    before.definition != after.definition, before.lifetime != after.lifetime,
+    before.enabled != after.enabled, before.notes != after.notes,
+  ]
+  guard changed.count(where: { $0 }) == 1 else { return false }
+  if before.enabled != after.enabled {
+    return before.definition.action == (after.enabled ? .deny : .allow)
+  }
+  if before.definition != after.definition {
+    var denying = before.definition
+    denying.action = .deny
+    return before.definition.action != .deny && after.definition == denying
+  }
+  return false
 }
 
 /// What the gate decided for a change.

@@ -153,6 +153,9 @@ func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
   await #expect(throws: ControlError.unavailable) {
     try await client.removeRule(id: id(1), ifRevision: 1)
   }
+  await #expect(throws: ControlError.unavailable) {
+    try await client.updateRule(id: id(1), ifRevision: 1, set: RuleUpdate(enabled: false))
+  }
   await #expect(throws: ControlError.unavailable) { try await client.proposals() }
   await #expect(throws: ControlError.unavailable) { try await client.proposal(id: id(1)) }
   await #expect(throws: ControlError.unavailable) { try await client.approveProposal(id: id(1)) }
@@ -215,9 +218,22 @@ func fakeServesWritesForEachCaller(caller: CallerKind) async throws {
     try await client.addRule(NewRule(definition: oldest.definition), dryRun: true)
   }
 
+  // Disabling an allow rule tightens and is made, at the next revision; enabling it again would
+  // widen, so it is proposed.
+  let disabled = try await client.updateRule(
+    id: sameSecondLowerID.id, ifRevision: 1, set: RuleUpdate(enabled: false))
+  #expect(disabled.rule?.enabled == false)
+  #expect(disabled.rule?.revision == 2)
+  let enabling = try await client.updateRule(
+    id: sameSecondLowerID.id, ifRevision: 2, set: RuleUpdate(enabled: true), dryRun: true)
+  #expect(enabling == .wouldPropose(.widening))
+  var removable = sameSecondLowerID
+  removable.enabled = false
+  removable.revision = 2
+
   // Removing an allow rule tightens and is made; removing the deny rule is proposed.
-  let removed = try await client.removeRule(id: sameSecondLowerID.id, ifRevision: 1)
-  #expect(removed == .applied(sameSecondLowerID))
+  let removed = try await client.removeRule(id: sameSecondLowerID.id, ifRevision: 2)
+  #expect(removed == .applied(removable))
   let proposedRemoval = try await client.removeRule(
     id: oldest.id, ifRevision: 1, rationale: "Not needed")
   #expect(
@@ -226,6 +242,6 @@ func fakeServesWritesForEachCaller(caller: CallerKind) async throws {
     try await client.removeRule(id: oldest.id, ifRevision: 2)
   }
   await #expect(throws: ControlError.notFound) {
-    try await client.removeRule(id: sameSecondLowerID.id, ifRevision: 1)
+    try await client.removeRule(id: sameSecondLowerID.id, ifRevision: 2)
   }
 }

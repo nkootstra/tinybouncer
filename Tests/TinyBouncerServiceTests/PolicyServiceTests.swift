@@ -18,6 +18,7 @@ private func sampleRequest(for call: ControlCall) -> ControlRequest {
   case .getRule: .getRule(id: UUID())
   case .addRule: .addRule(NewRule(definition: sampleDefinition(action: .deny)))
   case .removeRule: .removeRule(id: UUID(), ifRevision: 1)
+  case .updateRule: .updateRule(id: UUID(), ifRevision: 1, set: RuleUpdate(enabled: false))
   case .listProposals: .listProposals(ProposalQuery())
   case .getProposal: .getProposal(id: UUID())
   case .approveProposal: .approveProposal(id: UUID())

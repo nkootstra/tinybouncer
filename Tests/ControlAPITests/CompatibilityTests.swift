@@ -14,6 +14,8 @@ private let closedDefinitions: Set<String> = [
   "ProtocolMatch", "DirectionMatch", "RuleAction", "RulePriority", "RuleLifetime", "RuleOrigin",
   // A change is closed like a rule definition; where a proposal holds one, any value is kept.
   "PolicyChange", "ChangeStatus", "ChangeEffect", "ProposalStatus", "ProposalQuery",
+  // Toward the service in a request, and part of a change in a proposal.
+  "RuleUpdate",
 ]
 private let openDefinitions: Set<String> = [
   "ResponseEnvelope", "Response", "ControlError", "Status", "Version", "Capabilities", "Rule",
