@@ -324,6 +324,18 @@ func aStoreThatCannotBeLoadedRunsDegraded(issue: PolicyStoreIssue, expected: Sto
       .success(.audit([])),
     ])
   #expect(try await service.send(.getRule(id: allowRule.id), as: .reader) == .failure(.notFound))
+  // The verdict is the one in force, not the saved policy's, and the answer says why.
+  #expect(
+    try await service.send(
+      .explainVerdict(
+        connection: DescribedConnection(
+          codeID: "ABCDE12345/com.example.app", hostname: "example.com", port: 443)),
+      as: .reader)
+      == .success(
+        .explanation(
+          VerdictExplanation(
+            verdict: .known(.ask), decidedBy: .known(.mode), mode: .known(.alert),
+            filter: .known(.running), storeIssue: .known(expected)))))
   for request in writesADegradedServiceRefuses {
     #expect(
       try await service.send(request, as: .admin) == .failure(.storeUnavailable), "\(request)")

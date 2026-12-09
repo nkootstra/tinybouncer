@@ -27,6 +27,8 @@ private func sampleRequest(for call: ControlCall) -> ControlRequest {
   case .setMode: .setMode(.silentDeny)
   case .pauseFilter: .pauseFilter(minutes: 30)
   case .resumeFilter: .resumeFilter()
+  case .explainVerdict:
+    .explainVerdict(connection: DescribedConnection(hostname: "example.com", port: 443))
   }
 }
 

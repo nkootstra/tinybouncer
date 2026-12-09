@@ -20,12 +20,13 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
   case setMode
   case pauseFilter
   case resumeFilter
+  case explainVerdict
 
   /// The least powerful role allowed to make this call.
   public var minimumRole: CallerRole {
     switch self {
     case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule, .listProposals,
-      .getProposal, .listAudit:
+      .getProposal, .listAudit, .explainVerdict:
       .reader
     // Whether the change is made or filed as a proposal is the write gate's decision.
     case .addRule, .removeRule, .updateRule, .setMode, .pauseFilter, .resumeFilter: .agent
@@ -94,6 +95,10 @@ public enum ControlRequest: Hashable, Sendable {
   /// Ends a pause now. It can only take traffic away, so it is made at once for an `agent`.
   /// Resuming a filter that is not paused, `off` included, is `invalidRequest`.
   case resumeFilter(rationale: String = "", dryRun: Bool = false)
+  /// What the firewall would decide for `connection` now, and why. It reads only: it changes
+  /// nothing and records nothing. On the wire the description sits under `connection`, so that a
+  /// later version can explain a recorded connection under another key instead.
+  case explainVerdict(connection: DescribedConnection)
 
   public var call: ControlCall {
     switch self {
@@ -113,6 +118,7 @@ public enum ControlRequest: Hashable, Sendable {
     case .setMode: .setMode
     case .pauseFilter: .pauseFilter
     case .resumeFilter: .resumeFilter
+    case .explainVerdict: .explainVerdict
     }
   }
 
@@ -127,7 +133,7 @@ public enum ControlRequest: Hashable, Sendable {
 extension ControlRequest: Codable {
   private enum CodingKeys: String, CodingKey {
     case call, query, id, definition, lifetime, enabled, notes, rationale, dryRun, ifRevision, set
-    case mode, minutes
+    case mode, minutes, connection
   }
 
   private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
@@ -222,6 +228,10 @@ extension ControlRequest: Codable {
       self = .resumeFilter(
         rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
         dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
+    case .explainVerdict:
+      try decoder.refuseKeys(except: [CodingKeys.call, .connection])
+      self = .explainVerdict(
+        connection: try container.decode(DescribedConnection.self, forKey: .connection))
     }
   }
 
@@ -267,6 +277,8 @@ extension ControlRequest: Codable {
     case .resumeFilter(let rationale, let dryRun):
       try container.encode(rationale, forKey: .rationale)
       try container.encode(dryRun, forKey: .dryRun)
+    case .explainVerdict(let connection):
+      try container.encode(connection, forKey: .connection)
     }
   }
 }

@@ -22,6 +22,7 @@ private let permitted: [ControlCall: Set<CallerRole>] = [
   .setMode: [.agent, .operator, .editor, .admin],
   .pauseFilter: [.agent, .operator, .editor, .admin],
   .resumeFilter: [.agent, .operator, .editor, .admin],
+  .explainVerdict: [.reader, .agent, .operator, .editor, .admin],
 ]
 
 /// One request for each call. The switch has no default, so a new call does not compile until it
@@ -66,6 +67,13 @@ func sampleRequest(for call: ControlCall) -> ControlRequest {
   case .setMode: .setMode(.silentDeny, rationale: "Lock it down", dryRun: true)
   case .pauseFilter: .pauseFilter(minutes: 30, rationale: "Installing an update", dryRun: true)
   case .resumeFilter: .resumeFilter(rationale: "Update done", dryRun: true)
+  case .explainVerdict:
+    .explainVerdict(
+      connection: DescribedConnection(
+        codeID: "ABCDE12345/com.example.app",
+        path: "/Applications/Example.app/Contents/MacOS/Example",
+        hostname: "api.example.com", address: InternetAddress("192.0.2.7"), port: 443,
+        protocol: .udp, direction: .incoming, owner: .system))
   }
 }
 

@@ -36,14 +36,22 @@ less than its sender meant.
   to leave a field as it is. `notes` may hold at most 1,000 Unicode scalars and `rationale` 500;
   more is `invalidRequest`, checked after the caller's role, and the schema states the same caps
   as `maxLength`.
+- `explainVerdict` names only `connection`, which names only `codeID`, `path`, `hostname`,
+  `address`, `port`, `protocol`, `direction` and `owner`; the last three default to `tcp`,
+  `outgoing` and `me`. After the caller's role the service refuses as `invalidRequest` a
+  connection without a hostname or an address, `tcp` or `udp` without a port, `icmp` with one, a
+  `hostname` over 254 Unicode scalars and a `codeID` or `path` over 1,024; the schema states the
+  caps. A later version may explain a recorded connection under a key beside `connection`.
 
 Tests: `requestsWithUnknownOrMissingFieldsAreRefused`, `listAuditRefusesWhatItDoesNotKnow`,
 `malformedClaimsAreRefused`, `claimsAreCappedInUnicodeScalars` and
 `anUnknownCallIsUnsupportedWhateverTheClaim` in `EnvelopeTests.swift`,
 `aClaimOverTheCapIsAnInvalidEnvelope` in `ClaimedClientTests.swift`,
 `unknownCallsAreUnsupported`, `addRuleRefusesWhatACallerMayNotSay`,
-`removeRuleRefusesWhatACallerMayNotSay` and `updateRuleRefusesWhatACallerMayNotSay` in
-`RequestCodingTests.swift`; `longTextIsRefusedAtTheCap`
+`removeRuleRefusesWhatACallerMayNotSay`, `updateRuleRefusesWhatACallerMayNotSay` and
+`explainVerdictRefusesWhatACallerMayNotSay` in `RequestCodingTests.swift`;
+`connectionsThatCannotBeExplainedAreRefused` in `ExplainVerdictTests.swift`;
+`longTextIsRefusedAtTheCap`
 in `AddRuleTests.swift`, `schemaCapsWhatTheServiceCaps` and `schemaBoundsTheAuditLimit` in
 `SchemaTests.swift`;
 `malformedRequestEnvelopesAreRefused` and `requestForAnotherAPIVersionIsUnsupported` in
@@ -57,28 +65,31 @@ A client reads an answer from a newer service as far as it can.
 
 - Fields it does not know are ignored: in the response envelope, the response, every error, the
   status, the version, the capabilities, a rule record, the outcome of a change, a proposal, the
-  resolution of one, an audit entry, its actor, the caller's identity and each part of it, and a
-  recorded claim. The `auditID` of an outcome or a resolution is such a
+  resolution of one, an audit entry, its actor, the caller's identity and each part of it, a
+  recorded claim, and an explanation and each rule in it. The `auditID` of an outcome or a resolution is such a
   field: a client reads an answer without it, from an older service, as it reads one with it.
 - A status's `filter`, `mode`, `extensionHealth` and `storeIssue`, the `requiredRole` of `notPermitted`, the
   `status` of `notPending`, the `status`, `effect`, `mode` and `filter` of a change's outcome, a
   proposal's `status` and each of its `changes`, the `role`, `action`, `result`, `beforeMode`,
-  `afterMode`, `beforeFilter` and `afterFilter` of an audit entry and the `kind` of a caller's
-  identity are
+  `afterMode`, `beforeFilter` and `afterFilter` of an audit entry, the `kind` of a caller's
+  identity, and the `verdict`, `decidedBy`, `mode`, `filter` and `storeIssue` of an explanation
+  and the `lostOn` and `inactiveBecause` of each rule in it are
   `Open` values: a value the client does not know, or a
   known kind of value it cannot read, is kept as `unknown` with the JSON as it came, and is
   written back unchanged.
 - A newer service adds values to `mode`, `extensionHealth`, `storeIssue`, `requiredRole`, the `status`,
   `effect` and `mode` of an outcome, a proposal or `notPending`, an audit entry's `role`,
-  `action`, `result`, `beforeMode` and `afterMode`, and an identity's `kind`; it does not change
-  their type. An unknown
+  `action`, `result`, `beforeMode` and `afterMode`, an identity's `kind`, and an explanation's
+  `verdict`, `decidedBy`, `mode`, `storeIssue`, `lostOn` and `inactiveBecause`; it does not
+  change their type. An explanation whose known `decidedBy` is `rule` without a `rule` cannot be
+  read. An unknown
   value there must be a string. A status whose `mode` or `extensionHealth` is a number, object,
   array, boolean or null cannot be read, and the call fails with `undecodableAnswer`; a
   `notPermitted` error whose `requiredRole`, or a `notPending` error whose `status`, is not a
   string is `unrecognized`, like any error whose details the client cannot read. An outcome whose
   known `status` lacks the field it names (`rule`, `mode` or `filter` for `applied`, `proposal`
-  for `proposed`, `effect` for a dry run) cannot be read. A filter state, in a status, an outcome
-  or an audit entry, and a proposal's changes may gain forms of any
+  for `proposed`, `effect` for a dry run) cannot be read. A filter state, in a status, an outcome,
+  an audit entry or an explanation, and a proposal's changes may gain forms of any
   shape, so any JSON value there is kept as `unknown`. The schema says the same: an unknown value
   at a string place is `{"type": "string"}`, an unknown `filter` or change is `{}`.
 - An error code the client does not know, or a known one whose details it cannot read, becomes
@@ -101,6 +112,7 @@ array, null and boolean at every place that keeps unknown values, puts `null` at
 strict object may leave out, and checks that the schema and the real decoder agree and that what is
 read is the original or keeps the unknown part;
 `unknownStatusValuesAreKeptAsReceived`, `statusValuesOfAnotherTypeAreRefused`,
+`anExplanationByARuleNamesIt`,
 `errorsFromANewerServiceAreRead` and
 `capabilitiesIgnoreCallsTheClientDoesNotKnow` in `EnvelopeTests.swift`; `badAnswersSurfaceAsErrors`
 and `newCallsInCapabilitiesAreSkipped` in `ControlClientTests.swift`.
