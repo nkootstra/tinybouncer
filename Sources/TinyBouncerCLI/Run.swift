@@ -26,7 +26,7 @@ public func run(
   } catch {
     return report(parserError: error, root: root, console: console)
   }
-  if parsed is MCPCommand {
+  if parsed is any ServesMCP {
     // A client made for the MCP server, so the server can never inherit the CLI's role.
     return await serveMCP(client(.mcp))
   }
@@ -93,8 +93,8 @@ public enum CommandLineTool: Sendable {
   }
 }
 
-private let subcommands: [any ParsableCommand.Type] = [
-  StatusCommand.self, RulesCommand.self, SchemaCommand.self, MCPCommand.self,
+private let commands: [any ParsableCommand.Type] = [
+  StatusCommand.self, RulesCommand.self, SchemaCommand.self,
 ]
 
 private let version = "\(ControlClient.toolVersion) (Control API \(apiVersion))"
@@ -109,7 +109,7 @@ struct TinyBouncer: ParsableCommand {
   static let configuration = CommandConfiguration(
     commandName: "tinybouncer",
     abstract: "Control the Tiny Bouncer application firewall.",
-    discussion: commandsDiscussion, version: version, subcommands: subcommands)
+    discussion: commandsDiscussion, version: version, subcommands: commands + [MCPCommand.self])
 
   func run() throws {
     throw missingSubcommand
@@ -126,7 +126,7 @@ struct TinyBouncerDemo: ParsableCommand {
       fictional demo policy: nothing shown is your firewall, and nothing is changed. \
       \(commandsDiscussion)
       """,
-    version: version, subcommands: subcommands)
+    version: version, subcommands: commands + [DemoMCPCommand.self])
 
   func run() throws {
     throw missingSubcommand

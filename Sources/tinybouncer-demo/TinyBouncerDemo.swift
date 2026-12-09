@@ -12,7 +12,7 @@ enum TinyBouncerDemo {
     let code = await run(
       arguments: Array(CommandLine.arguments.dropFirst()), console: .standard, tool: .demo,
       client: { .fake(role: $0.fakeRole) },
-      serveMCP: { await MCPServer(client: $0).serveStandardIO() })
+      serveMCP: { await MCPServer(client: $0, servesDemoData: true).serveStandardIO() })
     exit(code)
   }
 }

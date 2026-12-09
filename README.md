@@ -76,7 +76,8 @@ The Makefile builds with half the CPU cores; override with `make check JOBS=4`.
 
 ## Try the command-line tool
 
-Until the system extension exists, every `tinybouncer` command except `schema` reports that the
+Until the system extension exists, `tinybouncer schema` works, `tinybouncer mcp` starts but answers
+every tool call with an `unavailable` error, and every other `tinybouncer` command reports that the
 extension is not running. To try the commands, run `tinybouncer-demo` from the repository: the same
 commands, answered by an in-process fake of the extension that serves a fixed, fictional demo
 policy. It is for trying things out and is never packaged; `tinybouncer` and `tinybouncer-mcp`
@@ -153,7 +154,8 @@ let an agent tighten policy later, with anything that would allow more traffic w
 person's approval; no tool does that yet.
 
 Until the system extension exists, every tool call returns an `unavailable` error. To try the
-server, use `tinybouncer-demo mcp`: the same server, answering from the fictional demo policy.
+server, use `tinybouncer-demo mcp`: the same server, answering from the fictional demo policy, with
+instructions that tell the agent the data is fictional.
 There is no installer: build with `swift build` and point the agent at the executable by its
 absolute path. In a project's `.mcp.json`:
 

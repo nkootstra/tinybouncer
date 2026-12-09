@@ -50,8 +50,8 @@ no system extension, and the parts marked "planned" do not exist.
   plain value wrapping exactly one Control API call; `MCPServer.swift` is the only file that
   imports the MCP Swift SDK (pinned to 0.12.1; its 1.0 changes the API). The `tinybouncer-mcp`
   executable (`Sources/tinybouncer-mcp`) and `tinybouncer mcp` serve it over stdio with
-  `ControlClient.system()`; `tinybouncer-demo mcp` serves it with the fake's `.mcp` client. It
-  always runs as `agent`. Standard output carries only MCP messages.
+  `ControlClient.system()`; `tinybouncer-demo mcp` serves it with the fake's `.mcp` client and
+  instructions that tell the agent every value is fictional demo data. It always runs as `agent`. Standard output carries only MCP messages.
 - Planned, in the same Swift package: Identity (maps a flow to a code identity) and Store (SQLite
   for rules, proposals, audit log and history).
 - Planned, as app bundles: the system extension that hosts the filter and serves the Control API,
