@@ -258,10 +258,10 @@ func controlErrorsMapToExitCodes(error: ControlError, exitCode: Int32, sentence:
 }
 
 private let hostile = Rule(
-  id: demoRuleID(9), process: .path("/tmp/\u{9B}31mevil\u{7F}"), owner: .me,
-  remote: .host("evil.example\u{1B}]0;owned\u{07}\nfake row"), ports: .any, protocol: .tcp,
-  direction: .outgoing, action: .allow, priority: .normal, lifetime: .forever, enabled: true,
-  approved: true, origin: .user,
+  id: demoRuleID(9), process: .path("evil.example\u{1B}]0;owned\u{07}\nfake row"),
+  via: .path("\u{9B}1m\u{7F}"), owner: .me, remote: .host("evil.example"), ports: .any,
+  protocol: .tcp, direction: .outgoing, action: .allow, priority: .normal, lifetime: .forever,
+  enabled: true, approved: true, origin: .user,
   notes: "line one\r\nline two\u{202E}\u{2028}" + String(repeating: "x", count: 10_000),
   createdBy: "test", createdAt: Date(timeIntervalSince1970: 1_790_000_000))
 
@@ -275,8 +275,8 @@ private func unsafeScalars(in text: String) -> [Unicode.Scalar] {
   }
 }
 
-/// Hostnames, process names and notes come from whoever made the rule; on a terminal they must not
-/// move the cursor, set the title or start new lines, and cannot grow without bound.
+/// Process paths and notes come from whoever made the rule; on a terminal they must not move the
+/// cursor, set the title or start new lines, and cannot grow without bound.
 @Test func hostileRuleTextIsEscapedOnATerminal() async {
   let client = ControlClient(transport: StubTransport(result: .success(.rules([hostile]))))
   let outcome = await invoke(["rules", "list"], client: client)
