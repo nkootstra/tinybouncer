@@ -129,8 +129,8 @@ extension RuleUpdate: Codable {
 /// One change to the policy, as a request asks for it and as a proposal holds it.
 ///
 /// On the wire: an object whose `kind` names the change, next to its parameters, such as
-/// `{"kind": "addRule", "definition": {…}, "lifetime": "forever", "enabled": true, "notes": ""}`
-/// or `{"kind": "removeRule", "id": "…", "ifRevision": 3}`. Every key is written; the `set` of
+/// `{"kind": "addRule", "definition": {…}, "lifetime": "forever", "enabled": true, "notes": ""}`,
+/// `{"kind": "removeRule", "id": "…", "ifRevision": 3}` or `{"kind": "setMode", "mode": "alert"}`. Every key is written; the `set` of
 /// an update holds exactly the keys the caller set. Closed like a
 /// rule definition: a change with a key or value a client does not know is read as unknown as a
 /// whole, never as a smaller change than the one proposed.
@@ -142,6 +142,8 @@ public enum PolicyChange: Hashable, Sendable {
   /// Sets what `set` names on the rule `id`, only while its `revision` is still `ifRevision`, and
   /// raises the revision by one.
   case updateRule(id: UUID, ifRevision: Int, set: RuleUpdate)
+  /// Sets the mode: what happens to a connection no rule covers, and to one an `ask` rule covers.
+  case setMode(OperationMode)
 
   /// The name of each kind of change. Visible to the package so the schema module builds one
   /// branch per kind.
@@ -149,6 +151,7 @@ public enum PolicyChange: Hashable, Sendable {
     case addRule
     case removeRule
     case updateRule
+    case setMode
   }
 
   package var kind: Kind {
@@ -156,13 +159,15 @@ public enum PolicyChange: Hashable, Sendable {
     case .addRule: .addRule
     case .removeRule: .removeRule
     case .updateRule: .updateRule
+    case .setMode: .setMode
     }
   }
 
-  /// The rule an existing-rule change acts on; nil for a change that makes a new rule.
+  /// The rule an existing-rule change acts on; nil for a change that makes a new rule or does not
+  /// act on a rule.
   package var ruleID: UUID? {
     switch self {
-    case .addRule: nil
+    case .addRule, .setMode: nil
     case .removeRule(let id, _), .updateRule(let id, _, _): id
     }
   }
@@ -176,7 +181,7 @@ extension PolicyChange: ExtensibleValue {
 
 extension PolicyChange: Codable {
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case kind, definition, lifetime, enabled, notes, id, ifRevision, set
+    case kind, definition, lifetime, enabled, notes, id, ifRevision, set, mode
   }
 
   private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
@@ -194,6 +199,7 @@ extension PolicyChange: Codable {
     case .addRule: NewRule.CodingKeys.allCases.map(key)
     case .removeRule: [.id, .ifRevision]
     case .updateRule: [.id, .ifRevision, .set]
+    case .setMode: [.mode]
     }
   }
 
@@ -224,6 +230,8 @@ extension PolicyChange: Codable {
         id: try container.decode(UUID.self, forKey: .id),
         ifRevision: try container.decode(Int.self, forKey: .ifRevision),
         set: try container.decode(RuleUpdate.self, forKey: .set))
+    case .setMode:
+      self = .setMode(try container.decode(OperationMode.self, forKey: .mode))
     }
   }
 
@@ -239,6 +247,8 @@ extension PolicyChange: Codable {
       try container.encode(id, forKey: .id)
       try container.encode(ifRevision, forKey: .ifRevision)
       try container.encode(set, forKey: .set)
+    case .setMode(let mode):
+      try container.encode(mode, forKey: .mode)
     }
   }
 }

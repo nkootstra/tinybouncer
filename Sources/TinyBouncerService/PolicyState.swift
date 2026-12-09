@@ -10,16 +10,18 @@ import TinyBouncerCore
 /// them. The service keeps the rules, proposals and audit log in a `PolicyStore` as well, and
 /// commits what each request changed there before it answers.
 ///
-/// The rules change only through `apply`, which takes only what the write gate authorized, and a
-/// proposal only through `file`, `approve`, `reject` and `expireProposals`. Each of those appends
-/// the audit entries for what it did in the same step, so nothing changes without an entry.
+/// The rules and the mode change only through `apply`, which takes only what the write gate
+/// authorized, and a proposal only through `file`, `approve`, `reject` and `expireProposals`. Each
+/// of those appends the audit entries for what it did in the same step, so nothing changes without
+/// an entry. The one exception is the start of a degraded service, which records nothing because
+/// it can save nothing.
 public struct PolicyState: Hashable, Sendable {
   public private(set) var rules: [Rule]
   public private(set) var proposals: [ProposalRecord]
   /// Every write recorded, oldest first, as far back as the store keeps them.
   public private(set) var audit: [AuditEntry] = []
-  public var filter: FilterState
-  public var mode: OperationMode
+  public private(set) var filter: FilterState
+  public private(set) var mode: OperationMode
   /// The profile whose rules apply next to the rules for every profile; nil when none is active.
   public var activeProfile: String?
   public var extensionHealth: ExtensionHealth
@@ -53,7 +55,8 @@ public struct PolicyState: Hashable, Sendable {
   /// same definition, whether or not it is enabled, in force or in another profile; `notFound`
   /// for a rule that is not there; `revisionConflict` for one changed since the caller saw it;
   /// `invalidRequest` for an update that sets nothing, or changes nothing; `alreadyExists` for an
-  /// update that would give a rule a new definition another rule has.
+  /// update that would give a rule a new definition another rule has; `invalidRequest` for the
+  /// mode the firewall has already.
   /// The request path and `apply` both ask, so a dry run, a request and an approval fail alike.
   func check(_ change: PolicyChange) throws(ControlError) {
     switch change {
@@ -75,6 +78,10 @@ public struct PolicyState: Hashable, Sendable {
       {
         throw .alreadyExists(ruleID: existing.id)
       }
+    case .setMode(let new):
+      guard new != mode else {
+        throw .invalidRequest(reason: "the mode is \(mode.rawValue) already")
+      }
     }
   }
 
@@ -89,15 +96,15 @@ public struct PolicyState: Hashable, Sendable {
 
   /// Makes every change, or none, on `actor`'s request, recording `client` as what it claimed to
   /// be: a change that cannot be made, such as one
-  /// that would duplicate a rule or names a rule changed meanwhile, throws and leaves the rules
-  /// and the audit log as they were. Returns the rule each change acted on, in order: the rule it
-  /// added or updated, or the rule as it was removed; and the audit entry recording each. An
-  /// update keeps the rule's id, origin, author and date and raises its revision by one. The only
-  /// code that changes the rules.
+  /// that would duplicate a rule or names a rule changed meanwhile, throws and leaves the rules,
+  /// the mode and the audit log as they were. Returns what each change acted on, in order: the
+  /// rule it added or updated, the rule as it was removed, or the mode it set; and the audit entry
+  /// recording each. An update keeps the rule's id, origin, author and date and raises its
+  /// revision by one. The only code that changes the rules and the mode.
   package mutating func apply(
     _ changes: [AuthorizedChange], by actor: Caller, claiming client: ClaimedClient?, at now: Date,
     newID: () -> UUID
-  ) throws(ControlError) -> (rules: [Rule], auditIDs: [UUID]) {
+  ) throws(ControlError) -> (made: [AppliedChange], auditIDs: [UUID]) {
     try apply(
       changes, by: actor.auditActor(claiming: client), approving: nil, at: now, newID: newID)
   }
@@ -106,29 +113,58 @@ public struct PolicyState: Hashable, Sendable {
   private mutating func apply(
     _ changes: [AuthorizedChange], by actor: AuditActor, approving proposalID: UUID?, at now: Date,
     newID: () -> UUID
-  ) throws(ControlError) -> (rules: [Rule], auditIDs: [UUID]) {
-    let made = try making(changes, at: now, newID: newID)
-    rules = made.rules
-    let auditIDs = made.touched.map { change, before, after in
-      record(
-        AuditEntry(
-          id: newID(), at: now, actor: actor,
-          action: proposalID == nil ? change.auditAction : .approveProposal, result: .applied,
-          ruleID: (after ?? before)?.id, proposalID: proposalID, before: before, after: after))
+  ) throws(ControlError) -> (made: [AppliedChange], auditIDs: [UUID]) {
+    let next = try making(changes, at: now, newID: newID)
+    rules = next.state.rules
+    mode = next.state.mode
+    let auditIDs = next.touched.map { change, touched in
+      var entry = AuditEntry(
+        id: newID(), at: now, actor: actor,
+        action: proposalID == nil ? change.auditAction : .approveProposal, result: .applied,
+        proposalID: proposalID)
+      switch touched {
+      case .added(let rule):
+        entry.ruleID = rule.id
+        entry.after = rule
+      case .removed(let rule):
+        entry.ruleID = rule.id
+        entry.before = rule
+      case .updated(let before, let after):
+        entry.ruleID = after.id
+        entry.before = before
+        entry.after = after
+      case .mode(let before, let after):
+        entry.beforeMode = .known(before)
+        entry.afterMode = .known(after)
+      }
+      return record(entry)
     }
-    return (made.touched.compactMap { $0.after ?? $0.before }, auditIDs)
+    return (next.touched.map(\.made.applied), auditIDs)
   }
 
-  /// The rules once every change is made, and what each did, worked out on a copy that is gone
+  /// What one change did: the rule or the mode before and after it.
+  private enum Touched {
+    case added(Rule)
+    case removed(Rule)
+    case updated(before: Rule, after: Rule)
+    case mode(before: OperationMode, after: OperationMode)
+
+    var applied: AppliedChange {
+      switch self {
+      case .added(let rule), .removed(let rule), .updated(_, let rule): .rule(rule)
+      case .mode(_, let after): .mode(after)
+      }
+    }
+  }
+
+  /// The state once every change is made, and what each did, worked out on a copy that is gone
   /// when this returns, so the audit log is appended to in place afterwards. Throws, without
   /// changing anything, when a change cannot be made.
   private func making(_ changes: [AuthorizedChange], at now: Date, newID: () -> UUID)
-    throws(ControlError) -> (
-      rules: [Rule], touched: [(change: PolicyChange, before: Rule?, after: Rule?)]
-    )
+    throws(ControlError) -> (state: PolicyState, touched: [(change: PolicyChange, made: Touched)])
   {
     var next = self
-    var touched: [(change: PolicyChange, before: Rule?, after: Rule?)] = []
+    var touched: [(change: PolicyChange, made: Touched)] = []
     for authorized in changes {
       try next.check(authorized.change)
       switch authorized.change {
@@ -138,20 +174,23 @@ public struct PolicyState: Hashable, Sendable {
           origin: authorized.origin, notes: new.notes, createdBy: authorized.createdBy,
           createdAt: now)
         next.rules.append(rule)
-        touched.append((authorized.change, nil, rule))
+        touched.append((authorized.change, .added(rule)))
       case .removeRule(let id, let ifRevision):
         let removed = next.rules.remove(at: try next.current(id, ifRevision: ifRevision))
-        touched.append((authorized.change, removed, nil))
+        touched.append((authorized.change, .removed(removed)))
       case .updateRule(let id, let ifRevision, let set):
         let index = try next.current(id, ifRevision: ifRevision)
         let before = next.rules[index]
         var updated = set.applied(to: before)
         updated.revision += 1
         next.rules[index] = updated
-        touched.append((authorized.change, before, updated))
+        touched.append((authorized.change, .updated(before: before, after: updated)))
+      case .setMode(let mode):
+        touched.append((authorized.change, .mode(before: next.mode, after: mode)))
+        next.mode = mode
       }
     }
-    return (next.rules, touched)
+    return (next, touched)
   }
 
   /// Files `change` as a pending proposal from `requester`, waiting `Proposal.lifetime`, and
@@ -197,6 +236,9 @@ public struct PolicyState: Hashable, Sendable {
     // Makes every change and records it, or throws having changed nothing; nothing after it can
     // fail, so the proposal is approved in the same step.
     let applied = try apply(authorized, by: actor, approving: id, at: now, newID: newID)
+    let rules = applied.made.compactMap { made -> Rule? in
+      if case .rule(let rule) = made { rule } else { nil }
+    }
     // A proposal always holds a change; if one ever holds none, its approval is still recorded.
     let auditID =
       applied.auditIDs.first
@@ -205,8 +247,7 @@ public struct PolicyState: Hashable, Sendable {
           id: newID(), at: now, actor: actor, action: .approveProposal, result: .applied,
           proposalID: id))
     resolve(index, as: .approved, by: approver, at: now)
-    return ProposalResolution(
-      proposal: proposals[index].proposal, rules: applied.rules, auditID: auditID)
+    return ProposalResolution(proposal: proposals[index].proposal, rules: rules, auditID: auditID)
   }
 
   /// Closes the pending proposal `id` without changing a rule, and records it with `client` as
@@ -263,11 +304,21 @@ public struct PolicyState: Hashable, Sendable {
 
   // MARK: Persistence
 
-  /// Replaces the rules, proposals and audit log with what a store holds.
+  /// Replaces the rules, proposals and audit log with what a store holds, and the mode when it
+  /// holds one.
   mutating func adopt(_ stored: StoredPolicy) {
     rules = stored.rules
     proposals = stored.proposals
     audit = stored.audit
+    if let stored = stored.mode { mode = stored }
+  }
+
+  /// What a service that cannot load its store answers from: no rules, no proposals, no audit log,
+  /// `alert` mode and `degraded` health. Recorded nowhere: a degraded service saves nothing.
+  mutating func degrade() {
+    adopt(StoredPolicy())
+    mode = .alert
+    extensionHealth = .degraded
   }
 
   /// What the store needs to keep to go from `earlier` to this state: rules and proposals compared
@@ -285,7 +336,8 @@ public struct PolicyState: Hashable, Sendable {
       updatedProposals: proposals.filter { proposal in
         earlierProposals[proposal.id].map { $0 != proposal } ?? false
       },
-      appendedAudit: Array(audit.dropFirst(earlier.audit.count)))
+      appendedAudit: Array(audit.dropFirst(earlier.audit.count)),
+      mode: mode == earlier.mode ? nil : mode)
   }
 
   /// Removes the audit log and returns it.
@@ -312,8 +364,16 @@ extension PolicyChange {
     case .addRule: .addRule
     case .removeRule: .removeRule
     case .updateRule: .updateRule
+    case .setMode: .setMode
     }
   }
+}
+
+/// What one applied change acted on: the rule it added or updated, or the rule as it was removed;
+/// or the mode it set.
+package enum AppliedChange: Hashable, Sendable {
+  case rule(Rule)
+  case mode(OperationMode)
 }
 
 /// A proposal as the service keeps it: the wire `Proposal` and who asked, whose role decides the

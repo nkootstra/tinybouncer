@@ -41,6 +41,18 @@ func onlyRemovingAnAllowRuleTightens(action: RuleAction, revision: Int, expected
   #expect(effect(of: .removeRule(id: UUID(), ifRevision: 2), on: state) == .widening)
 }
 
+/// The mode decides what no rule covers and what an ask rule covers outside alert; only a move
+/// toward silentDeny lets less through. The mode the firewall has already is not a tightening
+/// change either: the request path refuses it before the gate.
+@Test(arguments: modeMoves)
+func onlyAMoveTowardSilentDenyTightens(move: ModeMove) {
+  let state = PolicyState(
+    rules: [], filter: .running, mode: move.from, extensionHealth: .healthy,
+    productVersion: "0.1.0")
+  #expect(effect(of: .setMode(move.to), on: state) == move.effect)
+  #expect(effect(of: .setMode(move.from), on: state) == .widening)
+}
+
 /// One row of the update table: the rule as it is and what the update sets on it.
 struct UpdateCase: Sendable, CustomTestStringConvertible {
   let name: String

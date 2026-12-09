@@ -250,14 +250,15 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
       || status.storeIssue?.isUnknown == true
   case .success(.change(let outcome)):
     outcome.status.isUnknown || outcome.effect?.isUnknown == true
-      || outcome.proposal?.carriesUnknown == true
+      || outcome.mode?.isUnknown == true || outcome.proposal?.carriesUnknown == true
   case .success(.proposals(let proposals)): proposals.contains(where: \.carriesUnknown)
   case .success(.proposal(let proposal)): proposal.carriesUnknown
   case .success(.resolution(let resolution)): resolution.proposal.carriesUnknown
   case .success(.audit(let entries)):
     entries.contains {
       $0.action.isUnknown || $0.result.isUnknown || $0.actor.role?.isUnknown == true
-        || $0.actor.identity.kind.isUnknown
+        || $0.actor.identity.kind.isUnknown || $0.beforeMode?.isUnknown == true
+        || $0.afterMode?.isUnknown == true
     }
   case .failure(.notPending(let status)): status.isUnknown
   case .failure(.notPermitted(let role)): role.isUnknown

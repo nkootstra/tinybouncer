@@ -60,12 +60,12 @@ struct ServiceUnderTest {
   let ids = TestIDs()
   let service: PolicyService
 
-  init(rules: [Rule] = [], proposals: [ProposalRecord] = []) {
+  init(rules: [Rule] = [], proposals: [ProposalRecord] = [], mode: OperationMode = .alert) {
     let clock = clock
     let ids = ids
     service = PolicyService(
       state: PolicyState(
-        rules: rules, proposals: proposals, filter: .running, mode: .alert,
+        rules: rules, proposals: proposals, filter: .running, mode: mode,
         extensionHealth: .healthy, productVersion: "0.1.0"),
       now: { clock.now }, newID: { ids.next() }, serviceSession: Self.serviceSession)
   }
@@ -95,6 +95,12 @@ struct ServiceUnderTest {
     guard case .success(.rules(let rules)) = try await send(.listRules(RuleQuery()), as: .reader)
     else { throw ControlError.undecodableAnswer }
     return rules
+  }
+
+  func status() async throws -> FirewallStatus {
+    guard case .success(.status(let status)) = try await send(.getStatus, as: .reader)
+    else { throw ControlError.undecodableAnswer }
+    return status
   }
 }
 

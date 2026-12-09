@@ -94,13 +94,14 @@ private let mixedProposal: Proposal = {
           definition: denyEverything, lifetime: .until(Date(timeIntervalSince1970: 1_800_000_000)),
           enabled: false, notes: "Paused")),
       .removeRule(id: ruleID, ifRevision: 4),
+      .setMode(.silentAllow),
     ],
     rationale: "", requestedBy: "example-agent", status: .rejected,
     createdAt: Date(timeIntervalSince1970: 1_790_000_000),
     expiresAt: Date(timeIntervalSince1970: 1_790_086_400), resolvedBy: "cli",
     resolvedAt: Date(timeIntervalSince1970: 1_790_003_600))
   proposal.changes.append(
-    .unknown(.object(["kind": .string("setMode"), "mode": .string("silentAllow")])))
+    .unknown(.object(["kind": .string("setProfile"), "profile": .string("Work")])))
   return proposal
 }()
 
@@ -121,7 +122,7 @@ private let mixedProposal: Proposal = {
       Reason given by example-agent:
         (none given)
 
-      Change 1 of 3: update rule 6F0C6E2A-0B1D-4B8E-9C11-000000000004, at revision 3
+      Change 1 of 4: update rule 6F0C6E2A-0B1D-4B8E-9C11-000000000004, at revision 3
       Set state     disabled
       Set lifetime  until 2027-01-15T08:00:00Z
       Set notes     Paused
@@ -129,10 +130,12 @@ private let mixedProposal: Proposal = {
       ACTION  PRIORITY  PROCESS  OWNER   REMOTE  TRAFFIC
       deny    high      any      anyone  any     any in+out any
 
-      Change 2 of 3: remove rule 6F0C6E2A-0B1D-4B8E-9C11-000000000004, at revision 4
+      Change 2 of 4: remove rule 6F0C6E2A-0B1D-4B8E-9C11-000000000004, at revision 4
 
-      Change 3 of 3: unknown change, which this version cannot read:
-        {"kind":"setMode","mode":"silentAllow"}
+      Change 3 of 4: set the mode to silentAllow: a connection no rule covers, or that an ask rule covers, is allowed without asking
+
+      Change 4 of 4: unknown change, which this version cannot read:
+        {"kind":"setProfile","profile":"Work"}
 
       This version cannot show everything this proposal would change, so `proposals approve` refuses it.
 
@@ -143,7 +146,7 @@ private let mixedProposal: Proposal = {
     client: ControlClient(transport: StubTransport(result: .success(.proposals([mixedProposal])))))
   #expect(
     list.stdout.hasSuffix(
-      "rejected  example-agent  2026-09-21T14:13:20Z  2026-09-22T14:13:20Z  unknown change, update rule, remove rule\n"
+      "rejected  example-agent  2026-09-21T14:13:20Z  2026-09-22T14:13:20Z  unknown change, update rule, remove rule, set mode silentAllow\n"
     ))
 }
 
@@ -215,6 +218,28 @@ private func resolved(_ status: ProposalStatus) -> Proposal {
   let json = await invoke(["proposals", "approve", demoProposalID, "--json"], client: client)
   #expect(json.exitCode == 0)
   #expect(try decode(ControlResponse.self, from: json.stdout) == .resolution(resolution))
+}
+
+/// A change of the mode acts on no rule, so the answer lists none; the text says what was set
+/// rather than that nothing changed.
+@Test func approvingAModeChangeSaysWhatItSet() async throws {
+  var approved = resolved(.approved)
+  approved.changes = [.known(.setMode(.silentDeny))]
+  var pending = approved
+  pending.status = .known(.pending)
+  let client = ControlClient(
+    transport: ScriptedTransport([
+      .getProposal: .success(.proposal(pending)),
+      .approveProposal: .success(.resolution(ProposalResolution(proposal: approved, rules: []))),
+    ]))
+  let outcome = await invoke(["proposals", "approve", demoProposalID], client: client)
+  #expect(outcome.exitCode == 0)
+  #expect(
+    outcome.stdout == """
+      Proposal 6F0C6E2A-0B1D-4B8E-9C11-000000000101 is approved now.
+      The mode is silentDeny now.
+
+      """)
 }
 
 @Test func rejectChangesNothing() async throws {

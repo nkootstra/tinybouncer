@@ -74,6 +74,7 @@ let sampleProposal = Proposal(
       set: RuleUpdate(
         definition: sampleRules[1].definition, lifetime: .forever, enabled: true,
         notes: "Every key")),
+    .setMode(.silentAllow),
   ],
   rationale: "Needed for the sample", requestedBy: "example-agent", status: .approved,
   createdAt: createdAt, expiresAt: createdAt + 86_400, resolvedBy: "person",
@@ -83,6 +84,8 @@ let sampleProposal = Proposal(
 let newerProposal: Proposal = {
   var proposal = sampleProposal
   proposal.status = .unknown(.string("withdrawn"))
+  proposal.changes.append(
+    .unknown(.object(["kind": .string("setProfile"), "profile": .string("Work")])))
   proposal.changes.append(.unknown(.object(["kind": .string("setMode"), "mode": .string("off")])))
   proposal.resolvedBy = nil
   proposal.resolvedAt = nil
@@ -91,7 +94,8 @@ let newerProposal: Proposal = {
 
 let sampleOutcomes: [ChangeOutcome] = [
   .applied(sampleRules[1], auditID: UUID()), .proposed(sampleProposal, auditID: UUID()),
-  .applied(sampleRules[2]), .wouldApply(.tightening),
+  .applied(sampleRules[2]), .applied(mode: .silentDeny, auditID: UUID()),
+  .wouldApply(.tightening),
   .wouldPropose(.widening),
   ChangeOutcome(
     status: .unknown(.string("queued")), effect: .unknown(.string("neutral")),
@@ -166,6 +170,9 @@ let sampleAuditEntries: [AuditEntry] = [
     id: UUID(), at: createdAt, actor: .service(session: UUID()), action: .expireProposal,
     result: .expired, proposalID: sampleProposal.id),
   AuditEntry(
+    id: UUID(), at: createdAt, actor: sampleActor, action: .setMode, result: .applied,
+    beforeMode: .alert, afterMode: .silentDeny),
+  AuditEntry(
     id: UUID(), at: createdAt, actor: plainActor("person", role: .editor),
     action: .rejectProposal, result: .rejected, proposalID: sampleProposal.id),
   {
@@ -237,6 +244,7 @@ private func sampleEnvelopes() throws -> [Data] {
   (.removeRule, ["rationale"], Proposal.maximumRationaleLength),
   (.updateRule, ["set", "notes"], NewRule.maximumNotesLength),
   (.updateRule, ["rationale"], Proposal.maximumRationaleLength),
+  (.setMode, ["rationale"], Proposal.maximumRationaleLength),
 ])
 func schemaCapsWhatTheServiceCaps(call: ControlCall, field: [String], maximum: Int) throws {
   let validator = try SchemaValidator(schema: JSON(controlAPISchema()))

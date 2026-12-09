@@ -110,6 +110,20 @@ struct RejectProposalCommand: ClientCommand {
   }
 }
 
+/// What each mode does, in words a person deciding on a change of it reads.
+enum ModeText {
+  static func meaning(of mode: OperationMode) -> String {
+    switch mode {
+    case .alert:
+      "a connection no rule covers, or that an ask rule covers, waits while you are asked"
+    case .silentAllow:
+      "a connection no rule covers, or that an ask rule covers, is allowed without asking"
+    case .silentDeny:
+      "a connection no rule covers, or that an ask rule covers, is denied without asking"
+    }
+  }
+}
+
 /// How the proposal commands show a proposal to a person, escaped.
 enum ProposalText {
   static func table(_ proposals: [Proposal]) -> String {
@@ -159,14 +173,29 @@ enum ProposalText {
     return text
   }
 
+  /// What resolving the proposal did: the rules its changes acted on, as the answer lists them,
+  /// and once it is approved, what it set besides rules.
   static func resolution(_ resolution: ProposalResolution) -> String {
     let proposal = resolution.proposal
-    var text =
-      "Proposal \(proposal.id.uuidString) is \(status(proposal.status)) now."
-      + (resolution.rules.isEmpty ? " Nothing was changed.\n" : " Rules it changed:\n")
-    if !resolution.rules.isEmpty { text += RuleText.table(resolution.rules) }
+    let settings =
+      proposal.status == .known(.approved) ? proposal.changes.compactMap(setting(of:)) : []
+    var text = "Proposal \(proposal.id.uuidString) is \(status(proposal.status)) now."
+    if resolution.rules.isEmpty {
+      text += settings.isEmpty ? " Nothing was changed.\n" : "\n"
+    } else {
+      text += " Rules it changed:\n" + RuleText.table(resolution.rules)
+    }
+    text += settings.map { $0 + "\n" }.joined()
     if let auditID = resolution.auditID { text += "Audit entry \(auditID.uuidString).\n" }
     return text
+  }
+
+  /// What an approved change that acts on no rule set, as a sentence.
+  private static func setting(of change: Open<PolicyChange>) -> String? {
+    switch change {
+    case .known(.setMode(let mode)): "The mode is \(mode.rawValue) now."
+    case .known(.addRule), .known(.removeRule), .known(.updateRule), .unknown: nil
+    }
   }
 
   /// Escaped, for a line of its own.
@@ -184,6 +213,7 @@ enum ProposalText {
         case .known(.addRule(let rule)): "add \(rule.definition.action.rawValue) rule"
         case .known(.updateRule): "update rule"
         case .known(.removeRule): "remove rule"
+        case .known(.setMode(let mode)): "set mode \(mode.rawValue)"
         case .unknown: "unknown change"
         }
       }.joined(separator: ", ")
@@ -211,6 +241,8 @@ enum ProposalText {
         text += "Set the definition to:\n" + RuleText.table(definition)
       }
       return text
+    case .known(.setMode(let mode)):
+      return "set the mode to \(mode.rawValue): \(ModeText.meaning(of: mode))\n"
     case .unknown(let value):
       return "unknown change, which this version cannot read:\n  "
         + TerminalText.sanitized("\(value)", limit: 300) + "\n"

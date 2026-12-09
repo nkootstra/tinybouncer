@@ -61,21 +61,22 @@ A client reads an answer from a newer service as far as it can.
   recorded claim. The `auditID` of an outcome or a resolution is such a
   field: a client reads an answer without it, from an older service, as it reads one with it.
 - A status's `filter`, `mode`, `extensionHealth` and `storeIssue`, the `requiredRole` of `notPermitted`, the
-  `status` of `notPending`, the `status` and `effect` of a change's outcome, a proposal's
-  `status` and each of its `changes`, the `role`, `action` and `result` of an audit entry and
-  the `kind` of a caller's identity are
+  `status` of `notPending`, the `status`, `effect` and `mode` of a change's outcome, a proposal's
+  `status` and each of its `changes`, the `role`, `action`, `result`, `beforeMode` and
+  `afterMode` of an audit entry and the `kind` of a caller's identity are
   `Open` values: a value the client does not know, or a
   known kind of value it cannot read, is kept as `unknown` with the JSON as it came, and is
   written back unchanged.
-- A newer service adds values to `mode`, `extensionHealth`, `storeIssue`, `requiredRole`, the `status` and
-  `effect` of an outcome, a proposal or `notPending`, an audit entry's `role`, `action` and
-  `result`, and an identity's `kind`; it does not change their type. An unknown
+- A newer service adds values to `mode`, `extensionHealth`, `storeIssue`, `requiredRole`, the `status`,
+  `effect` and `mode` of an outcome, a proposal or `notPending`, an audit entry's `role`,
+  `action`, `result`, `beforeMode` and `afterMode`, and an identity's `kind`; it does not change
+  their type. An unknown
   value there must be a string. A status whose `mode` or `extensionHealth` is a number, object,
   array, boolean or null cannot be read, and the call fails with `undecodableAnswer`; a
   `notPermitted` error whose `requiredRole`, or a `notPending` error whose `status`, is not a
   string is `unrecognized`, like any error whose details the client cannot read. An outcome whose
-  known `status` lacks the field it names (`rule` for `applied`, `proposal` for `proposed`,
-  `effect` for a dry run) cannot be read. `filter` and a proposal's changes may gain forms of any
+  known `status` lacks the field it names (`rule` or `mode` for `applied`, `proposal` for
+  `proposed`, `effect` for a dry run) cannot be read. `filter` and a proposal's changes may gain forms of any
   shape, so any JSON value there is kept as `unknown`. The schema says the same: an unknown value
   at a string place is `{"type": "string"}`, an unknown `filter` or change is `{}`.
 - An error code the client does not know, or a known one whose details it cannot read, becomes
