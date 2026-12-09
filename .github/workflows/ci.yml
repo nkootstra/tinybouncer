@@ -26,3 +26,38 @@ jobs:
           persist-credentials: false
       - run: swift --version
       - run: make check
+
+  sign-off:
+    name: sign-off
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Every commit, not just the squashed result, must certify the Developer Certificate of
+      # Origin. Merge commits are skipped, since GitHub's "Update branch" makes them unsigned. Only
+      # SHAs are printed: author names and subjects are untrusted.
+      - name: Check every commit is signed off by its author or committer
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          commits=$(git rev-list --no-merges "$BASE..$HEAD")
+          if [ -z "$commits" ]; then
+            echo "No commits between $BASE and $HEAD"
+            exit 1
+          fi
+          failed=0
+          for commit in $commits; do
+            author=$(git log -1 --format='%an <%ae>' "$commit")
+            committer=$(git log -1 --format='%cn <%ce>' "$commit")
+            trailers=$(git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$commit")
+            if ! grep -qxF -e "$author" -e "$committer" <<<"$trailers"; then
+              echo "::error::Commit $commit has no Signed-off-by trailer matching its author or committer; add one with git rebase --signoff"
+              failed=1
+            fi
+          done
+          exit "$failed"
