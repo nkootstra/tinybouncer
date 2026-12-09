@@ -16,7 +16,8 @@ let package = Package(
     .executable(name: "tinybouncer", targets: ["tinybouncer"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2")
+    .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
+    .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "0.12.1"),
   ],
   targets: [
     .target(name: "TinyBouncerCore", swiftSettings: settings),
