@@ -7,6 +7,11 @@ import TinyBouncerCore
 ///
 /// The bytes are canonical, so they are identical on every platform and can be committed and
 /// compared. `Schemas/control-api.schema.json` holds the current output.
+///
+/// What flows toward the service is closed: its objects refuse keys they do not define. What flows
+/// from it is open: its objects allow other keys, and where a newer service may send a value this
+/// version does not know, any string (or, for a union, any value) is allowed too. A rule's
+/// definition and lifetime are closed in both directions.
 public func controlAPISchema() -> Data {
   JSONSchema.oneOf([.ref(RequestEnvelope.self), .ref(ResponseEnvelope.self)])
     .described(
@@ -38,7 +43,7 @@ extension RequestEnvelope: JSONSchemaDescribing {
   static let definitionName = "RequestEnvelope"
 
   static var jsonSchema: JSONSchema {
-    .object(
+    .closedObject(
       ["apiVersion": .constant(ControlAPI.apiVersion), "request": .ref(ControlRequest.self)],
       required: ["apiVersion", "request"]
     ).described("A request on its way to the service.")
@@ -62,7 +67,7 @@ extension ControlRequest: JSONSchemaDescribing {
           properties["id"] = .uuid
           required.append("id")
         }
-        return .object(properties, required: required)
+        return .closedObject(properties, required: required)
       }
     ).described(
       "A call and its parameters. A request has no role: the service derives it from the caller.")
@@ -81,7 +86,7 @@ extension RuleQuery: JSONSchemaDescribing {
   static let definitionName = "RuleQuery"
 
   static var jsonSchema: JSONSchema {
-    .object([
+    .closedObject([
       "action": .ref(RuleAction.self),
       "origin": .ref(RuleOrigin.self),
       "enabled": .boolean,
@@ -102,10 +107,10 @@ extension ResponseEnvelope: JSONSchemaDescribing {
 
   static var jsonSchema: JSONSchema {
     .oneOf([
-      .object(
+      .openObject(
         ["apiVersion": .constant(ControlAPI.apiVersion), "response": .ref(ControlResponse.self)],
         required: ["apiVersion", "response"]),
-      .object(
+      .openObject(
         ["apiVersion": .constant(ControlAPI.apiVersion), "error": .ref(ControlError.self)],
         required: ["apiVersion", "error"]),
     ]).described("The service's answer: a response or an error.")
@@ -126,7 +131,7 @@ extension ControlResponse: JSONSchemaDescribing {
           case .rules: .array(of: .ref(Rule.self))
           case .rule: .ref(Rule.self)
           }
-        return .object([key.rawValue: value], required: [key.rawValue])
+        return .openObject([key.rawValue: value], required: [key.rawValue])
       }
     ).described("The result of a request that succeeded, keyed by its kind.")
   }
@@ -136,13 +141,13 @@ extension ControlError: JSONSchemaDescribing {
   static let definitionName = "ControlError"
 
   static var jsonSchema: JSONSchema {
-    .oneOf(
+    .anyOf(
       Code.allCases.map { code in
         let (details, description): ([String: JSONSchema], String) =
           switch code {
           case .notPermitted:
             (
-              ["requiredRole": .ref(CallerRole.self)],
+              ["requiredRole": .openEnumeration(CallerRole.self)],
               "The caller's role is below the role the call needs."
             )
           case .needsApproval:
@@ -155,15 +160,25 @@ extension ControlError: JSONSchemaDescribing {
             ([:], "The system extension is not running.")
           case .unsupportedVersion:
             (
-              ["requested": .integer],
+              ["requested": .integer, "supported": .array(of: .integer)],
               "The request was for an API version this service does not speak."
+            )
+          case .unsupportedCall:
+            (
+              ["call": .string],
+              "The request names a call this service does not know, cut to 64 characters."
             )
           }
         var properties = details
         properties["code"] = .constant(code.rawValue)
-        return .object(properties, required: ["code"] + details.keys.sorted())
+        return .openObject(properties, required: ["code"] + details.keys.sorted())
           .described(description)
-      }
+      } + [
+        .openObject(["code": .string], required: ["code"])
+          .described(
+            "An error a newer service may send, or one whose details a client cannot read; a "
+              + "client reports it by its code.")
+      ]
     ).described("Why a request was not carried out, with a stable machine-readable code.")
   }
 }
@@ -172,13 +187,13 @@ extension FirewallStatus: JSONSchemaDescribing {
   static let definitionName = "Status"
 
   static var jsonSchema: JSONSchema {
-    .object(
+    .openObject(
       [
-        "filter": .ref(FilterState.self),
-        "mode": .ref(OperationMode.self),
+        "filter": .openUnion(FilterState.self),
+        "mode": .openEnumeration(OperationMode.self),
         "activeProfile": .string,
-        "extensionHealth": .ref(ExtensionHealth.self),
-        "apiVersion": .constant(ControlAPI.apiVersion),
+        "extensionHealth": .openEnumeration(ExtensionHealth.self),
+        "apiVersion": .integer,
         "productVersion": .string,
       ],
       required: ["filter", "mode", "extensionHealth", "apiVersion", "productVersion"]
@@ -192,7 +207,7 @@ extension FilterState: JSONSchemaDescribing {
   static var jsonSchema: JSONSchema {
     .oneOf([
       .enumeration(["running", "off"]),
-      .object(["pausedUntil": .dateTime], required: ["pausedUntil"]),
+      .closedObject(["pausedUntil": .dateTime], required: ["pausedUntil"]),
     ]).described("Whether connections are being filtered.")
   }
 }
@@ -218,8 +233,8 @@ extension ServiceVersion: JSONSchemaDescribing {
   static let definitionName = "Version"
 
   static var jsonSchema: JSONSchema {
-    .object(
-      ["apiVersion": .constant(ControlAPI.apiVersion), "productVersion": .string],
+    .openObject(
+      ["apiVersion": .integer, "productVersion": .string],
       required: ["apiVersion", "productVersion"]
     ).described("Which release of Tiny Bouncer and of the Control API the service is.")
   }
@@ -229,8 +244,8 @@ extension ServiceCapabilities: JSONSchemaDescribing {
   static let definitionName = "Capabilities"
 
   static var jsonSchema: JSONSchema {
-    .object(["calls": .array(of: .ref(ControlCall.self))], required: ["calls"])
-      .described("The calls this service supports.")
+    .openObject(["calls": .array(of: .openEnumeration(ControlCall.self))], required: ["calls"])
+      .described("The calls this service supports; a client skips names it does not know.")
   }
 }
 
@@ -238,7 +253,7 @@ extension Rule: JSONSchemaDescribing {
   static let definitionName = "Rule"
 
   static var jsonSchema: JSONSchema {
-    .object(
+    .openObject(
       [
         "id": .uuid,
         "revision": .integer,
@@ -256,7 +271,8 @@ extension Rule: JSONSchemaDescribing {
         "createdAt",
       ]
     ).described(
-      "The service's record of a firewall rule: its definition and what is kept about it.")
+      "The service's record of a firewall rule: its definition and what is kept about it. A "
+        + "client ignores fields it does not know here, but not in the definition or lifetime.")
   }
 }
 
@@ -264,7 +280,7 @@ extension RuleDefinition: JSONSchemaDescribing {
   static let definitionName = "RuleDefinition"
 
   static var jsonSchema: JSONSchema {
-    .object(
+    .closedObject(
       [
         "process": .ref(ProcessMatch.self),
         "via": .ref(ProcessMatch.self),
@@ -279,7 +295,9 @@ extension RuleDefinition: JSONSchemaDescribing {
       required: [
         "process", "owner", "remote", "ports", "protocol", "direction", "action", "priority",
       ]
-    ).described("Which connections a rule covers and what happens to them.")
+    ).described(
+      "Which connections a rule covers and what happens to them. Closed in both directions: a "
+        + "criterion or value a reader does not know makes the whole rule unreadable.")
   }
 }
 
@@ -289,9 +307,9 @@ extension ProcessMatch: JSONSchemaDescribing {
   static var jsonSchema: JSONSchema {
     .oneOf([
       .constant("any"),
-      .object(["codeID": .string], required: ["codeID"])
+      .closedObject(["codeID": .string], required: ["codeID"])
         .described("A code-signing identity: TEAMID/com.example.app."),
-      .object(["path": .string], required: ["path"]).described("An executable path."),
+      .closedObject(["path": .string], required: ["path"]).described("An executable path."),
     ]).described("Which process a rule is about.")
   }
 }
@@ -310,10 +328,10 @@ extension RemoteMatch: JSONSchemaDescribing {
   static var jsonSchema: JSONSchema {
     .oneOf([
       .enumeration(["any", "localNetwork"]),
-      .object(["host": .string], required: ["host"]).described("Exactly this hostname."),
-      .object(["domain": .string], required: ["domain"])
+      .closedObject(["host": .string], required: ["host"]).described("Exactly this hostname."),
+      .closedObject(["domain": .string], required: ["domain"])
         .described("This domain and every subdomain of it."),
-      .object(["ip": .string], required: ["ip"])
+      .closedObject(["ip": .string], required: ["ip"])
         .described("An IP address or CIDR range, such as 192.0.2.0/24."),
     ]).described("The far end of a connection a rule covers.")
   }
@@ -369,7 +387,7 @@ extension RuleLifetime: JSONSchemaDescribing {
   static var jsonSchema: JSONSchema {
     .oneOf([
       .enumeration(["once", "untilQuit", "untilLogout", "forever"]),
-      .object(["until": .dateTime], required: ["until"]),
+      .closedObject(["until": .dateTime], required: ["until"]),
     ]).described("How long a rule lasts.")
   }
 }

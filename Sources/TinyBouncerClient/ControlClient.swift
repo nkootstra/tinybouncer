@@ -23,39 +23,40 @@ public struct ControlClient: Sendable {
   }
 
   public func status() async throws(ControlError) -> FirewallStatus {
-    guard case .status(let status) = try await send(.getStatus) else { throw Self.wrongKind }
+    guard case .status(let status) = try await send(.getStatus) else { throw .undecodableAnswer }
     return status
   }
 
   public func version() async throws(ControlError) -> ServiceVersion {
-    guard case .version(let version) = try await send(.getVersion) else { throw Self.wrongKind }
+    guard case .version(let version) = try await send(.getVersion) else { throw .undecodableAnswer }
     return version
   }
 
   public func capabilities() async throws(ControlError) -> ServiceCapabilities {
     guard case .capabilities(let capabilities) = try await send(.getCapabilities) else {
-      throw Self.wrongKind
+      throw .undecodableAnswer
     }
     return capabilities
   }
 
   /// The rules that pass `query`, oldest first.
   public func rules(query: RuleQuery = RuleQuery()) async throws(ControlError) -> [Rule] {
-    guard case .rules(let rules) = try await send(.listRules(query)) else { throw Self.wrongKind }
+    guard case .rules(let rules) = try await send(.listRules(query)) else {
+      throw .undecodableAnswer
+    }
     return rules
   }
 
   /// Throws `ControlError.notFound` when no rule has `id`.
   public func rule(id: UUID) async throws(ControlError) -> Rule {
-    guard case .rule(let rule) = try await send(.getRule(id: id)) else { throw Self.wrongKind }
+    guard case .rule(let rule) = try await send(.getRule(id: id)) else { throw .undecodableAnswer }
     return rule
   }
 
-  // The client cannot trust the service more than the service trusts it: an answer that does not
-  // fit the request is an error, never a crash.
-  private static let wrongKind = ControlError.invalidRequest(
-    reason: "The service answered with a response of the wrong kind")
-
+  /// Each call reads its own answer, so an answer one call cannot read, such as a rule with a
+  /// criterion from a later release, fails that call and leaves the others working. The client
+  /// cannot trust the service more than the service trusts it: an answer that is not an envelope,
+  /// or not the kind the call expects, is `undecodableAnswer`, never a crash.
   private func send(_ request: ControlRequest) async throws(ControlError) -> ControlResponse {
     let bytes: Data
     do {
@@ -70,7 +71,7 @@ public struct ControlClient: Sendable {
     } catch let error as ControlError {
       throw error
     } catch {
-      throw .invalidRequest(reason: "The service's answer is not a valid response envelope")
+      throw .undecodableAnswer
     }
     return try envelope.result.get()
   }

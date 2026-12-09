@@ -15,12 +15,27 @@ struct JSONSchema: Sendable {
   /// ISO 8601 in UTC with second precision.
   static let dateTime = JSONSchema(["type": "string", "format": "date-time"])
 
-  /// An object with exactly these properties, of which `required` must be present.
-  static func object(_ properties: [String: JSONSchema], required: [String] = []) -> JSONSchema {
+  /// Any value at all: the last branch of a union a newer service may extend with new forms.
+  static let anything = JSONSchema([:])
+
+  /// An object with exactly these properties, of which `required` must be present: what flows
+  /// toward the service, and rule definitions in both directions.
+  static func closedObject(_ properties: [String: JSONSchema], required: [String] = [])
+    -> JSONSchema
+  {
+    var schema = openObject(properties, required: required)
+    schema.keywords["additionalProperties"] = false
+    return schema
+  }
+
+  /// An object with these properties, of which `required` must be present, and any others, which
+  /// a client ignores: what flows from the service, so a newer service can add fields.
+  static func openObject(_ properties: [String: JSONSchema], required: [String] = [])
+    -> JSONSchema
+  {
     var keywords: [String: CanonicalJSON] = [
       "type": "object",
       "properties": .object(properties.mapValues(\.json)),
-      "additionalProperties": false,
     ]
     if !required.isEmpty {
       keywords["required"] = .array(required.map(CanonicalJSON.string))
@@ -53,6 +68,22 @@ struct JSONSchema: Sendable {
   /// Exactly one of `schemas` must match.
   static func oneOf(_ schemas: [JSONSchema]) -> JSONSchema {
     JSONSchema(["oneOf": .array(schemas.map(\.json))])
+  }
+
+  /// At least one of `schemas` must match.
+  static func anyOf(_ schemas: [JSONSchema]) -> JSONSchema {
+    JSONSchema(["anyOf": .array(schemas.map(\.json))])
+  }
+
+  /// A value of the enum `type`, or any other string, which a newer service may send and a client
+  /// keeps as unknown.
+  static func openEnumeration(_ type: any JSONSchemaDescribing.Type) -> JSONSchema {
+    anyOf([ref(type), string])
+  }
+
+  /// A value of the union `type`, or anything else, which a client keeps as unknown.
+  static func openUnion(_ type: any JSONSchemaDescribing.Type) -> JSONSchema {
+    anyOf([ref(type), anything])
   }
 
   /// A reference to the definition of `type` in the document's `$defs`.

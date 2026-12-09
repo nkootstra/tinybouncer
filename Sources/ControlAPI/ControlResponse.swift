@@ -23,12 +23,12 @@ extension ControlResponse: Codable {
     case status, version, capabilities, rules, rule
   }
 
+  /// Ignores keys it does not know; of those it knows, there must be exactly one.
   public init(from decoder: any Decoder) throws {
-    try decoder.refuseKeys(except: CodingKeys.allCases)
     let container = try decoder.container(keyedBy: CodingKeys.self)
     guard container.allKeys.count == 1, let key = container.allKeys.first else {
       throw DecodingError.dataCorrupted(
-        .init(codingPath: decoder.codingPath, debugDescription: "Expected exactly one key"))
+        .init(codingPath: decoder.codingPath, debugDescription: "Expected exactly one known key"))
     }
     switch key {
     case .status: self = .status(try container.decode(FirewallStatus.self, forKey: key))
@@ -53,12 +53,15 @@ extension ControlResponse: Codable {
 }
 
 /// What the firewall is doing right now.
+///
+/// A newer service may report a filter state, mode or health this version does not know; a client
+/// reads it as `unknown` and ignores fields it does not know.
 public struct FirewallStatus: Hashable, Sendable, Codable {
-  public var filter: FilterState
-  public var mode: OperationMode
+  public var filter: Open<FilterState>
+  public var mode: Open<OperationMode>
   /// The profile whose rules apply next to the rules for every profile; nil when none is active.
   public var activeProfile: String?
-  public var extensionHealth: ExtensionHealth
+  public var extensionHealth: Open<ExtensionHealth>
   /// The Control API version the service speaks.
   public let apiVersion: Int
   /// The Tiny Bouncer release, such as `0.1.0`.
@@ -71,10 +74,10 @@ public struct FirewallStatus: Hashable, Sendable, Codable {
     extensionHealth: ExtensionHealth,
     productVersion: String
   ) {
-    self.filter = filter
-    self.mode = mode
+    self.filter = .known(filter)
+    self.mode = .known(mode)
     self.activeProfile = activeProfile
-    self.extensionHealth = extensionHealth
+    self.extensionHealth = .known(extensionHealth)
     self.apiVersion = ControlAPI.apiVersion
     self.productVersion = productVersion
   }

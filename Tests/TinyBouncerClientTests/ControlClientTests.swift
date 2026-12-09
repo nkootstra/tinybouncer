@@ -78,20 +78,47 @@ private struct CannedTransport: ControlTransport {
   }
 }
 
+/// The client reads the error before the envelope's version, so a service that speaks another
+/// version and refuses this one is reported with the versions it does speak. Anything else at
+/// another version is refused naming that version.
 @Test(arguments: [
-  (#"{"apiVersion":2,"response":{"status":{}}}"#, ControlError.unsupportedVersion(requested: 2)),
+  (
+    #"{"apiVersion":2,"error":{"code":"unsupportedVersion","requested":1,"supported":[2,3]}}"#,
+    ControlError.unsupportedVersion(requested: 1, supported: [2, 3])
+  ),
+  (
+    #"{"apiVersion":2,"response":{"status":{}}}"#,
+    .unsupportedVersion(requested: 1, supported: [2])
+  ),
+  (
+    #"{"apiVersion":2,"error":{"code":"notFound"}}"#,
+    .unsupportedVersion(requested: 1, supported: [2])
+  ),
   (
     #"{"apiVersion":1,"response":{"version":{"apiVersion":1,"productVersion":"0.1.0"}}}"#,
-    .invalidRequest(reason: "The service answered with a response of the wrong kind")
+    .undecodableAnswer
   ),
-  ("not json", .invalidRequest(reason: "The service's answer is not a valid response envelope")),
+  ("not json", .undecodableAnswer),
+  (#"{"apiVersion":"1","error":{"code":"unavailable"}}"#, .undecodableAnswer),
   (#"{"apiVersion":1,"error":{"code":"unavailable"}}"#, .unavailable),
+  (#"{"apiVersion":1,"error":{"code":"quotaExceeded"}}"#, .unrecognized(code: "quotaExceeded")),
 ])
 func badAnswersSurfaceAsErrors(reply: String, expected: ControlError) async {
   let client = ControlClient(transport: CannedTransport(reply: reply))
   await #expect(throws: expected) {
     try await client.status()
   }
+}
+
+/// A newer service may support calls this client has never heard of; the client sees the ones it
+/// knows and can still use them.
+@Test func newCallsInCapabilitiesAreSkipped() async throws {
+  let client = ControlClient(
+    transport: CannedTransport(
+      reply: #"""
+        {"apiVersion":1,"response":{"capabilities":{"calls":["getStatus","listConnections","getRule"],"limits":{}}}}
+        """#))
+  #expect(try await client.capabilities() == ServiceCapabilities(calls: [.getStatus, .getRule]))
 }
 
 /// Neither executable can take a role above `agent` without a person confirming it.
@@ -104,7 +131,7 @@ func callersRunAsAgentOnTheFake(caller: CallerKind) {
 func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
   let first = ControlClient.fake(role: caller.fakeRole)
   let second = ControlClient.fake(role: caller.fakeRole)
-  #expect(try await first.status().extensionHealth == .healthy)
+  #expect(try await first.status().extensionHealth == .known(.healthy))
   #expect(try await first.status().productVersion.hasSuffix("-fake"))
   let rules = try await first.rules(query: RuleQuery())
   #expect(!rules.isEmpty)

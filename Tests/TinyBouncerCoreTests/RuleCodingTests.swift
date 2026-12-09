@@ -185,26 +185,37 @@ private let plainRuleJSON = """
   "lifetime":{"until":"2027-01-15T08:00:00Z"},"notes":"","origin":"user","revision":1}
   """
 
-/// An unknown key is refused wherever it sits: a misspelled optional key such as `vai` would
-/// otherwise drop the restriction it was meant to add and make the rule broader. Criteria belong
-/// in the definition and record fields beside it, so either one in the other's place is unknown.
+/// An unknown key in the definition or the lifetime is refused wherever it sits: a misspelled
+/// optional key such as `vai` would otherwise drop the restriction it was meant to add and make the
+/// rule broader. Record fields belong beside the definition, so one inside it is unknown too.
 @Test(arguments: [
   (#""remote":{"domain":"example.com"}"#, #""remote":{"domain":"example.com","evil":1}"#),
   (#""protocol":"any""#, #""protocol":"any","vai":{"codeID":"ABCDE12345/com.example.helper"}"#),
-  (#""notes":"""#, #""notes":"","profle":"Work""#),
-  (#""notes":"""#, #""notes":"","evil":1"#),
   (#""protocol":"any""#, #""protocol":"any","evil":1"#),
   (#""process":{"codeID""#, #""process":{"evil":1,"codeID""#),
   (#""lifetime":{"until""#, #""lifetime":{"evil":1,"until""#),
-  (#""notes":"""#, #""notes":"","via":{"codeID":"ABCDE12345/com.example.helper"}"#),
   (#""protocol":"any""#, #""protocol":"any","profile":"Work""#),
-  (#""notes":"""#, #""notes":"","approved":false"#),
 ])
-func rejectsUnknownKeysInARule(original: String, replacement: String) throws {
+func rejectsUnknownKeysInARuleDefinition(original: String, replacement: String) throws {
   _ = try decode(Rule.self, plainRuleJSON)
   let edited = plainRuleJSON.replacingOccurrences(of: original, with: replacement)
   #expect(edited != plainRuleJSON)
   #expect(throws: DecodingError.self) { try decode(Rule.self, edited) }
+}
+
+/// The record around the definition is the service's answer, so a field a newer service adds
+/// beside the definition is ignored, even one named like a criterion: criteria count only inside
+/// the definition. No request carries a record, so nothing a client sends is read this way.
+@Test(arguments: [
+  #""profle":"Work""#,
+  #""evil":1"#,
+  #""via":{"codeID":"ABCDE12345/com.example.helper"}"#,
+  #""approved":false"#,
+])
+func ignoresUnknownKeysBesideARuleDefinition(field: String) throws {
+  let edited = plainRuleJSON.replacingOccurrences(of: #""notes":"""#, with: #""notes":"","# + field)
+  #expect(edited != plainRuleJSON)
+  #expect(try decode(Rule.self, edited) == (try decode(Rule.self, plainRuleJSON)))
 }
 
 /// Four labels of 63, 63, 63 and 61 bytes: 253 bytes, the longest a DNS name can be.
