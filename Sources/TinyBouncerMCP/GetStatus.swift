@@ -21,23 +21,7 @@ extension ToolDefinition {
       guard let structured = try? JSONEncoder().encode(status) else {
         throw .invalidRequest(reason: "The answer could not be encoded as JSON")
       }
-      return ToolResult(structuredContent: structured, text: text(for: status), isError: false)
+      return ToolResult(
+        structuredContent: structured, text: TerminalText.table(status.rows), isError: false)
     })
-
-  private static func text(for status: Status) -> String {
-    let filter =
-      switch status.filter {
-      case .running: "running"
-      case .off: "off"
-      case .paused(let until): "paused until \(until.formatted(.iso8601))"
-      }
-    return TerminalText.table([
-      ["Filter", filter],
-      ["Mode", status.mode.rawValue],
-      ["Active profile", status.activeProfile ?? "none"],
-      ["Extension", status.extensionHealth.rawValue],
-      ["API version", String(status.apiVersion)],
-      ["Product version", status.productVersion],
-    ])
-  }
 }
