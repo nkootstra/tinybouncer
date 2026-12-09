@@ -28,9 +28,10 @@ private let sameSecondLowerID = rule(id(1), createdAt: 1_790_000_100, origin: .a
 private let sameSecondHigherID = rule(id(2), createdAt: 1_790_000_100, enabled: false)
 private let newest = rule(id(4), createdAt: 1_790_000_200, action: .ask, origin: .alert)
 
+// The pause ends far in the future, so the service never records its end during a test.
 private let state = PolicyState(
   rules: [newest, sameSecondHigherID, oldest, sameSecondLowerID],
-  filter: .paused(until: Date(timeIntervalSince1970: 1_790_003_600)), mode: .silentDeny,
+  filter: .paused(until: Date(timeIntervalSince1970: 4_070_908_800)), mode: .silentDeny,
   activeProfile: "Work", extensionHealth: .degraded, productVersion: "1.2.3")
 
 private func caller(_ role: CallerRole, name: String) -> Caller {
@@ -179,6 +180,30 @@ func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
   await #expect(throws: ControlError.unavailable) { try await client.rejectProposal(id: id(1)) }
   await #expect(throws: ControlError.unavailable) { try await client.audit() }
   await #expect(throws: ControlError.unavailable) { try await client.setMode(.silentDeny) }
+  await #expect(throws: ControlError.unavailable) { try await client.pauseFilter(minutes: 5) }
+  await #expect(throws: ControlError.unavailable) { try await client.resumeFilter() }
+}
+
+/// The fake serves pauses and resumes through the gate: an agent's pause is proposed and the
+/// filter keeps running; a resume of a paused filter is made at once, and of a running one refused.
+@Test(arguments: CallerKind.allCases)
+func fakeServesFilterChanges(kind: CallerKind) async throws {
+  let client = ControlClient.fake(kind)
+  #expect(try await client.status().filter == .known(.running))
+  #expect(try await client.pauseFilter(minutes: 30, dryRun: true) == .wouldPropose(.widening))
+  let proposed = try await client.pauseFilter(minutes: 30, rationale: "Installing an update")
+  #expect(proposed.proposal?.changes == [.known(.pauseFilter(minutes: 30))])
+  #expect(try await client.status().filter == .known(.running))
+  await #expect(throws: ControlError.invalidRequest(reason: "the filter is not paused")) {
+    try await client.resumeFilter()
+  }
+
+  let paused = ControlClient.fake(caller(.agent, name: "test"), state: state)
+  #expect(try await paused.resumeFilter(dryRun: true) == .wouldApply(.tightening))
+  let resumed = try await paused.resumeFilter(rationale: "Update done")
+  #expect(resumed.status == .known(.applied))
+  #expect(resumed.filter == .known(.running))
+  #expect(try await paused.status().filter == .known(.running))
 }
 
 /// The fake serves a change of the mode through the gate as well: an agent's move toward

@@ -3,16 +3,16 @@ import Foundation
 import TinyBouncerCore
 import TinyBouncerService
 
-/// The rules, proposals, audit log and mode in the policy database, a SQLite file of kind
+/// The rules, proposals, audit log, mode and filter state in the policy database, a SQLite file of kind
 /// `.policy`.
 ///
 /// Each row keeps its identifying and ordering values as columns (ids as canonical upper-case
 /// UUID text, revision, times as whole seconds since 1970, a proposal's status, the audit
 /// sequence) and the whole record as JSON in the Control API's own coding, keys sorted, so the
 /// wire coding stays the one definition of a rule. Loading checks that the columns and the JSON
-/// agree and refuses the whole load on the first row it cannot read. The mode is a row of the
-/// `settings` table, named `mode`, its value in the same JSON coding; a name this release does not
-/// know fails the load too.
+/// agree and refuses the whole load on the first row it cannot read. The mode and the filter state
+/// are rows of the `settings` table, named `mode` and `filter`, their values in the same JSON
+/// coding; a name this release does not know fails the load too.
 ///
 /// The audit table is append-only: this file holds the only SQL that touches it, and no UPDATE or
 /// DELETE statement on it exists (`auditTableIsOnlyAppendedTo` checks the source). It has no
@@ -185,7 +185,14 @@ public final class SQLitePolicyStore: PolicyStore {
       case .unknown: false
       }
     }
+    let filtersAreKnown = [entry.beforeFilter, entry.afterFilter].allSatisfy { filter in
+      switch filter {
+      case nil, .known: true
+      case .unknown: false
+      }
+    }
     guard case .known = entry.action, case .known = entry.result, roleIsKnown, modesAreKnown,
+      filtersAreKnown,
       case .known = entry.actor.identity.kind
     else { throw place.unreadable("it holds a value this release cannot read") }
     guard entry.id.uuidString == id, seconds(entry.at) == at else {
@@ -204,6 +211,7 @@ public final class SQLitePolicyStore: PolicyStore {
     }
     switch name {
     case "mode": stored.mode = try place.decode(OperationMode.self, from: value)
+    case "filter": stored.filter = try place.decode(FilterState.self, from: value)
     default: throw place.unreadable("it is a setting this release does not know")
     }
   }
@@ -250,7 +258,11 @@ public final class SQLitePolicyStore: PolicyStore {
     let addedProposals = try commit.addedProposals.map(Self.proposalValues)
     let updatedProposals = try commit.updatedProposals.map(Self.proposalValues)
     let audit = try commit.appendedAudit.map(Self.auditValues)
-    let settings = try commit.mode.map { [StoreValue.text("mode"), .text(try Self.json($0))] }
+    var settings: [[StoreValue]] = []
+    if let mode = commit.mode { settings.append([.text("mode"), .text(try Self.json(mode))]) }
+    if let filter = commit.filter {
+      settings.append([.text("filter"), .text(try Self.json(filter))])
+    }
     try database.transaction { database throws(StoreError) in
       for id in commit.removedRuleIDs {
         try Self.expectOneRow(
@@ -285,9 +297,9 @@ public final class SQLitePolicyStore: PolicyStore {
       for values in audit {
         try database.execute("INSERT INTO audit (id, at, entry) VALUES (?, ?, ?)", values)
       }
-      if let settings {
-        try database.execute("DELETE FROM settings WHERE name = ?", [settings[0]])
-        try database.execute("INSERT INTO settings (name, value) VALUES (?, ?)", settings)
+      for values in settings {
+        try database.execute("DELETE FROM settings WHERE name = ?", [values[0]])
+        try database.execute("INSERT INTO settings (name, value) VALUES (?, ?)", values)
       }
     }
   }

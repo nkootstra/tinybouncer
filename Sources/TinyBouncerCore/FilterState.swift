@@ -12,6 +12,14 @@ public enum FilterState: Hashable, Sendable {
   case off
 }
 
+extension FilterState {
+  /// The state as it stands at `now`: a pause whose end has come is running again.
+  public func asOf(_ now: Date) -> FilterState {
+    if case .paused(let until) = self, until <= now { return .running }
+    return self
+  }
+}
+
 extension FilterState: Codable {
   private enum CodingKeys: String, CodingKey {
     case pausedUntil

@@ -1,7 +1,7 @@
 import ControlAPI
 import TinyBouncerCore
 
-// The write gate: the one way a change reaches the rules. A change is classified by `effect`,
+// The write gate: the one way a change reaches the policy. A change is classified by `effect`,
 // `authorize` decides from that and the caller's role whether it is made, filed as a proposal or
 // refused, and only an `AuthorizedChange`, which only `authorize` can make, is applied by
 // `PolicyState.apply`.
@@ -34,6 +34,16 @@ package func effect(of change: PolicyChange, on state: PolicyState) -> ChangeEff
     // lowers those verdicts and touches no other; any other move, the same mode included, is not
     // shown to tighten.
     return mode.openness < state.mode.openness ? .tightening : .widening
+  case .pauseFilter:
+    // While paused, every connection is allowed. A new end for a pause that is on may come
+    // sooner, but nothing here tells a person's pause from a caller's, so every pause waits.
+    return .widening
+  case .resumeFilter:
+    // Ends a pause, under which every connection was allowed, the most open there is: from now
+    // the rules and the mode decide, which can be no more open. A filter that is not paused is
+    // not classified; the request path refuses resuming it.
+    guard case .paused = state.filter else { return .widening }
+    return .tightening
   }
 }
 

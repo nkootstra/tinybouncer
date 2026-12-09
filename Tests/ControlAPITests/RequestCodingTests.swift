@@ -202,9 +202,61 @@ func setModeRefusesWhatACallerMayNotSay(json: String) {
   }
 }
 
+/// A pause names its minutes, a resume nothing; the rest may be left out. Minutes out of range
+/// decode, and the service refuses them with a reason.
+@Test func pauseAndResumeKeepTheirWireSpelling() throws {
+  #expect(
+    try spelling(.pauseFilter(minutes: 30, rationale: "Update", dryRun: true))
+      == #"{"call":"pauseFilter","dryRun":true,"minutes":30,"rationale":"Update"}"#)
+  #expect(
+    try spelling(.resumeFilter(rationale: "Done", dryRun: false))
+      == #"{"call":"resumeFilter","dryRun":false,"rationale":"Done"}"#)
+  #expect(
+    try JSONDecoder().decode(
+      ControlRequest.self, from: Data(#"{"call":"pauseFilter","minutes":0}"#.utf8))
+      == .pauseFilter(minutes: 0, rationale: "", dryRun: false))
+  #expect(
+    try JSONDecoder().decode(ControlRequest.self, from: Data(#"{"call":"resumeFilter"}"#.utf8))
+      == .resumeFilter(rationale: "", dryRun: false))
+  let encoder = JSONEncoder()
+  encoder.outputFormatting = [.sortedKeys]
+  for (change, json) in [
+    (PolicyChange.pauseFilter(minutes: 30), #"{"kind":"pauseFilter","minutes":30}"#),
+    (.resumeFilter, #"{"kind":"resumeFilter"}"#),
+  ] {
+    #expect(String(decoding: try encoder.encode(change), as: UTF8.self) == json)
+    #expect(try JSONDecoder().decode(PolicyChange.self, from: Data(json.utf8)) == change)
+  }
+}
+
+/// A pause names whole minutes and a resume nothing; neither says anything else, such as an end.
+@Test(arguments: [
+  #"{"call":"pauseFilter"}"#, #"{"call":"pauseFilter","minutes":null}"#,
+  #"{"call":"pauseFilter","minutes":"30"}"#, #"{"call":"pauseFilter","minutes":1.5}"#,
+  #"{"call":"pauseFilter","minutes":30,"until":"2027-01-01T00:00:00Z"}"#,
+  #"{"call":"pauseFilter","minutes":30,"rationale":null}"#,
+  #"{"call":"resumeFilter","minutes":30}"#, #"{"call":"resumeFilter","dryRun":null}"#,
+])
+func pauseAndResumeRefuseWhatACallerMayNotSay(json: String) {
+  #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
+  }
+}
+
+/// No call turns the filter off or sets it outright.
+@Test(arguments: ["stopFilter", "setFilter", "disableFilter"])
+func noCallTurnsTheFilterOff(call: String) {
+  #expect(throws: ControlError.unsupportedCall(call: call)) {
+    try JSONDecoder().decode(
+      ControlRequest.self, from: Data(#"{"call":"\#(call)","filter":"off"}"#.utf8))
+  }
+}
+
 @Test(arguments: [
   #"{"kind":"setMode"}"#, #"{"kind":"setMode","mode":"alert","id":"x"}"#,
-  #"{"kind":"setMode","mode":"lockdown"}"#,
+  #"{"kind":"setMode","mode":"lockdown"}"#, #"{"kind":"pauseFilter"}"#,
+  #"{"kind":"pauseFilter","minutes":0}"#, #"{"kind":"pauseFilter","minutes":30,"mode":"alert"}"#,
+  #"{"kind":"resumeFilter","minutes":30}"#,
 ])
 func aChangeOfTheModeIsClosed(json: String) {
   #expect(throws: DecodingError.self) {

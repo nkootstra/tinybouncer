@@ -3,7 +3,7 @@ import Foundation
 import TinyBouncerCore
 
 /// Where the policy service keeps what must survive a restart: the rules, the proposals, the audit
-/// log and the mode.
+/// log, the mode and the filter state.
 ///
 /// The service loads it once when it starts and then commits what each request changed before it
 /// answers, so what it holds in memory is always what the store holds. Implementations need not be
@@ -22,7 +22,7 @@ public protocol PolicyStore {
 }
 
 /// What a store holds: the rules, the proposals, resolved and expired ones included, the audit
-/// log, oldest first, and the mode.
+/// log, oldest first, the mode and the filter state.
 public struct StoredPolicy: Hashable, Sendable {
   public var rules: [Rule]
   public var proposals: [ProposalRecord]
@@ -30,15 +30,19 @@ public struct StoredPolicy: Hashable, Sendable {
   /// The mode last set through the service; nil until one was, and the service starts in the mode
   /// its host gave it.
   public var mode: OperationMode?
+  /// The filter state last set through the service, such as a pause and its end; nil until one
+  /// was, and the service starts in the state its host gave it.
+  public var filter: FilterState?
 
   public init(
     rules: [Rule] = [], proposals: [ProposalRecord] = [], audit: [AuditEntry] = [],
-    mode: OperationMode? = nil
+    mode: OperationMode? = nil, filter: FilterState? = nil
   ) {
     self.rules = rules
     self.proposals = proposals
     self.audit = audit
     self.mode = mode
+    self.filter = filter
   }
 }
 
@@ -61,11 +65,13 @@ public struct PolicyCommit: Hashable, Sendable {
   public var appendedAudit: [AuditEntry] = []
   /// The mode to keep from now on; nil leaves it as it is.
   public var mode: OperationMode?
+  /// The filter state to keep from now on; nil leaves it as it is.
+  public var filter: FilterState?
 
   public init(
     addedRules: [Rule] = [], updatedRules: [Rule] = [], removedRuleIDs: [UUID] = [],
     addedProposals: [ProposalRecord] = [], updatedProposals: [ProposalRecord] = [],
-    appendedAudit: [AuditEntry] = [], mode: OperationMode? = nil
+    appendedAudit: [AuditEntry] = [], mode: OperationMode? = nil, filter: FilterState? = nil
   ) {
     self.addedRules = addedRules
     self.updatedRules = updatedRules
@@ -74,13 +80,14 @@ public struct PolicyCommit: Hashable, Sendable {
     self.updatedProposals = updatedProposals
     self.appendedAudit = appendedAudit
     self.mode = mode
+    self.filter = filter
   }
 
   /// Nothing changed, so there is nothing to commit.
   public var isEmpty: Bool {
     addedRules.isEmpty && updatedRules.isEmpty && removedRuleIDs.isEmpty
       && addedProposals.isEmpty && updatedProposals.isEmpty && appendedAudit.isEmpty
-      && mode == nil
+      && mode == nil && filter == nil
   }
 }
 
@@ -127,6 +134,7 @@ public final class InMemoryPolicyStore: PolicyStore {
     stored.rules = rules
     stored.proposals = proposals
     if let mode = commit.mode { stored.mode = mode }
+    if let filter = commit.filter { stored.filter = filter }
     stored.audit.append(contentsOf: commit.appendedAudit)
     if stored.audit.count > Self.maximumAuditEntries {
       stored.audit.removeFirst(stored.audit.count - Self.maximumAuditEntries)

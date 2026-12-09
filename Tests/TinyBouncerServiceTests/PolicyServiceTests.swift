@@ -25,6 +25,8 @@ private func sampleRequest(for call: ControlCall) -> ControlRequest {
   case .rejectProposal: .rejectProposal(id: UUID())
   case .listAudit: .listAudit(AuditQuery())
   case .setMode: .setMode(.silentDeny)
+  case .pauseFilter: .pauseFilter(minutes: 30)
+  case .resumeFilter: .resumeFilter()
   }
 }
 

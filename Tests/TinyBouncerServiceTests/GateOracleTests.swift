@@ -271,36 +271,58 @@ private func judge(
   }
 }
 
-/// A random change that acts on no rule, against a state in `mode`: a move to another mode.
-private func randomSettingTrial(_ generator: inout SeededGenerator, mode: OperationMode) -> Trial {
-  let target = generator.pick(OperationMode.allCases.filter { $0 != mode })
-  return Trial(name: "mode \(mode) to \(target)", change: .setMode(target))
+/// A random change that acts on no rule, against a state in `mode` with `filter`: a move to
+/// another mode, a pause, sooner or later than one that is on, or a resume. The changes are made
+/// at `start`, so a pause that ends then is over, and a pause or resume of a filter that is off or
+/// not paused fails and is not counted.
+private func randomSettingTrial(
+  _ generator: inout SeededGenerator, mode: OperationMode, filter: FilterState
+) -> Trial {
+  switch Int.random(in: 0..<3, using: &generator) {
+  case 0:
+    let target = generator.pick(OperationMode.allCases.filter { $0 != mode })
+    return Trial(name: "mode \(mode) to \(target)", change: .setMode(target))
+  case 1:
+    let minutes = generator.pick([1, 30, 120, PolicyChange.maximumPauseMinutes])
+    let from = if case .paused = filter.asOf(start) { "paused" } else { "running" }
+    return Trial(name: "pause from \(from)", change: .pauseFilter(minutes: minutes))
+  default:
+    return Trial(name: "resume", change: .resumeFilter)
+  }
 }
 
 /// The cases `effect` calls tightening among changes that act on no rule: each move toward
-/// silentDeny, along silentDeny < alert < silentAllow.
+/// silentDeny, along silentDeny < alert < silentAllow, and a resume, which ends a pause that
+/// allowed everything.
 private let tighteningSettingCases = [
   "mode alert to silentDeny", "mode silentAllow to alert", "mode silentAllow to silentDeny",
+  "resume",
 ]
 
-/// The cases called widening that the oracle sees let some connection through more.
+/// The cases called widening that the oracle sees let some connection through more: a pause
+/// always, even one that ends a pause sooner, since a later one is the same change.
 private let wideningSettingCases = [
   "mode silentDeny to alert", "mode alert to silentAllow", "mode silentDeny to silentAllow",
+  "pause from running", "pause from paused",
 ]
 
 /// The oracle for changes that act on no rule, under random rules, ask rules included, which
-/// follow the mode outside alert. A random generator of its own, so the rule trials above keep
-/// theirs. Checked by hand to fail when `effect` calls a move from silentDeny to alert, or from
-/// alert to silentAllow, tightening.
+/// follow the mode outside alert, and filter states a pause has or has not ended. A random
+/// generator of its own, so the rule trials above keep theirs. Checked by hand to fail when
+/// `effect` calls a move from silentDeny to alert, or from alert to silentAllow, or a pause,
+/// tightening.
 @Test func changesBeyondTheRulesNeverLetMoreThroughWhenTightening() throws {
   var generator = SeededGenerator(state: 0x7365_7474_696E_6773)
   var counts: [String: Counts] = [:]
-  for trial in 0..<3000 {
+  for trial in 0..<6000 {
     let mode = generator.pick(OperationMode.allCases)
-    let filter = generator.pick([FilterState.running, .running, .off, .paused(until: start)])
+    let filter = generator.pick([
+      FilterState.running, .running, .off, .paused(until: start), .paused(until: start + 3600),
+      .paused(until: start + 7200),
+    ])
     let activeProfile = generator.pick([nil, "Work"])
     let rules = (0..<Int.random(in: 0...8, using: &generator)).map { _ in randomRule(&generator) }
-    let attempt = randomSettingTrial(&generator, mode: mode)
+    let attempt = randomSettingTrial(&generator, mode: mode, filter: filter)
     let state = PolicyState(
       rules: rules, filter: filter, mode: mode, activeProfile: activeProfile,
       extensionHealth: .healthy, productVersion: "0.1.0")
