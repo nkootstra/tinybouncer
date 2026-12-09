@@ -22,8 +22,8 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   policy on its own, and anything that allows more traffic becomes a proposal that a person
   confirms. The Control API can add, update and remove a rule, list, read, approve and reject
   proposals, and list the audit log of every write so far. `tinybouncer rules add`, `rules update`
-  and `rules remove` make rule changes and `tinybouncer proposals` reads and decides proposals; no
-  command reads the audit log yet, and no MCP tool calls those yet.
+  and `rules remove` make rule changes, `tinybouncer proposals` reads and decides proposals and
+  `tinybouncer audit` lists the audit log; no MCP tool calls those yet.
   The audit log is kept in memory for now and holds the latest 10,000 entries.
 - **The audit log says who, and how sure it is.** Each entry records the caller in three tiers:
   verified by the host (kind, name, a session per connection, and the user and code signature),
@@ -137,6 +137,7 @@ ID                                    ACTION  PRIORITY  STATE     PROCESS       
 | `tinybouncer proposals show <id>` | Who asked, their reason labelled as their words, and every change in full |
 | `tinybouncer proposals approve <id>` | Make every change of a pending proposal, or none; needs the `editor` role |
 | `tinybouncer proposals reject <id>` | Close a pending proposal without changing anything; needs the `editor` role |
+| `tinybouncer audit` | The audit log, newest first: when, who (verified name, kind and role), what, how it came out, the rule and proposal, and what the caller claimed to be. Filter with `--since <date or 24h>`, `--actor <name>`, `--session <id>` and `--limit <n>`; `--verbose` shows each entry in full |
 | `tinybouncer schema` | The Control API's JSON Schema, byte for byte the committed file, or with `--rules-file` the rules file's; works without the extension |
 | `tinybouncer mcp` | The MCP server for AI agents; see [Use with AI agents](#use-with-ai-agents) |
 
@@ -237,6 +238,31 @@ last line exits with 3. A change from a newer release that this one cannot read 
 `unknown change`, and `proposals approve` refuses such a proposal without approving it: it could not
 show everything approving would change. To check that, it reads the proposal first, which makes it
 the one command that sends two calls (`getProposal`, then `approveProposal`).
+
+### Audit log
+
+`tinybouncer audit` lists every change made, proposed or refused and every proposal approved,
+rejected or expired, newest first, 100 unless `--limit` says otherwise. `--since` takes a date
+(`2026-12-01`), a time (`2026-12-01T09:00:00Z`) or how long ago (`90s`, `30m`, `24h`, `7d`). The
+table shows ids in full, so they can be copied into `rules show` and `proposals show`. The last
+column, `CLAIMS TO BE`, is the name and version the caller gave for itself, which nothing checks.
+`--verbose` shows each entry under three headings: `Verified` by the extension, `Observed (best
+effort)`, which a process can hide or fake, and `Claimed`.
+
+```sh
+swift run --quiet tinybouncer-demo audit --since 24h
+swift run --quiet tinybouncer-demo audit --verbose
+```
+
+The demo's log starts empty on each run, like the rest of its state, so both print
+`No audit entries.` With entries, the table reads:
+
+```text
+TIME                  ACTOR    KIND     ROLE   ACTION          RESULT    RULE                                  PROPOSAL                              CLAIMS TO BE
+2026-09-21T16:13:20Z  service  service         expireProposal  expired                                         6F0C6E2A-0B1D-4B8E-9C11-000000000031
+2026-09-21T15:13:20Z  mcp      mcp      agent  removeRule      proposed  6F0C6E2A-0B1D-4B8E-9C11-000000000002  6F0C6E2A-0B1D-4B8E-9C11-000000000031  Example Harness 2.1.0
+2026-09-21T14:13:20Z  cli      cli      agent  addRule         applied   6F0C6E2A-0B1D-4B8E-9C11-000000000021
+```
 
 ## Rules files
 
