@@ -23,7 +23,8 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   confirms. The Control API can add, update and remove a rule, list, read, approve and reject
   proposals, and list the audit log of every write so far. `tinybouncer rules add`, `rules update`
   and `rules remove` make rule changes, `tinybouncer proposals` reads and decides proposals and
-  `tinybouncer audit` lists the audit log; no MCP tool calls those yet.
+  `tinybouncer audit` lists the audit log. The MCP server has a tool for each of these except
+  approving and rejecting a proposal, which only a person does.
   The audit log is kept in memory for now and holds the latest 10,000 entries.
 - **The audit log says who, and how sure it is.** Each entry records the caller in three tiers:
   verified by the host (kind, name, a session per connection, and the user and code signature),
