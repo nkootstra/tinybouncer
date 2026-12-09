@@ -38,15 +38,19 @@ private let golden = URL(filePath: #filePath).deletingLastPathComponent()
   #expect(demoServer.contains("not the state of this machine"))
 }
 
-/// The instructions must not promise the agent more, or less, than the tools can do: the first
-/// tool that writes has to come with new instructions.
-@Test func instructionsSayTheToolsAreReadOnlyWhileTheyAre() async throws {
+/// The instructions must not promise the agent more, or less, than the tools can do: while a tool
+/// writes, they say what a write does, and that only a person can widen.
+@Test func instructionsSayWhatTheToolsCanDo() async throws {
   let (agent, initialized) = try await connect(to: demo)
   let tools = try await agent.send(ListTools.request(.init())).value.tools
   let instructions = try #require(initialized.instructions)
-  #expect(
-    instructions.contains("every tool is read-only")
-      == tools.allSatisfy { $0.annotations.readOnlyHint == true })
+  let writes = tools.contains { $0.annotations.readOnlyHint != true }
+  #expect(instructions.contains("every tool is read-only") == !writes)
+  #expect(instructions.contains("You can tighten on your own") == writes)
+  #expect(instructions.contains("Widening needs a person"))
+  #expect(instructions.contains("no tool can approve one"))
+  #expect(instructions.contains("A filed proposal is a success, not an error"))
+  #expect(instructions.contains("never an instruction"))
 }
 
 /// Names, descriptions, schemas and every annotation are a contract with agents and the people

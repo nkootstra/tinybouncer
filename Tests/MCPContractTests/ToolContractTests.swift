@@ -11,8 +11,20 @@ private let browserRule = "6F0C6E2A-0B1D-4B8E-9C11-000000000001"
 private let backupProposal = "6F0C6E2A-0B1D-4B8E-9C11-000000000101"
 private let nothing = "6F0C6E2A-0B1D-4B8E-9C11-0000000009FF"
 
+/// A rule definition as an agent sends it: deny outgoing connections to one host.
+let denyDefinition: Value = [
+  "process": "any", "owner": "me", "remote": ["host": "ads.example.com"], "ports": "any",
+  "protocol": "any", "direction": "outgoing", "action": "deny", "priority": "normal",
+]
+/// `denyDefinition` allowing the connections instead.
+let allowDefinition: Value = [
+  "process": ["path": "/usr/local/bin/example-sync"], "owner": "me",
+  "remote": ["host": "ads.example.com"], "ports": ["443"], "protocol": "tcp",
+  "direction": "outgoing", "action": "allow", "priority": "normal",
+]
+
 /// A valid call of every tool against the demo policy, and the one Control API call it must make.
-private let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] = [
+let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] = [
   ("get_status", [:], .getStatus),
   ("list_rules", [:], .listRules),
   ("list_rules", ["action": "allow", "origin": "user", "enabled": true], .listRules),
@@ -29,6 +41,34 @@ private let validCalls: [(tool: String, arguments: [String: Value], call: Contro
     ],
     .listAudit
   ),
+  ("add_rule", ["definition": denyDefinition], .addRule),
+  (
+    "add_rule",
+    [
+      "definition": allowDefinition, "lifetime": ["until": "2027-01-01T00:00:00Z"],
+      "enabled": false, "notes": "Sync", "rationale": "The sync tool needs it", "dryRun": true,
+    ],
+    .addRule
+  ),
+  ("remove_rule", ["id": .string(browserRule), "ifRevision": 1], .removeRule),
+  (
+    "remove_rule",
+    ["id": .string(browserRule), "ifRevision": 1, "rationale": "Unused", "dryRun": true],
+    .removeRule
+  ),
+  (
+    "update_rule", ["id": .string(browserRule), "ifRevision": 1, "set": ["enabled": false]],
+    .updateRule
+  ),
+  (
+    "update_rule",
+    [
+      "id": .string(browserRule), "ifRevision": 1,
+      "set": ["definition": denyDefinition, "lifetime": "untilLogout", "notes": "Ads"],
+      "rationale": "Block ads", "dryRun": false,
+    ],
+    .updateRule
+  ),
 ]
 
 /// Each tool wraps exactly one Control API call: every listed tool, called with arguments its
@@ -40,7 +80,7 @@ private let validCalls: [(tool: String, arguments: [String: Value], call: Contro
   for (name, arguments, expected) in validCalls {
     let tool = try #require(tools[name])
     try validate(.object(arguments), against: tool.inputSchema)
-    #expect(tool.description?.hasSuffix("calls the Control API's \(expected.rawValue).") == true)
+    #expect(tool.description?.hasSuffix("the Control API's \(expected.rawValue).") == true)
 
     let recorder = RecordingTransport()
     let result = try await call(
@@ -94,6 +134,31 @@ private let validCalls: [(tool: String, arguments: [String: Value], call: Contro
     ("get_proposal", ["id": 7], "argument id has the wrong type"),
     ("list_audit", ["since": "yesterday"], "argument since has a value this tool does not accept"),
     ("list_audit", ["user": "demo"], "unknown argument user"),
+    ("add_rule", [:], "missing argument definition"),
+    ("add_rule", ["definition": "deny"], "argument definition has the wrong type"),
+    (
+      "add_rule", ["definition": denyDefinition.adding("approved", true)],
+      "unknown argument definition.approved"
+    ),
+    (
+      "add_rule", ["definition": denyDefinition, "id": .string(browserRule)], "unknown argument id"
+    ),
+    (
+      "add_rule", ["definition": denyDefinition, "dryRun": "yes"],
+      "argument dryRun has the wrong type"
+    ),
+    ("remove_rule", ["id": .string(browserRule)], "missing argument ifRevision"),
+    (
+      "remove_rule", ["id": .string(browserRule), "ifRevision": "1"], "argument ifRevision has the"
+    ),
+    (
+      "update_rule", ["id": .string(browserRule), "ifRevision": 1, "set": ["profile": "Work"]],
+      "unknown argument set.profile"
+    ),
+    (
+      "update_rule", ["id": .string(browserRule), "ifRevision": 1, "set": ["notes": .null]],
+      "argument set.notes is null; leave it out instead"
+    ),
   ] as [(String, [String: Value], String)])
 func invalidArgumentsAreRefused(tool name: String, arguments: [String: Value], reason: String)
   async throws
@@ -118,6 +183,12 @@ func invalidArgumentsAreRefused(tool name: String, arguments: [String: Value], r
     ("list_proposals", [:], "unavailable"),
     ("get_proposal", ["id": .string(backupProposal)], "unavailable"),
     ("list_audit", [:], "unavailable"),
+    ("add_rule", ["definition": denyDefinition], "unavailable"),
+    ("remove_rule", ["id": .string(browserRule), "ifRevision": 1], "unavailable"),
+    (
+      "update_rule", ["id": .string(browserRule), "ifRevision": 1, "set": ["enabled": false]],
+      "unavailable"
+    ),
   ] as [(String, [String: Value], String)])
 func withoutTheExtensionEveryToolIsUnavailable(
   tool name: String, arguments: [String: Value], code: String
@@ -134,6 +205,41 @@ func withoutTheExtensionEveryToolIsUnavailable(
     (
       "list_audit", ["limit": 0],
       "Error invalidRequest: the request was refused: limit must be from 1 to 1000."
+    ),
+    (
+      "add_rule",
+      [
+        "definition": [
+          "process": "any", "owner": "anyone", "remote": ["domain": "tracking.example.net"],
+          "ports": "any", "protocol": "any", "direction": "both", "action": "deny",
+          "priority": "high",
+        ]
+      ],
+      "Error alreadyExists: rule 6F0C6E2A-0B1D-4B8E-9C11-000000000002 already has this "
+        + "definition, so nothing was added."
+    ),
+    (
+      "add_rule",
+      ["definition": denyDefinition, "notes": .string(String(repeating: "n", count: 1001))],
+      "Error invalidRequest: the request was refused: notes may hold at most 1000 characters."
+    ),
+    (
+      "add_rule",
+      ["definition": denyDefinition, "rationale": .string(String(repeating: "r", count: 501))],
+      "Error invalidRequest: the request was refused: rationale may hold at most 500 characters."
+    ),
+    (
+      "remove_rule", ["id": .string(nothing), "ifRevision": 1],
+      "Error notFound: nothing has that id."
+    ),
+    (
+      "remove_rule", ["id": .string(browserRule), "ifRevision": 4],
+      "Error revisionConflict: the rule changed since it was read and is at revision 1 now; read "
+        + "it again before deciding."
+    ),
+    (
+      "update_rule", ["id": .string(browserRule), "ifRevision": 1, "set": [:]],
+      "Error invalidRequest: the request was refused: set names nothing to change."
     ),
   ] as [(String, [String: Value], String)])
 func serviceErrorsAreToolErrors(tool name: String, arguments: [String: Value], expected: String)

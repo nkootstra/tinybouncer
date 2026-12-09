@@ -119,7 +119,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "List the firewall's rules, oldest first: which connections each one covers, whether it allows, denies or asks about them, and its id and revision. Give action, origin or enabled to list only the rules that have it. Read-only; calls the Control API's listRules.",
+      "description": "List the firewall's rules, oldest first: which connections each one covers, whether it allows, denies or asks about them, and its id and revision, which update_rule and remove_rule need. Give action, origin or enabled to list only the rules that have it. Read-only; calls the Control API's listRules.",
       "inputSchema": {
         "$defs": {
           "RuleAction": {
@@ -1211,7 +1211,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "description": "The proposal's id, as list_proposals shows it.",
+            "description": "The proposal's id, as list_proposals or the result of a write tool shows it.",
             "format": "uuid",
             "type": "string"
           }
@@ -2186,6 +2186,2109 @@
         },
         "required": [
           "audit"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Add a firewall rule. A deny rule can only take traffic away, so it is applied at once. Any other rule is filed as a proposal that a person must approve in Tiny Bouncer, and the result has status proposed and the proposal's id. That is a success, not an error: tell the user to review the proposal, and do not retry or try another way to get the change made. rationale is shown to that person as your own words. With dryRun true nothing changes and the result says which of the two would happen. Calls the Control API's addRule.",
+      "inputSchema": {
+        "$defs": {
+          "DirectionMatch": {
+            "description": "Which way a rule applies.",
+            "enum": [
+              "outgoing",
+              "incoming",
+              "both"
+            ],
+            "type": "string"
+          },
+          "OwnerMatch": {
+            "description": "Whose processes a rule covers.",
+            "enum": [
+              "me",
+              "system",
+              "anyone"
+            ],
+            "type": "string"
+          },
+          "PortMatch": {
+            "description": "The remote ports a rule covers.",
+            "oneOf": [
+              {
+                "const": "any"
+              },
+              {
+                "description": "At least one port or port range.",
+                "items": {
+                  "description": "A port or an inclusive range, such as 443 or 8000-8100.",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "ProcessMatch": {
+            "description": "Which process a rule is about.",
+            "oneOf": [
+              {
+                "const": "any"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A code-signing identity: TEAMID/com.example.app.",
+                "properties": {
+                  "codeID": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "codeID"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "An executable path.",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "ProtocolMatch": {
+            "description": "The IP protocol a rule covers.",
+            "enum": [
+              "any",
+              "tcp",
+              "udp",
+              "icmp"
+            ],
+            "type": "string"
+          },
+          "RemoteMatch": {
+            "description": "The far end of a connection a rule covers.",
+            "oneOf": [
+              {
+                "enum": [
+                  "any",
+                  "localNetwork"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "description": "Exactly this hostname.",
+                "properties": {
+                  "host": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "host"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "This domain and every subdomain of it.",
+                "properties": {
+                  "domain": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "domain"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "An IP address or CIDR range, such as 192.0.2.0/24.",
+                "properties": {
+                  "ip": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ip"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "RuleAction": {
+            "description": "What a rule does with a connection it matches.",
+            "enum": [
+              "allow",
+              "deny",
+              "ask"
+            ],
+            "type": "string"
+          },
+          "RuleDefinition": {
+            "additionalProperties": false,
+            "description": "Which connections a rule covers and what happens to them. Closed in both directions: a criterion or value a reader does not know makes the whole rule unreadable.",
+            "properties": {
+              "action": {
+                "$ref": "#/$defs/RuleAction"
+              },
+              "direction": {
+                "$ref": "#/$defs/DirectionMatch"
+              },
+              "owner": {
+                "$ref": "#/$defs/OwnerMatch"
+              },
+              "ports": {
+                "$ref": "#/$defs/PortMatch"
+              },
+              "priority": {
+                "$ref": "#/$defs/RulePriority"
+              },
+              "process": {
+                "$ref": "#/$defs/ProcessMatch"
+              },
+              "protocol": {
+                "$ref": "#/$defs/ProtocolMatch"
+              },
+              "remote": {
+                "$ref": "#/$defs/RemoteMatch"
+              },
+              "via": {
+                "$ref": "#/$defs/ProcessMatch"
+              }
+            },
+            "required": [
+              "process",
+              "owner",
+              "remote",
+              "ports",
+              "protocol",
+              "direction",
+              "action",
+              "priority"
+            ],
+            "type": "object"
+          },
+          "RuleLifetime": {
+            "description": "How long a rule lasts.",
+            "oneOf": [
+              {
+                "enum": [
+                  "untilQuit",
+                  "untilLogout",
+                  "forever"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "until": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "until"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "RulePriority": {
+            "description": "A high rule beats every normal one.",
+            "enum": [
+              "normal",
+              "high"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "definition": {
+            "$ref": "#/$defs/RuleDefinition",
+            "description": "Which connections the rule covers and what it does with them."
+          },
+          "dryRun": {
+            "description": "If true, nothing changes: the result says whether the change would be applied at once or filed as a proposal. False unless given.",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "Whether the rule is switched on; true unless given.",
+            "type": "boolean"
+          },
+          "lifetime": {
+            "$ref": "#/$defs/RuleLifetime",
+            "description": "How long the rule lasts; forever unless given."
+          },
+          "notes": {
+            "description": "A note for people who read the rule, at most 1000 characters.",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "rationale": {
+            "description": "Why you ask for the change, in your own words, at most 500 characters. A person deciding on a proposal reads it.",
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "definition"
+        ],
+        "type": "object"
+      },
+      "name": "add_rule",
+      "outputSchema": {
+        "$defs": {
+          "ChangeEffect": {
+            "description": "Whether a change can only take traffic away or may let more through.",
+            "enum": [
+              "tightening",
+              "widening"
+            ],
+            "type": "string"
+          },
+          "ChangeStatus": {
+            "description": "Whether a change was made or filed as a proposal, or would be in a dry run.",
+            "enum": [
+              "applied",
+              "proposed",
+              "wouldApply",
+              "wouldPropose"
+            ],
+            "type": "string"
+          },
+          "DirectionMatch": {
+            "description": "Which way a rule applies.",
+            "enum": [
+              "outgoing",
+              "incoming",
+              "both"
+            ],
+            "type": "string"
+          },
+          "OwnerMatch": {
+            "description": "Whose processes a rule covers.",
+            "enum": [
+              "me",
+              "system",
+              "anyone"
+            ],
+            "type": "string"
+          },
+          "PolicyChange": {
+            "description": "One change to the policy, every key written. Closed like a rule definition: a client reads a change with a key or value it does not know as unknown, whole.",
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "definition": {
+                    "$ref": "#/$defs/RuleDefinition"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "kind": {
+                    "const": "addRule"
+                  },
+                  "lifetime": {
+                    "$ref": "#/$defs/RuleLifetime"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "definition",
+                  "enabled",
+                  "kind",
+                  "lifetime",
+                  "notes"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "ifRevision": {
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "const": "removeRule"
+                  }
+                },
+                "required": [
+                  "id",
+                  "ifRevision",
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "ifRevision": {
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "const": "updateRule"
+                  },
+                  "set": {
+                    "$ref": "#/$defs/RuleUpdate"
+                  }
+                },
+                "required": [
+                  "id",
+                  "ifRevision",
+                  "kind",
+                  "set"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "PortMatch": {
+            "description": "The remote ports a rule covers.",
+            "oneOf": [
+              {
+                "const": "any"
+              },
+              {
+                "description": "At least one port or port range.",
+                "items": {
+                  "description": "A port or an inclusive range, such as 443 or 8000-8100.",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "ProcessMatch": {
+            "description": "Which process a rule is about.",
+            "oneOf": [
+              {
+                "const": "any"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A code-signing identity: TEAMID/com.example.app.",
+                "properties": {
+                  "codeID": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "codeID"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "An executable path.",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "Proposal": {
+            "description": "Changes that widen access, waiting for a person to approve or reject them, all together.",
+            "properties": {
+              "changes": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/PolicyChange"
+                    },
+                    {}
+                  ]
+                },
+                "type": "array"
+              },
+              "createdAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "expiresAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "rationale": {
+                "type": "string"
+              },
+              "requestedBy": {
+                "type": "string"
+              },
+              "resolvedAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "resolvedBy": {
+                "type": "string"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ProposalStatus"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "changes",
+              "rationale",
+              "requestedBy",
+              "status",
+              "createdAt",
+              "expiresAt"
+            ],
+            "type": "object"
+          },
+          "ProposalStatus": {
+            "description": "Where a proposal stands.",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "ProtocolMatch": {
+            "description": "The IP protocol a rule covers.",
+            "enum": [
+              "any",
+              "tcp",
+              "udp",
+              "icmp"
+            ],
+            "type": "string"
+          },
+          "RemoteMatch": {
+            "description": "The far end of a connection a rule covers.",
+            "oneOf": [
+              {
+                "enum": [
+                  "any",
+                  "localNetwork"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "description": "Exactly this hostname.",
+                "properties": {
+                  "host": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "host"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "This domain and every subdomain of it.",
+                "properties": {
+                  "domain": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "domain"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "An IP address or CIDR range, such as 192.0.2.0/24.",
+                "properties": {
+                  "ip": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ip"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "Rule": {
+            "description": "The service's record of a firewall rule: its definition and what is kept about it. A client ignores fields it does not know here, but not in the definition or lifetime.",
+            "properties": {
+              "createdAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "createdBy": {
+                "type": "string"
+              },
+              "definition": {
+                "$ref": "#/$defs/RuleDefinition"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "lifetime": {
+                "$ref": "#/$defs/RuleLifetime"
+              },
+              "notes": {
+                "type": "string"
+              },
+              "origin": {
+                "$ref": "#/$defs/RuleOrigin"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "definition",
+              "lifetime",
+              "enabled",
+              "origin",
+              "notes",
+              "createdBy",
+              "createdAt"
+            ],
+            "type": "object"
+          },
+          "RuleAction": {
+            "description": "What a rule does with a connection it matches.",
+            "enum": [
+              "allow",
+              "deny",
+              "ask"
+            ],
+            "type": "string"
+          },
+          "RuleDefinition": {
+            "additionalProperties": false,
+            "description": "Which connections a rule covers and what happens to them. Closed in both directions: a criterion or value a reader does not know makes the whole rule unreadable.",
+            "properties": {
+              "action": {
+                "$ref": "#/$defs/RuleAction"
+              },
+              "direction": {
+                "$ref": "#/$defs/DirectionMatch"
+              },
+              "owner": {
+                "$ref": "#/$defs/OwnerMatch"
+              },
+              "ports": {
+                "$ref": "#/$defs/PortMatch"
+              },
+              "priority": {
+                "$ref": "#/$defs/RulePriority"
+              },
+              "process": {
+                "$ref": "#/$defs/ProcessMatch"
+              },
+              "protocol": {
+                "$ref": "#/$defs/ProtocolMatch"
+              },
+              "remote": {
+                "$ref": "#/$defs/RemoteMatch"
+              },
+              "via": {
+                "$ref": "#/$defs/ProcessMatch"
+              }
+            },
+            "required": [
+              "process",
+              "owner",
+              "remote",
+              "ports",
+              "protocol",
+              "direction",
+              "action",
+              "priority"
+            ],
+            "type": "object"
+          },
+          "RuleLifetime": {
+            "description": "How long a rule lasts.",
+            "oneOf": [
+              {
+                "enum": [
+                  "untilQuit",
+                  "untilLogout",
+                  "forever"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "until": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "until"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "RuleOrigin": {
+            "description": "Where a rule came from.",
+            "enum": [
+              "user",
+              "alert",
+              "agent",
+              "import",
+              "blocklist"
+            ],
+            "type": "string"
+          },
+          "RulePriority": {
+            "description": "A high rule beats every normal one.",
+            "enum": [
+              "normal",
+              "high"
+            ],
+            "type": "string"
+          },
+          "RuleUpdate": {
+            "additionalProperties": false,
+            "description": "What an update sets on a rule: only the keys given, and an empty one is refused; a definition replaces the whole definition.",
+            "properties": {
+              "definition": {
+                "$ref": "#/$defs/RuleDefinition"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "lifetime": {
+                "$ref": "#/$defs/RuleLifetime"
+              },
+              "notes": {
+                "maxLength": 1000,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "What the service did with a requested change: the rule when applied, the proposal when proposed, the effect for a dry run.",
+        "properties": {
+          "auditID": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "effect": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ChangeEffect"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "proposal": {
+            "$ref": "#/$defs/Proposal"
+          },
+          "rule": {
+            "$ref": "#/$defs/Rule"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ChangeStatus"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Change a rule by its id, at the revision you last read: set gives the fields to replace. An update that changes exactly one thing, and that thing is disabling an allow rule, enabling a deny rule or turning a rule into a deny rule, can only take traffic away, so it is applied at once. Any other update is filed as a proposal that a person must approve in Tiny Bouncer, and the result has status proposed and the proposal's id. That is a success, not an error: tell the user to review the proposal, and do not retry or try another way to get the change made. rationale is shown to that person as your own words. With dryRun true nothing changes and the result says which of the two would happen. Calls the Control API's updateRule.",
+      "inputSchema": {
+        "$defs": {
+          "DirectionMatch": {
+            "description": "Which way a rule applies.",
+            "enum": [
+              "outgoing",
+              "incoming",
+              "both"
+            ],
+            "type": "string"
+          },
+          "OwnerMatch": {
+            "description": "Whose processes a rule covers.",
+            "enum": [
+              "me",
+              "system",
+              "anyone"
+            ],
+            "type": "string"
+          },
+          "PortMatch": {
+            "description": "The remote ports a rule covers.",
+            "oneOf": [
+              {
+                "const": "any"
+              },
+              {
+                "description": "At least one port or port range.",
+                "items": {
+                  "description": "A port or an inclusive range, such as 443 or 8000-8100.",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "ProcessMatch": {
+            "description": "Which process a rule is about.",
+            "oneOf": [
+              {
+                "const": "any"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A code-signing identity: TEAMID/com.example.app.",
+                "properties": {
+                  "codeID": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "codeID"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "An executable path.",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "ProtocolMatch": {
+            "description": "The IP protocol a rule covers.",
+            "enum": [
+              "any",
+              "tcp",
+              "udp",
+              "icmp"
+            ],
+            "type": "string"
+          },
+          "RemoteMatch": {
+            "description": "The far end of a connection a rule covers.",
+            "oneOf": [
+              {
+                "enum": [
+                  "any",
+                  "localNetwork"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "description": "Exactly this hostname.",
+                "properties": {
+                  "host": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "host"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "This domain and every subdomain of it.",
+                "properties": {
+                  "domain": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "domain"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "An IP address or CIDR range, such as 192.0.2.0/24.",
+                "properties": {
+                  "ip": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ip"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "RuleAction": {
+            "description": "What a rule does with a connection it matches.",
+            "enum": [
+              "allow",
+              "deny",
+              "ask"
+            ],
+            "type": "string"
+          },
+          "RuleDefinition": {
+            "additionalProperties": false,
+            "description": "Which connections a rule covers and what happens to them. Closed in both directions: a criterion or value a reader does not know makes the whole rule unreadable.",
+            "properties": {
+              "action": {
+                "$ref": "#/$defs/RuleAction"
+              },
+              "direction": {
+                "$ref": "#/$defs/DirectionMatch"
+              },
+              "owner": {
+                "$ref": "#/$defs/OwnerMatch"
+              },
+              "ports": {
+                "$ref": "#/$defs/PortMatch"
+              },
+              "priority": {
+                "$ref": "#/$defs/RulePriority"
+              },
+              "process": {
+                "$ref": "#/$defs/ProcessMatch"
+              },
+              "protocol": {
+                "$ref": "#/$defs/ProtocolMatch"
+              },
+              "remote": {
+                "$ref": "#/$defs/RemoteMatch"
+              },
+              "via": {
+                "$ref": "#/$defs/ProcessMatch"
+              }
+            },
+            "required": [
+              "process",
+              "owner",
+              "remote",
+              "ports",
+              "protocol",
+              "direction",
+              "action",
+              "priority"
+            ],
+            "type": "object"
+          },
+          "RuleLifetime": {
+            "description": "How long a rule lasts.",
+            "oneOf": [
+              {
+                "enum": [
+                  "untilQuit",
+                  "untilLogout",
+                  "forever"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "until": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "until"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "RulePriority": {
+            "description": "A high rule beats every normal one.",
+            "enum": [
+              "normal",
+              "high"
+            ],
+            "type": "string"
+          },
+          "RuleUpdate": {
+            "additionalProperties": false,
+            "description": "What an update sets on a rule: only the keys given, and an empty one is refused; a definition replaces the whole definition.",
+            "properties": {
+              "definition": {
+                "$ref": "#/$defs/RuleDefinition"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "lifetime": {
+                "$ref": "#/$defs/RuleLifetime"
+              },
+              "notes": {
+                "maxLength": 1000,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "dryRun": {
+            "description": "If true, nothing changes: the result says whether the change would be applied at once or filed as a proposal. False unless given.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The rule's id, as list_rules shows it.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "ifRevision": {
+            "description": "The rule's revision as you last read it. If the rule changed since, nothing happens and the error revisionConflict gives its current revision.",
+            "type": "integer"
+          },
+          "rationale": {
+            "description": "Why you ask for the change, in your own words, at most 500 characters. A person deciding on a proposal reads it.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "set": {
+            "$ref": "#/$defs/RuleUpdate",
+            "description": "The fields to replace, and only those: definition, which replaces the whole definition, lifetime, enabled or notes."
+          }
+        },
+        "required": [
+          "id",
+          "ifRevision",
+          "set"
+        ],
+        "type": "object"
+      },
+      "name": "update_rule",
+      "outputSchema": {
+        "$defs": {
+          "ChangeEffect": {
+            "description": "Whether a change can only take traffic away or may let more through.",
+            "enum": [
+              "tightening",
+              "widening"
+            ],
+            "type": "string"
+          },
+          "ChangeStatus": {
+            "description": "Whether a change was made or filed as a proposal, or would be in a dry run.",
+            "enum": [
+              "applied",
+              "proposed",
+              "wouldApply",
+              "wouldPropose"
+            ],
+            "type": "string"
+          },
+          "DirectionMatch": {
+            "description": "Which way a rule applies.",
+            "enum": [
+              "outgoing",
+              "incoming",
+              "both"
+            ],
+            "type": "string"
+          },
+          "OwnerMatch": {
+            "description": "Whose processes a rule covers.",
+            "enum": [
+              "me",
+              "system",
+              "anyone"
+            ],
+            "type": "string"
+          },
+          "PolicyChange": {
+            "description": "One change to the policy, every key written. Closed like a rule definition: a client reads a change with a key or value it does not know as unknown, whole.",
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "definition": {
+                    "$ref": "#/$defs/RuleDefinition"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "kind": {
+                    "const": "addRule"
+                  },
+                  "lifetime": {
+                    "$ref": "#/$defs/RuleLifetime"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "definition",
+                  "enabled",
+                  "kind",
+                  "lifetime",
+                  "notes"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "ifRevision": {
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "const": "removeRule"
+                  }
+                },
+                "required": [
+                  "id",
+                  "ifRevision",
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "ifRevision": {
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "const": "updateRule"
+                  },
+                  "set": {
+                    "$ref": "#/$defs/RuleUpdate"
+                  }
+                },
+                "required": [
+                  "id",
+                  "ifRevision",
+                  "kind",
+                  "set"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "PortMatch": {
+            "description": "The remote ports a rule covers.",
+            "oneOf": [
+              {
+                "const": "any"
+              },
+              {
+                "description": "At least one port or port range.",
+                "items": {
+                  "description": "A port or an inclusive range, such as 443 or 8000-8100.",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "ProcessMatch": {
+            "description": "Which process a rule is about.",
+            "oneOf": [
+              {
+                "const": "any"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A code-signing identity: TEAMID/com.example.app.",
+                "properties": {
+                  "codeID": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "codeID"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "An executable path.",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "Proposal": {
+            "description": "Changes that widen access, waiting for a person to approve or reject them, all together.",
+            "properties": {
+              "changes": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/PolicyChange"
+                    },
+                    {}
+                  ]
+                },
+                "type": "array"
+              },
+              "createdAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "expiresAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "rationale": {
+                "type": "string"
+              },
+              "requestedBy": {
+                "type": "string"
+              },
+              "resolvedAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "resolvedBy": {
+                "type": "string"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ProposalStatus"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "changes",
+              "rationale",
+              "requestedBy",
+              "status",
+              "createdAt",
+              "expiresAt"
+            ],
+            "type": "object"
+          },
+          "ProposalStatus": {
+            "description": "Where a proposal stands.",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "ProtocolMatch": {
+            "description": "The IP protocol a rule covers.",
+            "enum": [
+              "any",
+              "tcp",
+              "udp",
+              "icmp"
+            ],
+            "type": "string"
+          },
+          "RemoteMatch": {
+            "description": "The far end of a connection a rule covers.",
+            "oneOf": [
+              {
+                "enum": [
+                  "any",
+                  "localNetwork"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "description": "Exactly this hostname.",
+                "properties": {
+                  "host": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "host"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "This domain and every subdomain of it.",
+                "properties": {
+                  "domain": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "domain"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "An IP address or CIDR range, such as 192.0.2.0/24.",
+                "properties": {
+                  "ip": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ip"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "Rule": {
+            "description": "The service's record of a firewall rule: its definition and what is kept about it. A client ignores fields it does not know here, but not in the definition or lifetime.",
+            "properties": {
+              "createdAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "createdBy": {
+                "type": "string"
+              },
+              "definition": {
+                "$ref": "#/$defs/RuleDefinition"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "lifetime": {
+                "$ref": "#/$defs/RuleLifetime"
+              },
+              "notes": {
+                "type": "string"
+              },
+              "origin": {
+                "$ref": "#/$defs/RuleOrigin"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "definition",
+              "lifetime",
+              "enabled",
+              "origin",
+              "notes",
+              "createdBy",
+              "createdAt"
+            ],
+            "type": "object"
+          },
+          "RuleAction": {
+            "description": "What a rule does with a connection it matches.",
+            "enum": [
+              "allow",
+              "deny",
+              "ask"
+            ],
+            "type": "string"
+          },
+          "RuleDefinition": {
+            "additionalProperties": false,
+            "description": "Which connections a rule covers and what happens to them. Closed in both directions: a criterion or value a reader does not know makes the whole rule unreadable.",
+            "properties": {
+              "action": {
+                "$ref": "#/$defs/RuleAction"
+              },
+              "direction": {
+                "$ref": "#/$defs/DirectionMatch"
+              },
+              "owner": {
+                "$ref": "#/$defs/OwnerMatch"
+              },
+              "ports": {
+                "$ref": "#/$defs/PortMatch"
+              },
+              "priority": {
+                "$ref": "#/$defs/RulePriority"
+              },
+              "process": {
+                "$ref": "#/$defs/ProcessMatch"
+              },
+              "protocol": {
+                "$ref": "#/$defs/ProtocolMatch"
+              },
+              "remote": {
+                "$ref": "#/$defs/RemoteMatch"
+              },
+              "via": {
+                "$ref": "#/$defs/ProcessMatch"
+              }
+            },
+            "required": [
+              "process",
+              "owner",
+              "remote",
+              "ports",
+              "protocol",
+              "direction",
+              "action",
+              "priority"
+            ],
+            "type": "object"
+          },
+          "RuleLifetime": {
+            "description": "How long a rule lasts.",
+            "oneOf": [
+              {
+                "enum": [
+                  "untilQuit",
+                  "untilLogout",
+                  "forever"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "until": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "until"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "RuleOrigin": {
+            "description": "Where a rule came from.",
+            "enum": [
+              "user",
+              "alert",
+              "agent",
+              "import",
+              "blocklist"
+            ],
+            "type": "string"
+          },
+          "RulePriority": {
+            "description": "A high rule beats every normal one.",
+            "enum": [
+              "normal",
+              "high"
+            ],
+            "type": "string"
+          },
+          "RuleUpdate": {
+            "additionalProperties": false,
+            "description": "What an update sets on a rule: only the keys given, and an empty one is refused; a definition replaces the whole definition.",
+            "properties": {
+              "definition": {
+                "$ref": "#/$defs/RuleDefinition"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "lifetime": {
+                "$ref": "#/$defs/RuleLifetime"
+              },
+              "notes": {
+                "maxLength": 1000,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "What the service did with a requested change: the rule when applied, the proposal when proposed, the effect for a dry run.",
+        "properties": {
+          "auditID": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "effect": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ChangeEffect"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "proposal": {
+            "$ref": "#/$defs/Proposal"
+          },
+          "rule": {
+            "$ref": "#/$defs/Rule"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ChangeStatus"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false
+      },
+      "description": "Remove a rule by its id, at the revision you last read. Removing an allow rule can only take traffic away, so it is applied at once. Removing any other rule is filed as a proposal that a person must approve in Tiny Bouncer, and the result has status proposed and the proposal's id. That is a success, not an error: tell the user to review the proposal, and do not retry or try another way to get the change made. rationale is shown to that person as your own words. With dryRun true nothing changes and the result says which of the two would happen. Calls the Control API's removeRule.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "dryRun": {
+            "description": "If true, nothing changes: the result says whether the change would be applied at once or filed as a proposal. False unless given.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The rule's id, as list_rules shows it.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "ifRevision": {
+            "description": "The rule's revision as you last read it. If the rule changed since, nothing happens and the error revisionConflict gives its current revision.",
+            "type": "integer"
+          },
+          "rationale": {
+            "description": "Why you ask for the change, in your own words, at most 500 characters. A person deciding on a proposal reads it.",
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "ifRevision"
+        ],
+        "type": "object"
+      },
+      "name": "remove_rule",
+      "outputSchema": {
+        "$defs": {
+          "ChangeEffect": {
+            "description": "Whether a change can only take traffic away or may let more through.",
+            "enum": [
+              "tightening",
+              "widening"
+            ],
+            "type": "string"
+          },
+          "ChangeStatus": {
+            "description": "Whether a change was made or filed as a proposal, or would be in a dry run.",
+            "enum": [
+              "applied",
+              "proposed",
+              "wouldApply",
+              "wouldPropose"
+            ],
+            "type": "string"
+          },
+          "DirectionMatch": {
+            "description": "Which way a rule applies.",
+            "enum": [
+              "outgoing",
+              "incoming",
+              "both"
+            ],
+            "type": "string"
+          },
+          "OwnerMatch": {
+            "description": "Whose processes a rule covers.",
+            "enum": [
+              "me",
+              "system",
+              "anyone"
+            ],
+            "type": "string"
+          },
+          "PolicyChange": {
+            "description": "One change to the policy, every key written. Closed like a rule definition: a client reads a change with a key or value it does not know as unknown, whole.",
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "definition": {
+                    "$ref": "#/$defs/RuleDefinition"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "kind": {
+                    "const": "addRule"
+                  },
+                  "lifetime": {
+                    "$ref": "#/$defs/RuleLifetime"
+                  },
+                  "notes": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "definition",
+                  "enabled",
+                  "kind",
+                  "lifetime",
+                  "notes"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "ifRevision": {
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "const": "removeRule"
+                  }
+                },
+                "required": [
+                  "id",
+                  "ifRevision",
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  "ifRevision": {
+                    "type": "integer"
+                  },
+                  "kind": {
+                    "const": "updateRule"
+                  },
+                  "set": {
+                    "$ref": "#/$defs/RuleUpdate"
+                  }
+                },
+                "required": [
+                  "id",
+                  "ifRevision",
+                  "kind",
+                  "set"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "PortMatch": {
+            "description": "The remote ports a rule covers.",
+            "oneOf": [
+              {
+                "const": "any"
+              },
+              {
+                "description": "At least one port or port range.",
+                "items": {
+                  "description": "A port or an inclusive range, such as 443 or 8000-8100.",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            ]
+          },
+          "ProcessMatch": {
+            "description": "Which process a rule is about.",
+            "oneOf": [
+              {
+                "const": "any"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A code-signing identity: TEAMID/com.example.app.",
+                "properties": {
+                  "codeID": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "codeID"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "An executable path.",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "Proposal": {
+            "description": "Changes that widen access, waiting for a person to approve or reject them, all together.",
+            "properties": {
+              "changes": {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/PolicyChange"
+                    },
+                    {}
+                  ]
+                },
+                "type": "array"
+              },
+              "createdAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "expiresAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "rationale": {
+                "type": "string"
+              },
+              "requestedBy": {
+                "type": "string"
+              },
+              "resolvedAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "resolvedBy": {
+                "type": "string"
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ProposalStatus"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "changes",
+              "rationale",
+              "requestedBy",
+              "status",
+              "createdAt",
+              "expiresAt"
+            ],
+            "type": "object"
+          },
+          "ProposalStatus": {
+            "description": "Where a proposal stands.",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "ProtocolMatch": {
+            "description": "The IP protocol a rule covers.",
+            "enum": [
+              "any",
+              "tcp",
+              "udp",
+              "icmp"
+            ],
+            "type": "string"
+          },
+          "RemoteMatch": {
+            "description": "The far end of a connection a rule covers.",
+            "oneOf": [
+              {
+                "enum": [
+                  "any",
+                  "localNetwork"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "description": "Exactly this hostname.",
+                "properties": {
+                  "host": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "host"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "This domain and every subdomain of it.",
+                "properties": {
+                  "domain": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "domain"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "An IP address or CIDR range, such as 192.0.2.0/24.",
+                "properties": {
+                  "ip": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ip"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "Rule": {
+            "description": "The service's record of a firewall rule: its definition and what is kept about it. A client ignores fields it does not know here, but not in the definition or lifetime.",
+            "properties": {
+              "createdAt": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "createdBy": {
+                "type": "string"
+              },
+              "definition": {
+                "$ref": "#/$defs/RuleDefinition"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "lifetime": {
+                "$ref": "#/$defs/RuleLifetime"
+              },
+              "notes": {
+                "type": "string"
+              },
+              "origin": {
+                "$ref": "#/$defs/RuleOrigin"
+              },
+              "profile": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "revision",
+              "definition",
+              "lifetime",
+              "enabled",
+              "origin",
+              "notes",
+              "createdBy",
+              "createdAt"
+            ],
+            "type": "object"
+          },
+          "RuleAction": {
+            "description": "What a rule does with a connection it matches.",
+            "enum": [
+              "allow",
+              "deny",
+              "ask"
+            ],
+            "type": "string"
+          },
+          "RuleDefinition": {
+            "additionalProperties": false,
+            "description": "Which connections a rule covers and what happens to them. Closed in both directions: a criterion or value a reader does not know makes the whole rule unreadable.",
+            "properties": {
+              "action": {
+                "$ref": "#/$defs/RuleAction"
+              },
+              "direction": {
+                "$ref": "#/$defs/DirectionMatch"
+              },
+              "owner": {
+                "$ref": "#/$defs/OwnerMatch"
+              },
+              "ports": {
+                "$ref": "#/$defs/PortMatch"
+              },
+              "priority": {
+                "$ref": "#/$defs/RulePriority"
+              },
+              "process": {
+                "$ref": "#/$defs/ProcessMatch"
+              },
+              "protocol": {
+                "$ref": "#/$defs/ProtocolMatch"
+              },
+              "remote": {
+                "$ref": "#/$defs/RemoteMatch"
+              },
+              "via": {
+                "$ref": "#/$defs/ProcessMatch"
+              }
+            },
+            "required": [
+              "process",
+              "owner",
+              "remote",
+              "ports",
+              "protocol",
+              "direction",
+              "action",
+              "priority"
+            ],
+            "type": "object"
+          },
+          "RuleLifetime": {
+            "description": "How long a rule lasts.",
+            "oneOf": [
+              {
+                "enum": [
+                  "untilQuit",
+                  "untilLogout",
+                  "forever"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "until": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "until"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "RuleOrigin": {
+            "description": "Where a rule came from.",
+            "enum": [
+              "user",
+              "alert",
+              "agent",
+              "import",
+              "blocklist"
+            ],
+            "type": "string"
+          },
+          "RulePriority": {
+            "description": "A high rule beats every normal one.",
+            "enum": [
+              "normal",
+              "high"
+            ],
+            "type": "string"
+          },
+          "RuleUpdate": {
+            "additionalProperties": false,
+            "description": "What an update sets on a rule: only the keys given, and an empty one is refused; a definition replaces the whole definition.",
+            "properties": {
+              "definition": {
+                "$ref": "#/$defs/RuleDefinition"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "lifetime": {
+                "$ref": "#/$defs/RuleLifetime"
+              },
+              "notes": {
+                "maxLength": 1000,
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "What the service did with a requested change: the rule when applied, the proposal when proposed, the effect for a dry run.",
+        "properties": {
+          "auditID": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "effect": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ChangeEffect"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "proposal": {
+            "$ref": "#/$defs/Proposal"
+          },
+          "rule": {
+            "$ref": "#/$defs/Rule"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ChangeStatus"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status"
         ],
         "type": "object"
       }
