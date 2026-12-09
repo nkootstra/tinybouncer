@@ -1,4 +1,5 @@
 import ControlAPI
+import FakeExtension
 import Foundation
 import Synchronization
 import Testing
@@ -23,18 +24,19 @@ private struct Outcome {
   var stderr: String
 }
 
-private let demo = ControlClient(environment: ["TINYBOUNCER_FAKE": "1"], caller: .cli)
-private let noExtension = ControlClient(environment: [:], caller: .cli)
+private let demo = ControlClient.fake(role: CallerKind.cli.fakeRole)
+private let noExtension = ControlClient.system()
 
 private func invoke(
-  _ arguments: [String], client: ControlClient = demo, terminal: Bool = true
+  _ arguments: [String], tool: CommandLineTool = .tinybouncer, client: ControlClient = demo,
+  terminal: Bool = true
 ) async -> Outcome {
   let stdout = Capture()
   let stderr = Capture()
   let console = Console(
     isTerminal: terminal, standardOutput: stdout.append, standardError: stderr.append)
   let code = await run(
-    arguments: arguments, console: console, client: { _ in client },
+    arguments: arguments, console: console, tool: tool, client: { _ in client },
     serveMCP: { _ in
       Issue.record("Only `tinybouncer mcp` serves MCP")
       return 1
@@ -168,6 +170,22 @@ func helpAndUsageErrors(arguments: [String], exitCode: Int32, expected: String) 
     #expect(outcome.stdout.isEmpty)
     #expect(outcome.stderr.contains(expected))
   }
+}
+
+/// The demo tool names itself and says its data is fictional, so its output is never taken for a
+/// real firewall's; the shipping tool says nothing about demo data.
+@Test(arguments: [
+  (["--help"], "USAGE: tinybouncer-demo <subcommand>"),
+  (["rules", "list", "--help"], "USAGE: tinybouncer-demo rules list"),
+  ([], "Usage: tinybouncer-demo"),
+])
+func demoToolSaysItsDataIsFictional(arguments: [String], usage: String) async {
+  let demoTool = await invoke(arguments, tool: .demo)
+  #expect((demoTool.stdout + demoTool.stderr).contains(usage))
+  let help = await invoke(["--help"], tool: .demo)
+  #expect(help.stdout.contains("fictional demo"))
+  let shipping = await invoke(["--help"])
+  #expect(!shipping.stdout.contains("demo"))
 }
 
 @Test(arguments: [["status"], ["rules", "list"]])
@@ -348,9 +366,10 @@ private let readme = URL(filePath: #filePath)
   .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
   .appending(path: "README.md")
 
-/// A `tinybouncer` command line from a `sh` block in the README, with the variables set before it.
+/// A command line from a `sh` block in the README that runs `tinybouncer` or `tinybouncer-demo`,
+/// by path or through `swift run`.
 private struct ReadmeCommand {
-  var environment: [String: String]
+  var tool: CommandLineTool
   var arguments: [String]
 }
 
@@ -366,30 +385,34 @@ private func readmeCommands() throws -> [ReadmeCommand] {
     }
     guard fence == "```sh" else { continue }
     var words = line.split(whereSeparator: \.isWhitespace).map(String.init)
-    var environment: [String: String] = [:]
-    while let word = words.first, let equals = word.firstIndex(of: "=") {
-      environment[String(word[..<equals])] = String(word[word.index(after: equals)...])
-      words.removeFirst()
+    if words.starts(with: ["swift", "run"]) {
+      words = Array(words.dropFirst(2).drop { $0.hasPrefix("-") })
     }
-    guard let program = words.first, program.split(separator: "/").last == "tinybouncer",
-      words.dropFirst().first != "mcp"
-    else { continue }
-    commands.append(ReadmeCommand(environment: environment, arguments: Array(words.dropFirst())))
+    let tool: CommandLineTool
+    switch words.first?.split(separator: "/").last {
+    case "tinybouncer": tool = .tinybouncer
+    case "tinybouncer-demo": tool = .demo
+    default: continue
+    }
+    guard words.dropFirst().first != "mcp" else { continue }
+    commands.append(ReadmeCommand(tool: tool, arguments: Array(words.dropFirst())))
   }
   return commands
 }
 
-/// A renamed command or flag in the README fails here instead of on a reader's machine. The
-/// README runs its examples against the fake extension, and shows the ones without it failing
-/// because the extension is not running.
+/// A renamed command or flag in the README fails here instead of on a reader's machine. Every
+/// `tinybouncer-demo` example must succeed against the fake extension, and every `tinybouncer`
+/// example must fail the way it does until the system extension exists: not running, exit 5.
 @Test func readmeExamplesExitAsDocumented() async throws {
   let commands = try readmeCommands()
-  #expect(commands.contains { $0.arguments == ["status"] })
+  #expect(commands.contains { $0.tool == .demo && $0.arguments == ["status"] })
+  #expect(commands.contains { $0.tool == .tinybouncer })
   for command in commands {
+    let isDemo = command.tool == .demo
     let outcome = await invoke(
-      command.arguments, client: ControlClient(environment: command.environment, caller: .cli))
+      command.arguments, tool: command.tool, client: isDemo ? demo : noExtension)
     #expect(
-      outcome.exitCode == (command.environment["TINYBOUNCER_FAKE"] == "1" ? 0 : 5),
-      "tinybouncer \(command.arguments.joined(separator: " ")): \(outcome.stderr)")
+      outcome.exitCode == (isDemo ? 0 : 5),
+      "\(command.tool) \(command.arguments.joined(separator: " ")): \(outcome.stderr)")
   }
 }
