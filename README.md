@@ -101,18 +101,18 @@ swift run --quiet tinybouncer-demo rules list
 ```
 
 ```text
-ID                                    ACTION  STATE       PROCESS                      REMOTE                       PORTS   PROTOCOL  DIRECTION  ORIGIN     NOTES
-6F0C6E2A-0B1D-4B8E-9C11-000000000001  allow   active      TEAMID/com.example.browser   any                          80,443  tcp       outgoing   user       Web browsing
-6F0C6E2A-0B1D-4B8E-9C11-000000000002  deny    active      any                          domain tracking.example.net  any     any       both       blocklist
-6F0C6E2A-0B1D-4B8E-9C11-000000000003  allow   active      TEAMID/com.example.app       192.0.2.0/24                 8443    tcp       outgoing   alert
-6F0C6E2A-0B1D-4B8E-9C11-000000000004  allow   unapproved  /usr/local/bin/example-sync  api.example.org              443     tcp       outgoing   agent      Proposed by an agent
-6F0C6E2A-0B1D-4B8E-9C11-000000000005  deny    disabled    any                          2001:db8::/32                any     udp       incoming   import
+ID                                    ACTION  STATE     PROCESS                      REMOTE                       PORTS   PROTOCOL  DIRECTION  ORIGIN     NOTES
+6F0C6E2A-0B1D-4B8E-9C11-000000000001  allow   active    TEAMID/com.example.browser   any                          80,443  tcp       outgoing   user       Web browsing
+6F0C6E2A-0B1D-4B8E-9C11-000000000002  deny    active    any                          domain tracking.example.net  any     any       both       blocklist
+6F0C6E2A-0B1D-4B8E-9C11-000000000003  allow   active    TEAMID/com.example.app       192.0.2.0/24                 8443    tcp       outgoing   alert
+6F0C6E2A-0B1D-4B8E-9C11-000000000004  allow   active    /usr/local/bin/example-sync  api.example.org              443     tcp       outgoing   agent      Suggested by an agent
+6F0C6E2A-0B1D-4B8E-9C11-000000000005  deny    disabled  any                          2001:db8::/32                any     udp       incoming   import
 ```
 
 | Command | What it does |
 | --- | --- |
 | `tinybouncer status` | Whether the firewall is filtering, its mode, active profile, extension health and versions |
-| `tinybouncer rules list` | The rules, oldest first. Filter with `--action allow\|deny\|ask`, `--origin user\|alert\|agent\|import\|blocklist`, `--enabled` or `--disabled`, `--approved` or `--unapproved`; filters combine |
+| `tinybouncer rules list` | The rules, oldest first. Filter with `--action allow\|deny\|ask`, `--origin user\|alert\|agent\|import\|blocklist`, `--enabled` or `--disabled`; filters combine |
 | `tinybouncer schema` | The Control API's JSON Schema, byte for byte the committed file; works without the extension |
 | `tinybouncer mcp` | The MCP server for AI agents; see [Use with AI agents](#use-with-ai-agents) |
 

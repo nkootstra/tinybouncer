@@ -6,7 +6,7 @@ let browserPath = "/Applications/Example Browser.app/Contents/MacOS/Example Brow
 let helperCodeID = "ABCDE12345/com.example.helper"
 let helper = ProcessIdentity(codeID: helperCodeID, path: "/usr/libexec/example-helper")
 
-/// A rule that covers everything unless told otherwise, enabled and approved.
+/// A rule that covers everything unless told otherwise, enabled.
 func rule(
   id: UUID = UUID(),
   process: ProcessMatch = .any,
@@ -20,7 +20,6 @@ func rule(
   priority: RulePriority = .normal,
   lifetime: RuleLifetime = .forever,
   enabled: Bool = true,
-  approved: Bool = true,
   createdAt: Date = Date(timeIntervalSince1970: 1_790_000_000)
 ) -> Rule {
   Rule(
@@ -28,7 +27,7 @@ func rule(
     definition: RuleDefinition(
       process: process, via: via, owner: owner, remote: remote, ports: ports,
       protocol: `protocol`, direction: direction, action: action, priority: priority),
-    lifetime: lifetime, enabled: enabled, approved: approved, origin: .user, createdBy: "test",
+    lifetime: lifetime, enabled: enabled, origin: .user, createdBy: "test",
     createdAt: createdAt)
 }
 

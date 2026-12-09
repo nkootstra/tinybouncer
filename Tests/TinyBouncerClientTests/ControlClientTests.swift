@@ -12,20 +12,19 @@ private func id(_ last: Int) -> UUID {
 
 private func rule(
   _ id: UUID, createdAt seconds: TimeInterval, action: RuleAction = .allow,
-  origin: RuleOrigin = .user, enabled: Bool = true, approved: Bool = true
+  origin: RuleOrigin = .user, enabled: Bool = true
 ) -> Rule {
   Rule(
     id: id,
     definition: RuleDefinition(
       process: .codeID("TEAMID/com.example.app"), owner: .me, remote: .domain("example.com"),
       ports: .any, protocol: .tcp, direction: .outgoing, action: action, priority: .normal),
-    lifetime: .forever, enabled: enabled, approved: approved, origin: origin, createdBy: "test",
+    lifetime: .forever, enabled: enabled, origin: origin, createdBy: "test",
     createdAt: Date(timeIntervalSince1970: seconds))
 }
 
 private let oldest = rule(id(3), createdAt: 1_790_000_000, action: .deny)
-private let sameSecondLowerID = rule(
-  id(1), createdAt: 1_790_000_100, origin: .agent, approved: false)
+private let sameSecondLowerID = rule(id(1), createdAt: 1_790_000_100, origin: .agent)
 private let sameSecondHigherID = rule(id(2), createdAt: 1_790_000_100, enabled: false)
 private let newest = rule(id(4), createdAt: 1_790_000_200, action: .ask, origin: .alert)
 
@@ -62,8 +61,8 @@ private func client(role: CallerRole = .reader) -> ControlClient {
   (RuleQuery(action: .allow), [sameSecondLowerID, sameSecondHigherID]),
   (RuleQuery(origin: .alert), [newest]),
   (RuleQuery(enabled: false), [sameSecondHigherID]),
-  (RuleQuery(approved: false), [sameSecondLowerID]),
-  (RuleQuery(action: .allow, enabled: true, approved: true), []),
+  (RuleQuery(action: .allow, enabled: true), [sameSecondLowerID]),
+  (RuleQuery(action: .deny, origin: .user, enabled: false), []),
 ])
 func rulesAreFilteredInAStableOrder(query: RuleQuery, expected: [Rule]) async throws {
   #expect(try await client().rules(query: query).map(\.id) == expected.map(\.id))

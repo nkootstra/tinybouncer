@@ -200,9 +200,6 @@ private let specific = (
     "a disabled rule takes no part",
     [strong(priority: .high).with(enabled: false), weak()], winner: 1),
   PrecedenceCase(
-    "an unapproved rule takes no part",
-    [strong(priority: .high).with(approved: false), weak()], winner: 1),
-  PrecedenceCase(
     "no rule matched", [strong(direction: .incoming), weak().with(enabled: false)],
     winner: nil),
   PrecedenceCase("no rules at all", [], winner: nil),
@@ -212,11 +209,10 @@ func precedence(_ test: PrecedenceCase) {
 }
 
 extension Rule {
-  fileprivate func with(id: UUID? = nil, enabled: Bool? = nil, approved: Bool? = nil) -> Rule {
+  fileprivate func with(id: UUID? = nil, enabled: Bool? = nil) -> Rule {
     var copy = self
     copy.id = id ?? copy.id
     copy.enabled = enabled ?? copy.enabled
-    copy.approved = approved ?? copy.approved
     return copy
   }
 }

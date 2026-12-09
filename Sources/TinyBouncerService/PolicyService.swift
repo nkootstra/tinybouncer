@@ -91,6 +91,5 @@ extension RuleQuery {
     (action.map { $0 == rule.definition.action } ?? true)
       && (origin.map { $0 == rule.origin } ?? true)
       && (enabled.map { $0 == rule.enabled } ?? true)
-      && (approved.map { $0 == rule.approved } ?? true)
   }
 }
