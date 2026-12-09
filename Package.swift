@@ -23,6 +23,12 @@ let package = Package(
   targets: [
     .target(name: "TinyBouncerCore", swiftSettings: settings),
     .target(name: "ControlAPI", dependencies: ["TinyBouncerCore"], swiftSettings: settings),
+    // Kept apart from ControlAPI so the system extension links the wire types without it.
+    .target(
+      name: "ControlAPISchema",
+      dependencies: ["ControlAPI", "TinyBouncerCore"],
+      swiftSettings: settings
+    ),
     .target(
       name: "TinyBouncerService",
       dependencies: ["ControlAPI", "TinyBouncerCore"],
@@ -37,7 +43,7 @@ let package = Package(
     .target(
       name: "TinyBouncerCLI",
       dependencies: [
-        "ControlAPI", "TinyBouncerClient", "TinyBouncerCore", "UntrustedText",
+        "ControlAPI", "ControlAPISchema", "TinyBouncerClient", "TinyBouncerCore", "UntrustedText",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
       ],
       swiftSettings: settings
@@ -51,7 +57,7 @@ let package = Package(
     .target(
       name: "TinyBouncerMCP",
       dependencies: [
-        "ControlAPI", "TinyBouncerClient", "UntrustedText",
+        "ControlAPI", "ControlAPISchema", "TinyBouncerClient", "UntrustedText",
         .product(name: "MCP", package: "swift-sdk"),
       ],
       swiftSettings: settings
@@ -68,7 +74,7 @@ let package = Package(
     ),
     .testTarget(
       name: "ControlAPITests",
-      dependencies: ["ControlAPI", "TinyBouncerCore"],
+      dependencies: ["ControlAPI", "ControlAPISchema", "TinyBouncerCore"],
       swiftSettings: settings
     ),
     .testTarget(

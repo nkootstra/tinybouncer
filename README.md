@@ -30,7 +30,8 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | Module | What it does |
 | --- | --- |
 | `TinyBouncerCore` | Rule model, matching and precedence |
-| `ControlAPI` | The versioned Control API, caller roles and its JSON Schema |
+| `ControlAPI` | The versioned Control API and caller roles |
+| `ControlAPISchema` | The Control API's JSON Schema |
 | `TinyBouncerService` | Answers Control API requests from in-memory policy state |
 | `TinyBouncerClient` | Typed client shared by the clients; holds the fake extension |
 | `UntrustedText` | Escapes and shortens untrusted strings before they are shown |

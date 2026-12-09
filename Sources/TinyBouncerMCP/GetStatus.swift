@@ -1,4 +1,5 @@
 import ControlAPI
+import ControlAPISchema
 import Foundation
 import TinyBouncerClient
 import UntrustedText
