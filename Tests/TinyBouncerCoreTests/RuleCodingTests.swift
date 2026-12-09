@@ -189,7 +189,8 @@ private let plainRuleJSON = """
 
 /// An unknown key in the definition or the lifetime is refused wherever it sits: a misspelled
 /// optional key such as `vai` would otherwise drop the restriction it was meant to add and make the
-/// rule broader. Record fields belong beside the definition, so one inside it is unknown too.
+/// rule broader. Record fields belong beside the definition, so one inside it is unknown too. A
+/// `via` left out is no via, but a null one is refused, as the schema refuses it.
 @Test(arguments: [
   (#""remote":{"domain":"example.com"}"#, #""remote":{"domain":"example.com","evil":1}"#),
   (#""protocol":"any""#, #""protocol":"any","vai":{"codeID":"ABCDE12345/com.example.helper"}"#),
@@ -197,6 +198,7 @@ private let plainRuleJSON = """
   (#""process":{"codeID""#, #""process":{"evil":1,"codeID""#),
   (#""lifetime":{"until""#, #""lifetime":{"evil":1,"until""#),
   (#""protocol":"any""#, #""protocol":"any","profile":"Work""#),
+  (#""protocol":"any""#, #""protocol":"any","via":null"#),
 ])
 func rejectsUnknownKeysInARuleDefinition(original: String, replacement: String) throws {
   _ = try decode(Rule.self, plainRuleJSON)

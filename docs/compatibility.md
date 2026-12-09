@@ -11,7 +11,9 @@ objects have `"additionalProperties": false`, tolerant ones leave the keyword ou
 The service refuses what it does not understand rather than ignoring it, so a request never does
 less than its sender meant.
 
-- An unknown field, or an unknown value in a known field, is `invalidRequest`.
+- An unknown field, or an unknown value in a known field, is `invalidRequest`. So is an explicit
+  `null` for a field that may be left out, such as `query` or a criterion in it: leaving the field
+  out is the only way to say it is not set.
 - An unknown call is `{"code": "unsupportedCall", "call": "…"}`, with the name cut to 64 Unicode
   scalars. The service reads the call name before anything else, so an unknown call is never
   reported as a malformed request.
@@ -52,8 +54,9 @@ Every other enum, such as a rule's `origin`, is closed: an unknown value fails t
 
 Tests: `schemaAndDecoderAgreeOnEveryExtension` in `CompatibilityTests.swift` adds an unknown key to
 every object and an unknown value at every enum position of every sample, puts a number, object,
-array, null and boolean at every place that keeps unknown values, and checks that the schema and
-the real decoder agree and that what is read is the original or keeps the unknown part;
+array, null and boolean at every place that keeps unknown values, puts `null` at every key a
+strict object may leave out, and checks that the schema and the real decoder agree and that what is
+read is the original or keeps the unknown part;
 `unknownStatusValuesAreKeptAsReceived`, `statusValuesOfAnotherTypeAreRefused`,
 `errorsFromANewerServiceAreRead` and
 `capabilitiesIgnoreCallsTheClientDoesNotKnow` in `EnvelopeTests.swift`; `badAnswersSurfaceAsErrors`
@@ -62,10 +65,10 @@ and `newCallsInCapabilitiesAreSkipped` in `ControlClientTests.swift`.
 ## Rule definitions are strict both ways
 
 A rule's `definition`, its criteria and its `lifetime` refuse unknown keys and values in requests
-and in answers. A client that showed a rule without a criterion it did not know would show a
-broader rule than the one in force. Such a rule fails the call that returned it with the
-client-side error `undecodableAnswer`, the whole call and not just that rule; other calls keep
-working.
+and in answers, and a `null` `via`: a rule without one leaves the key out. A client that showed a
+rule without a criterion it did not know would show a broader rule than the one in force. Such a
+rule fails the call that returned it with the client-side error `undecodableAnswer`, the whole call
+and not just that rule; other calls keep working.
 
 The rules file will be strict in the same way, refusing the whole file over anything it does not
 understand. It is not built yet.

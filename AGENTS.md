@@ -84,7 +84,7 @@ no system extension, and the parts marked "planned" do not exist.
 
 - Rule precedence and matching: `Tests/TinyBouncerCoreTests`; how a rule and its definition
   encode, that unknown keys are refused at every level of the definition and lifetime and ignored
-  in the record around them: `RuleCodingTests.swift` there
+  in the record around them, and that a `null` `via` is refused: `RuleCodingTests.swift` there
 - The verdict (which rules are in force, expiry at the given time, filter off or paused, each
   mode's default, `ask` rules in a silent mode): `Sources/TinyBouncerCore/PolicySnapshot.swift`,
   guarded by `SnapshotTests.swift` and by `snapshotDecidesLikeTheReference` in
@@ -120,7 +120,9 @@ no system extension, and the parts marked "planned" do not exist.
   `Tests/ControlAPITests/SchemaTests.swift` validates every encoded variant against it and fails
   when a branch has no sample. Objects are `closedObject` (toward the service, rule definitions)
   or `openObject` (answers); `CompatibilityTests.swift` checks the schema and the decoders agree on
-  every unknown key and value a newer version could add
+  every unknown key and value a newer version could add, and on `null` at every key a
+  `closedObject` may leave out. A closed type's decoder reads such a key with
+  `decodeUnlessAbsent`, never `decodeIfPresent`, which reads `null` as absent
 - CLI commands, flags, output formats (table on a terminal, JSON otherwise), escaping of rule text
   on a terminal, and exit codes: `Sources/TinyBouncerCLI`, with the exit codes in
   `ExitStatus.swift`, guarded by `Tests/TinyBouncerCLITests`, which also replay answers from a
