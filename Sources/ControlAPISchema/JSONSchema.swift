@@ -127,6 +127,27 @@ struct JSONSchema: Sendable {
     return .object(keywords)
   }
 
+  /// This schema as a whole document, with the definitions among `candidates` that it refers to,
+  /// directly or through another definition, under `$defs`; without `$defs` when it refers to
+  /// none. A reference to a type not among `candidates` is left unresolved.
+  func document(definingReferencedFrom candidates: [any JSONSchemaDescribing.Type])
+    -> CanonicalJSON
+  {
+    let byName = Dictionary(uniqueKeysWithValues: candidates.map { ($0.definitionName, $0) })
+    var defined: [String: CanonicalJSON] = [:]
+    var pending = json.references
+    while let name = pending.popLast() {
+      guard defined[name] == nil, let type = byName[name] else { continue }
+      let definition = type.jsonSchema.json
+      defined[name] = definition
+      pending += definition.references
+    }
+    var keywords = keywords
+    keywords["$schema"] = "https://json-schema.org/draft/2020-12/schema"
+    if !defined.isEmpty { keywords["$defs"] = .object(defined) }
+    return .object(keywords)
+  }
+
   private var json: CanonicalJSON { .object(keywords) }
 }
 
@@ -161,6 +182,22 @@ enum CanonicalJSON: Sendable, ExpressibleByStringLiteral, ExpressibleByBooleanLi
     write(to: &text, indent: "")
     text += "\n"
     return Data(text.utf8)
+  }
+
+  /// The names of the `$defs` every `$ref` in this value points at.
+  var references: [String] {
+    switch self {
+    case .string, .integer, .boolean: []
+    case .array(let elements): elements.flatMap(\.references)
+    case .object(let members):
+      members.flatMap { key, value -> [String] in
+        if key == "$ref", case .string(let target) = value, target.hasPrefix("#/$defs/") {
+          [String(target.dropFirst("#/$defs/".count))]
+        } else {
+          value.references
+        }
+      }
+    }
   }
 
   private func write(to text: inout String, indent: String) {
