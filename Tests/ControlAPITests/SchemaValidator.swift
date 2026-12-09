@@ -92,7 +92,7 @@ struct Validation {
 struct SchemaValidator {
   private static let keywords: Set<String> = [
     "$schema", "$defs", "$ref", "description", "type", "properties", "required",
-    "additionalProperties", "items", "enum", "const", "oneOf", "anyOf", "format",
+    "additionalProperties", "items", "maxItems", "enum", "const", "oneOf", "anyOf", "format",
   ]
 
   private let root: [String: JSON]
@@ -229,6 +229,9 @@ struct SchemaValidator {
           throw fail("unexpected property \(name)")
         }
       }
+    }
+    if case .array(let elements) = instance, case .integer(let maximum)? = keywords["maxItems"] {
+      guard elements.count <= maximum else { throw fail("expected at most \(maximum) elements") }
     }
     if case .array(let elements) = instance, let items = keywords["items"] {
       for (index, element) in elements.enumerated() {

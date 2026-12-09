@@ -10,8 +10,8 @@ Thanks for helping. Tiny Bouncer is a firewall, so changes are kept small, teste
    when it is green.
 2. Keep the pull request to one change. Refactors and behaviour changes go in separate pull
    requests.
-3. If you changed the Control API or the rule types, run `make schema` and commit the updated
-   `Schemas/control-api.schema.json`; `make check` fails while it is out of date.
+3. If you changed the Control API, the rule types or the rules file format, run `make schema` and
+   commit the updated files in `Schemas/`; `make check` fails while one is out of date.
 4. Sign off every commit (see below).
 
 `make hooks` installs a pre-push hook that runs `make check` for you.
