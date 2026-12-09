@@ -32,8 +32,8 @@ package struct BlocklistEntry: Hashable, Sendable {
     remote = .ip(range)
   }
 
-  /// For names read back from a compiled blocklist, which were checked when it was built.
-  fileprivate init(checked remote: RemoteMatch) {
+  /// For a host, domain or range already checked, such as one read back from a compiled blocklist.
+  init(checked remote: RemoteMatch) {
     self.remote = remote
   }
 
@@ -127,25 +127,30 @@ package struct Blocklist: Sendable {
       var end = bytes.count
       if end > 0 && bytes[end - 1] == Hostname.dot { end -= 1 }
       guard end > 0 else { return nil }
-      if end <= NameTable.longestName, let name = hosts.lookup(bytes[..<end]) {
-        return BlocklistEntry(checked: .host(DNSName(name)))
-      }
-      // Probe every suffix that starts a label, shortest first, and keep the longest found. No
-      // entry is longer than `longestName`, so the work stops there however long the name is.
-      var longest: String? = nil
+      // Probe every suffix that starts a label, shortest first, and keep the longest found; the
+      // whole name is probed last, as a host too. No entry is longer than `longestName`, so the
+      // work stops there however long the name is.
+      var longest: Int? = nil
       var hasher = Hasher()
       var start = end
       while start > 0 {
         let byte = Hostname.lowercased(bytes[start - 1])
-        if byte == Hostname.dot, let name = domains.lookup(bytes[start..<end], hasher) {
-          longest = name
+        if byte == Hostname.dot, let index = domains.find(bytes[start..<end], hasher) {
+          longest = index
         }
         if end - start == NameTable.longestName { break }
         hasher.combine(byte)
         start -= 1
       }
-      if start == 0, let name = domains.lookup(bytes[..<end], hasher) { longest = name }
-      return longest.map { BlocklistEntry(checked: .domain(DNSName($0))) }
+      if start == 0 {
+        if let index = hosts.find(bytes[..<end], hasher) {
+          return BlocklistEntry(checked: .host(DNSName(canonical: hosts.name(at: index))))
+        }
+        if let index = domains.find(bytes[..<end], hasher) { longest = index }
+      }
+      return longest.map {
+        BlocklistEntry(checked: .domain(DNSName(canonical: domains.name(at: $0))))
+      }
     }
   }
 
@@ -214,18 +219,15 @@ private struct NameTable: Sendable {
     return true
   }
 
-  /// The stored name equal to `name` ignoring ASCII case.
-  func lookup(_ name: Slice<UnsafeBufferPointer<UInt8>>) -> String? {
-    var hasher = Hasher()
-    for byte in name.reversed() { hasher.combine(Hostname.lowercased(byte)) }
-    return lookup(name, hasher)
+  /// The index of the stored name equal to `name` ignoring ASCII case, where `hasher` has already
+  /// taken `name`'s lowercased bytes from last to first.
+  func find(_ name: Slice<UnsafeBufferPointer<UInt8>>, _ hasher: Hasher) -> Int? {
+    ends.isEmpty ? nil : find(name, hash: hasher.finalize())
   }
 
-  /// The stored name equal to `name` ignoring ASCII case, where `hasher` has already taken
-  /// `name`'s lowercased bytes from last to first.
-  func lookup(_ name: Slice<UnsafeBufferPointer<UInt8>>, _ hasher: Hasher) -> String? {
-    guard !ends.isEmpty, let index = find(name, hash: hasher.finalize()) else { return nil }
-    return String(decoding: bytes[range(of: index)], as: UTF8.self)
+  /// The stored name at `index`, as `find` returned it.
+  func name(at index: Int) -> String {
+    String(decoding: bytes[range(of: index)], as: UTF8.self)
   }
 
   private static func hash(_ bytes: some Sequence<UInt8>) -> Int {
