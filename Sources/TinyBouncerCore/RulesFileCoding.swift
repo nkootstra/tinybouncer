@@ -1,0 +1,65 @@
+import Foundation
+
+/// A rules-file value written either as a bare word (`"any"`) or as an object with one key
+/// (`{"domain": "example.com"}`), the shape every multi-form rule criterion uses.
+enum WordOrTagged<Key: CodingKey> {
+  case word(String)
+  case tagged(Key, KeyedDecodingContainer<Key>)
+
+  init(from decoder: any Decoder) throws {
+    if let word = try? decoder.singleValueContainer().decode(String.self) {
+      self = .word(word)
+      return
+    }
+    let container = try decoder.container(keyedBy: Key.self)
+    guard container.allKeys.count == 1, let key = container.allKeys.first else {
+      throw DecodingError.dataCorrupted(
+        .init(codingPath: decoder.codingPath, debugDescription: "Expected exactly one key"))
+    }
+    self = .tagged(key, container)
+  }
+}
+
+extension DecodingError {
+  static func unknownWord(_ word: String, in decoder: any Decoder) -> DecodingError {
+    .dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Unknown: \(word)"))
+  }
+}
+
+/// Stores a date as an ISO 8601 UTC string with second precision, whatever the encoder's
+/// date strategy, so the rules file does not depend on who writes it.
+struct RulesFileDate: Hashable, Sendable, Codable {
+  var date: Date
+
+  init(_ date: Date) {
+    self.date = date
+  }
+
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    let text = try container.decode(String.self)
+    guard let date = Date(rulesFileText: text) else {
+      throw DecodingError.dataCorruptedError(
+        in: container, debugDescription: "Not an ISO 8601 date: \(text)")
+    }
+    self.date = date
+  }
+
+  func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(date.rulesFileText)
+  }
+}
+
+extension Date {
+  /// Accepts fractional seconds too, for hand-edited files.
+  init?(rulesFileText text: String) {
+    let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+    guard let date = (try? Date(text, strategy: .iso8601)) ?? (try? fractional.parse(text)) else {
+      return nil
+    }
+    self = date
+  }
+
+  var rulesFileText: String { formatted(.iso8601) }
+}

@@ -1,0 +1,136 @@
+import Foundation
+import Testing
+import TinyBouncerCore
+
+/// The options a rules file is written with: stable key order and unescaped paths.
+private func rulesFileEncoder() -> JSONEncoder {
+  let encoder = JSONEncoder()
+  encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+  return encoder
+}
+
+private func compactEncoder() -> JSONEncoder {
+  let encoder = JSONEncoder()
+  encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+  return encoder
+}
+
+/// Encodes compactly, checks the value survives a round trip, and returns the JSON text.
+private func spelling<Value: Codable & Equatable>(_ value: Value) throws -> String {
+  let data = try compactEncoder().encode(value)
+  #expect(try JSONDecoder().decode(Value.self, from: data) == value)
+  return String(decoding: data, as: UTF8.self)
+}
+
+private func decode<Value: Decodable>(_ type: Value.Type, _ json: String) throws -> Value {
+  try JSONDecoder().decode(type, from: Data(json.utf8))
+}
+
+@Test func fullyPopulatedRuleKeepsItsRulesFileEncoding() throws {
+  let rule = Rule(
+    id: try #require(UUID(uuidString: "6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B")),
+    process: .codeID("ABCDE12345/com.example.browser"),
+    via: .path("/usr/libexec/example-helper"),
+    owner: .me,
+    remote: .ip(try #require(IPRange("2001:db8::/32"))),
+    ports: .only([PortRange(443), try #require(PortRange(8000, through: 8100))]),
+    protocol: .tcp,
+    direction: .outgoing,
+    action: .allow,
+    priority: .high,
+    lifetime: .until(Date(timeIntervalSince1970: 1_800_000_000)),
+    profile: "Work",
+    enabled: true,
+    approved: false,
+    origin: .agent,
+    notes: "Proposed during setup",
+    createdBy: "setup-assistant",
+    createdAt: Date(timeIntervalSince1970: 1_790_000_000)
+  )
+  let golden = """
+    {
+      "action" : "allow",
+      "approved" : false,
+      "createdAt" : "2026-09-21T14:13:20Z",
+      "createdBy" : "setup-assistant",
+      "direction" : "outgoing",
+      "enabled" : true,
+      "id" : "6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B",
+      "lifetime" : {
+        "until" : "2027-01-15T08:00:00Z"
+      },
+      "notes" : "Proposed during setup",
+      "origin" : "agent",
+      "owner" : "me",
+      "ports" : [
+        "443",
+        "8000-8100"
+      ],
+      "priority" : "high",
+      "process" : {
+        "codeID" : "ABCDE12345/com.example.browser"
+      },
+      "profile" : "Work",
+      "protocol" : "tcp",
+      "remote" : {
+        "ip" : "2001:db8::/32"
+      },
+      "via" : {
+        "path" : "/usr/libexec/example-helper"
+      }
+    }
+    """
+  let encoded = String(decoding: try rulesFileEncoder().encode(rule), as: UTF8.self)
+  #expect(encoded == golden)
+  #expect(try decode(Rule.self, golden) == rule)
+}
+
+@Test func everyCriterionKeepsItsRulesFileSpelling() throws {
+  let address = try #require(IPRange("192.0.2.7"))
+  let ports = PortMatch.only([PortRange(22), PortRange(81), PortRange(80), PortRange(80)])
+  let lifetimes: [RuleLifetime] = [.once, .untilQuit, .untilLogout, .forever]
+
+  #expect(try spelling(ProcessMatch.any) == #""any""#)
+  #expect(try spelling(ProcessMatch.path("/bin/example")) == #"{"path":"/bin/example"}"#)
+  #expect(try spelling(RemoteMatch.any) == #""any""#)
+  #expect(try spelling(RemoteMatch.localNetwork) == #""localNetwork""#)
+  #expect(try spelling(RemoteMatch.host("api.example.com")) == #"{"host":"api.example.com"}"#)
+  #expect(try spelling(RemoteMatch.domain("example.com")) == #"{"domain":"example.com"}"#)
+  #expect(try spelling(RemoteMatch.ip(address)) == #"{"ip":"192.0.2.7"}"#)
+  #expect(try spelling(PortMatch.any) == #""any""#)
+  #expect(try spelling(ports) == #"["22","80-81"]"#)
+  #expect(try spelling(OwnerMatch.allCases) == #"["me","system","anyone"]"#)
+  #expect(try spelling(ProtocolMatch.allCases) == #"["any","tcp","udp","icmp"]"#)
+  #expect(try spelling(DirectionMatch.allCases) == #"["outgoing","incoming","both"]"#)
+  #expect(try spelling(RuleAction.allCases) == #"["allow","deny","ask"]"#)
+  #expect(try spelling(RulePriority.allCases) == #"["normal","high"]"#)
+  #expect(try spelling(RuleOrigin.allCases) == #"["user","alert","agent","import","blocklist"]"#)
+  #expect(try spelling(lifetimes) == #"["once","untilQuit","untilLogout","forever"]"#)
+}
+
+/// A rules file comes from imports, agents and blocklists, so malformed values must fail to
+/// decode rather than trap or be read as something else.
+@Test(arguments: [
+  #"{"lifetime":"someday"}"#,
+  #"{"lifetime":{"until":"next week"}}"#,
+  #"{"process":"none"}"#,
+  #"{"process":{"codeID":"A/b","path":"/bin/x"}}"#,
+  #"{"remote":{"cidr":"10.0.0.0/8"}}"#,
+  #"{"remote":{"ip":"10.0.0.0/33"}}"#,
+  #"{"ports":[]}"#,
+  #"{"ports":["8100-8000"]}"#,
+  #"{"ports":["65536"]}"#,
+  #"{"ports":["+80"]}"#,
+  #"{"ports":[80]}"#,
+])
+func rejectsMalformedRulesFileValues(json: String) {
+  #expect(throws: DecodingError.self) { try decode(RuleFields.self, json) }
+}
+
+/// Decodes whichever rule fields a snippet carries.
+private struct RuleFields: Decodable {
+  var lifetime: RuleLifetime?
+  var process: ProcessMatch?
+  var remote: RemoteMatch?
+  var ports: PortMatch?
+}
