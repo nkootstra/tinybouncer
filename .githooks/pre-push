@@ -1,0 +1,3 @@
+#!/bin/sh
+# Enabled with `make hooks`. Runs the same gate as CI before anything leaves the machine.
+exec make check
