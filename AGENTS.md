@@ -20,26 +20,34 @@ no system extension, and the parts marked "planned" do not exist.
   caller's role; the request never carries it. The system extension will wrap it. No OS
   networking or XPC imports; builds on macOS and Linux.
 - TinyBouncerClient (`Sources/TinyBouncerClient`): `ControlClient`, the typed client shared by
-  the CLI and MCP server, sending envelopes through a `ControlTransport`.
-  `ControlClient(environment:caller:)` picks the transport: with `TINYBOUNCER_FAKE=1` an
-  in-process fake extension serving a fixed demo policy, otherwise every call fails with
-  `unavailable` until the extension transport exists. The CLI and the MCP server both run as
-  `agent`. It also holds `FirewallStatus.rows`, the status table that the CLI and the MCP server
-  both show.
+  the CLI and MCP server, sending envelopes through a `ControlTransport`. `ControlClient.system()`
+  is the client of the system extension; every call fails with `unavailable` until the extension
+  transport exists. `CallerKind` says which executable calls; the role is the extension's
+  decision, never the client's. It also holds `FirewallStatus.rows`, the status table that the CLI
+  and the MCP server both show. It does not depend on TinyBouncerService.
+- FakeExtension (`Sources/FakeExtension`): the fake system extension, a `PolicyService` in the
+  same process behind `InProcessTransport`, with the fictional demo policy `PolicyState.demo`.
+  `ControlClient.fake(role:state:)` makes a client of it; `CallerKind.fakeRole` is the role it
+  gives each executable: `agent` for both, as the MCP server is always an agent and the CLI is
+  capped at agent. Only the tests and `tinybouncer-demo` use it.
 - TinyBouncerCLI (`Sources/TinyBouncerCLI`): the `tinybouncer` commands, built on
   swift-argument-parser, and `run(arguments:console:client:serveMCP:)`, which parses, runs a
   command and returns the exit code. Each command maps onto one Control API call, except `mcp`,
   which serves the MCP server in-process. `run` asks for a client per caller kind: `.cli` for the
   commands, `.mcp` for `mcp`, so the server never gets the CLI's role. The `tinybouncer`
-  executable (`Sources/tinybouncer`) only calls `run` with the process's environment and console.
+  executable (`Sources/tinybouncer`) only calls `run` with the process's console and
+  `ControlClient.system()`. The `tinybouncer-demo` executable (`Sources/tinybouncer-demo`, not a
+  product, never packaged) calls `run` with the `.demo` tool, which names itself in help and
+  usage and says its data is fictional, and with fake clients from FakeExtension.
 - UntrustedText (`Sources/UntrustedText`): `TerminalText`, which escapes and length-caps
   attacker-controlled strings (hostnames, process paths, notes) before the clients show them as
   text. Swift standard library only.
 - TinyBouncerMCP (`Sources/TinyBouncerMCP`): the MCP server. Each tool is a `ToolDefinition`, a
   plain value wrapping exactly one Control API call; `MCPServer.swift` is the only file that
   imports the MCP Swift SDK (pinned to 0.12.1; its 1.0 changes the API). The `tinybouncer-mcp`
-  executable (`Sources/tinybouncer-mcp`) and `tinybouncer mcp` serve it over stdio with an `.mcp`
-  client, so it always runs as `agent`. Standard output carries only MCP messages.
+  executable (`Sources/tinybouncer-mcp`) and `tinybouncer mcp` serve it over stdio with
+  `ControlClient.system()`; `tinybouncer-demo mcp` serves it with the fake's `.mcp` client. It
+  always runs as `agent`. Standard output carries only MCP messages.
 - Planned, in the same Swift package: Identity (maps a flow to a code identity) and Store (SQLite
   for rules, proposals, audit log and history).
 - Planned, as app bundles: the system extension that hosts the filter and serves the Control API,
@@ -47,16 +55,19 @@ no system extension, and the parts marked "planned" do not exist.
 
 ## Build and test
 
-- `make check`: swift-format lint, build with warnings as errors, tests. CI runs the same command.
+- `make check`: swift-format lint, the shipping dependency check, build with warnings as errors,
+  tests. CI runs the same command.
+- `make shipping`: `Scripts/check-shipping-dependencies.sh` reads `swift package describe --type
+  json` and fails if `tinybouncer` or `tinybouncer-mcp` depends, directly or not, on
+  FakeExtension or TinyBouncerService.
 - `make format`: apply swift-format.
 - `make schema`: regenerate `Schemas/control-api.schema.json` after changing the Control API or the
   rule types; `make check` fails while it is out of date.
 - `make hooks`: run `make check` before every push.
-- `swift build`, then `TINYBOUNCER_FAKE=1 .build/debug/tinybouncer status`: run the CLI against
-  the fake extension.
-- `TINYBOUNCER_FAKE=1 .build/debug/tinybouncer-mcp`: run the MCP server against the fake extension;
-  it reads JSON-RPC lines on standard input. Keep standard input open until the replies arrive:
-  the server stops reading at end of input and may exit before it has answered.
+- `swift run --quiet tinybouncer-demo status`: run the CLI against the fake extension.
+- `swift run --quiet tinybouncer-demo mcp`: run the MCP server against the fake extension; it reads
+  JSON-RPC lines on standard input. Keep standard input open until the replies arrive: the server
+  stops reading at end of input and may exit before it has answered.
 
 ## Where behaviour is defined
 
@@ -71,8 +82,9 @@ no system extension, and the parts marked "planned" do not exist.
   when one does; a new public type goes on its list
 - Request handling (size cap, version, role check before anything else, `listRules` order):
   `Sources/TinyBouncerService/PolicyService.swift`, guarded by `Tests/TinyBouncerServiceTests`
-- Client behaviour, caller roles and the `TINYBOUNCER_FAKE` switch: `Sources/TinyBouncerClient`,
-  guarded by `Tests/TinyBouncerClientTests`
+- Client behaviour, that the system client is unavailable, and the roles the fake gives each
+  caller kind: `Sources/TinyBouncerClient` and `Sources/FakeExtension`, guarded by
+  `Tests/TinyBouncerClientTests`
 - Control API JSON Schema: hand-written in `Sources/ControlAPISchema/ControlAPISchema.swift`,
   committed as `Schemas/control-api.schema.json`. Each `$defs` name is spelled out in its type's
   `definitionName`, so it can differ from the Swift name (`FirewallStatus` is `Status`). The
@@ -83,8 +95,10 @@ no system extension, and the parts marked "planned" do not exist.
 - CLI commands, flags, output formats (table on a terminal, JSON otherwise), escaping of rule text
   on a terminal, and exit codes: `Sources/TinyBouncerCLI`, with the exit codes in
   `ExitStatus.swift`, guarded by `Tests/TinyBouncerCLITests`; that `tinybouncer mcp` gets a
-  client for the `.mcp` caller kind is guarded there too. The same tests run every `tinybouncer`
-  line in the README's `sh` blocks: exit 0 with `TINYBOUNCER_FAKE=1`, exit 5 without it
+  client for the `.mcp` caller kind, and the demo tool's help, are guarded there too. The same
+  tests run every `tinybouncer` and `tinybouncer-demo` line in the README's `sh` blocks, by path or
+  through `swift run`: `tinybouncer-demo` lines must exit 0 against the fake extension,
+  `tinybouncer` lines must exit 5 as the extension is not running
 - MCP tools (names, descriptions, annotations, input and output schemas), the server's name,
   version and instructions, tool results (structured data plus escaped text) and how Control API
   errors become tool errors: `Sources/TinyBouncerMCP`, guarded by `Tests/MCPContractTests`, which

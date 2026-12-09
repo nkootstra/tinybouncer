@@ -1,4 +1,5 @@
 import ControlAPI
+import FakeExtension
 import Foundation
 import MCP
 import Testing
@@ -6,8 +7,8 @@ import TinyBouncerClient
 import TinyBouncerMCP
 import TinyBouncerService
 
-private let demo = ControlClient(environment: ["TINYBOUNCER_FAKE": "1"], caller: .mcp)
-private let noExtension = ControlClient(environment: [:], caller: .mcp)
+private let demo = ControlClient.fake(role: CallerKind.mcp.fakeRole)
+private let noExtension = ControlClient.system()
 
 /// A real SDK client connected in-process to the server, as an agent sees it.
 private func connect(to client: ControlClient) async throws -> (Client, Initialize.Result) {
@@ -128,7 +129,7 @@ func controlErrorsAreToolErrors(error: ControlError, code: String, detail: Strin
   let text = try #require(text(of: result))
   #expect(text.hasPrefix("Error unavailable: "))
   #expect(text.contains("A person must start Tiny Bouncer"))
-  #expect(!text.contains("TINYBOUNCER_FAKE"))
+  #expect(!text.contains("demo"))
 }
 
 @Test func unknownToolIsAProtocolError() async throws {
@@ -148,7 +149,7 @@ private let injection =
   + String(repeating: "x", count: 10_000)
 
 private func client(serving state: PolicyState) -> ControlClient {
-  ControlClient(transport: InProcessTransport(service: PolicyService(state: state), role: .agent))
+  .fake(role: .agent, state: state)
 }
 
 private let hostile = client(

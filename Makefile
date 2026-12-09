@@ -2,12 +2,16 @@
 JOBS ?= $(shell n=$$(getconf _NPROCESSORS_ONLN); echo $$(( n > 1 ? n / 2 : 1 )))
 SWIFT_SOURCES := Package.swift Sources Tests
 
-.PHONY: check lint format test schema hooks
+.PHONY: check lint shipping format test schema hooks
 
-check: lint test
+check: lint shipping test
 
 lint:
 	swift format lint --strict --recursive $(SWIFT_SOURCES)
+
+# Fails when tinybouncer or tinybouncer-mcp depends on FakeExtension or TinyBouncerService.
+shipping:
+	sh Scripts/check-shipping-dependencies.sh
 
 format:
 	swift format format --in-place --recursive $(SWIFT_SOURCES)

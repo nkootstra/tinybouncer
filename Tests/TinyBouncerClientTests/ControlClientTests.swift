@@ -1,4 +1,5 @@
 import ControlAPI
+import FakeExtension
 import Foundation
 import Testing
 import TinyBouncerClient
@@ -32,7 +33,7 @@ private let state = PolicyState(
   activeProfile: "Work", extensionHealth: .degraded, productVersion: "1.2.3")
 
 private func client(role: CallerRole = .reader) -> ControlClient {
-  ControlClient(transport: InProcessTransport(service: PolicyService(state: state), role: role))
+  .fake(role: role, state: state)
 }
 
 @Test func fakeAnswersFromTheServiceState() async throws {
@@ -94,25 +95,24 @@ func badAnswersSurfaceAsErrors(reply: String, expected: ControlError) async {
 
 /// Neither executable can take a role above `agent` without a person confirming it.
 @Test(arguments: CallerKind.allCases)
-func callersRunAsAgent(caller: CallerKind) {
-  #expect(caller.role == .agent)
+func callersRunAsAgentOnTheFake(caller: CallerKind) {
+  #expect(caller.fakeRole == .agent)
 }
 
 @Test(arguments: CallerKind.allCases)
-func fakeEnvironmentServesAReproducibleDemo(caller: CallerKind) async throws {
-  let environment = ["TINYBOUNCER_FAKE": "1"]
-  let first = ControlClient(environment: environment, caller: caller)
-  let second = ControlClient(environment: environment, caller: caller)
+func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
+  let first = ControlClient.fake(role: caller.fakeRole)
+  let second = ControlClient.fake(role: caller.fakeRole)
   #expect(try await first.status().extensionHealth == .healthy)
+  #expect(try await first.status().productVersion.hasSuffix("-fake"))
   let rules = try await first.rules(query: RuleQuery())
   #expect(!rules.isEmpty)
   #expect(try await second.rules(query: RuleQuery()) == rules)
 }
 
-/// Until the real extension transport exists, only the exact opt-in selects the fake.
-@Test(arguments: [[:], ["TINYBOUNCER_FAKE": "0"], ["TINYBOUNCER_FAKE": "true"]])
-func withoutTheFakeEveryCallIsUnavailable(environment: [String: String]) async {
-  let client = ControlClient(environment: environment, caller: .cli)
+/// The shipping executables' client: until the real extension transport exists, nothing answers.
+@Test func systemClientIsUnavailable() async {
+  let client = ControlClient.system()
   await #expect(throws: ControlError.unavailable) { try await client.status() }
   await #expect(throws: ControlError.unavailable) { try await client.version() }
   await #expect(throws: ControlError.unavailable) { try await client.capabilities() }

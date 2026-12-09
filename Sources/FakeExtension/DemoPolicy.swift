@@ -4,10 +4,10 @@ import TinyBouncerCore
 import TinyBouncerService
 
 extension PolicyState {
-  /// What the fake extension serves under `TINYBOUNCER_FAKE=1`: fictional apps, reserved example
-  /// domains and documentation address ranges, with fixed ids and dates so output is reproducible.
-  /// The product version says `fake` so nobody mistakes it for a real installation.
-  static let demo = PolicyState(
+  /// What `tinybouncer-demo` serves: fictional apps, reserved example domains and documentation
+  /// address ranges, with fixed ids and dates so output is reproducible. The product version says
+  /// `fake` so nobody mistakes it for a real installation.
+  public static let demo = PolicyState(
     rules: [
       Rule(
         id: UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000001")!,

@@ -1,7 +1,6 @@
 import ControlAPI
 import Foundation
 import TinyBouncerCore
-import TinyBouncerService
 
 /// The Control API as the CLI, the MCP server and the menu-bar app call it: one typed method per
 /// call, each sending a request envelope through a `ControlTransport` and throwing the service's
@@ -17,18 +16,10 @@ public struct ControlClient: Sendable {
     self.transport = transport
   }
 
-  /// The client an executable uses, chosen from its environment.
-  ///
-  /// With `TINYBOUNCER_FAKE=1` it talks to an in-process fake extension holding a fixed, fictional
-  /// demo policy, as `caller`'s role. Otherwise every call fails with `ControlError.unavailable`
-  /// until the transport to the real system extension exists.
-  public init(environment: [String: String], caller: CallerKind) {
-    if environment["TINYBOUNCER_FAKE"] == "1" {
-      self.init(
-        transport: InProcessTransport(service: PolicyService(state: .demo), role: caller.role))
-    } else {
-      self.init(transport: UnavailableTransport())
-    }
+  /// A client of the system extension, the one the shipping executables use. Every call fails
+  /// with `ControlError.unavailable` until the transport to the extension exists.
+  public static func system() -> ControlClient {
+    ControlClient(transport: UnavailableTransport())
   }
 
   public func status() async throws(ControlError) -> FirewallStatus {
@@ -85,18 +76,10 @@ public struct ControlClient: Sendable {
   }
 }
 
-/// Which executable is calling, which fixes the role it gets.
+/// Which executable is calling. The role it gets is the extension's decision, not the client's.
 public enum CallerKind: Hashable, Sendable, CaseIterable {
   /// The `tinybouncer` command-line tool.
   case cli
   /// The `tinybouncer-mcp` server.
   case mcp
-
-  /// The MCP server is always an agent. The CLI is capped at agent until it can ask a person to
-  /// confirm a higher role.
-  public var role: CallerRole {
-    switch self {
-    case .cli, .mcp: .agent
-    }
-  }
 }
