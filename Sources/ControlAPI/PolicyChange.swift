@@ -130,7 +130,8 @@ extension RuleUpdate: Codable {
 ///
 /// On the wire: an object whose `kind` names the change, next to its parameters, such as
 /// `{"kind": "addRule", "definition": {…}, "lifetime": "forever", "enabled": true, "notes": ""}`,
-/// `{"kind": "removeRule", "id": "…", "ifRevision": 3}` or `{"kind": "setMode", "mode": "alert"}`. Every key is written; the `set` of
+/// `{"kind": "removeRule", "id": "…", "ifRevision": 3}`, `{"kind": "setMode", "mode": "alert"}`,
+/// `{"kind": "pauseFilter", "minutes": 30}` or `{"kind": "resumeFilter"}`. Every key is written; the `set` of
 /// an update holds exactly the keys the caller set. Closed like a
 /// rule definition: a change with a key or value a client does not know is read as unknown as a
 /// whole, never as a smaller change than the one proposed.
@@ -144,6 +145,14 @@ public enum PolicyChange: Hashable, Sendable {
   case updateRule(id: UUID, ifRevision: Int, set: RuleUpdate)
   /// Sets the mode: what happens to a connection no rule covers, and to one an `ask` rule covers.
   case setMode(OperationMode)
+  /// Pauses filtering for `minutes` from the moment the change is made, which for a proposal is
+  /// when a person approves it.
+  case pauseFilter(minutes: Int)
+  /// Ends a pause.
+  case resumeFilter
+
+  /// The longest pause, in minutes: a day.
+  public static let maximumPauseMinutes = 24 * 60
 
   /// The name of each kind of change. Visible to the package so the schema module builds one
   /// branch per kind.
@@ -152,6 +161,8 @@ public enum PolicyChange: Hashable, Sendable {
     case removeRule
     case updateRule
     case setMode
+    case pauseFilter
+    case resumeFilter
   }
 
   package var kind: Kind {
@@ -160,6 +171,8 @@ public enum PolicyChange: Hashable, Sendable {
     case .removeRule: .removeRule
     case .updateRule: .updateRule
     case .setMode: .setMode
+    case .pauseFilter: .pauseFilter
+    case .resumeFilter: .resumeFilter
     }
   }
 
@@ -167,7 +180,7 @@ public enum PolicyChange: Hashable, Sendable {
   /// act on a rule.
   package var ruleID: UUID? {
     switch self {
-    case .addRule, .setMode: nil
+    case .addRule, .setMode, .pauseFilter, .resumeFilter: nil
     case .removeRule(let id, _), .updateRule(let id, _, _): id
     }
   }
@@ -181,7 +194,7 @@ extension PolicyChange: ExtensibleValue {
 
 extension PolicyChange: Codable {
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case kind, definition, lifetime, enabled, notes, id, ifRevision, set, mode
+    case kind, definition, lifetime, enabled, notes, id, ifRevision, set, mode, minutes
   }
 
   private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
@@ -200,6 +213,8 @@ extension PolicyChange: Codable {
     case .removeRule: [.id, .ifRevision]
     case .updateRule: [.id, .ifRevision, .set]
     case .setMode: [.mode]
+    case .pauseFilter: [.minutes]
+    case .resumeFilter: []
     }
   }
 
@@ -232,6 +247,16 @@ extension PolicyChange: Codable {
         set: try container.decode(RuleUpdate.self, forKey: .set))
     case .setMode:
       self = .setMode(try container.decode(OperationMode.self, forKey: .mode))
+    case .pauseFilter:
+      // Bounded as the schema bounds it: the service files no other pause.
+      let minutes = try container.decode(Int.self, forKey: .minutes)
+      guard (1...Self.maximumPauseMinutes).contains(minutes) else {
+        throw DecodingError.dataCorruptedError(
+          forKey: .minutes, in: container, debugDescription: "A pause out of range")
+      }
+      self = .pauseFilter(minutes: minutes)
+    case .resumeFilter:
+      self = .resumeFilter
     }
   }
 
@@ -249,6 +274,10 @@ extension PolicyChange: Codable {
       try container.encode(set, forKey: .set)
     case .setMode(let mode):
       try container.encode(mode, forKey: .mode)
+    case .pauseFilter(let minutes):
+      try container.encode(minutes, forKey: .minutes)
+    case .resumeFilter:
+      break
     }
   }
 }

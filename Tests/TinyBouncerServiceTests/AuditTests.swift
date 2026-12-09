@@ -141,6 +141,23 @@ func everyWriteOutcomeIsRecordedOnce(claim: ClaimedClient?) async throws {
     Step(
       description: "setMode dry run", request: .setMode(.silentAllow, dryRun: true),
       caller: person, added: 0),
+    // The filter: paused by a person, filed for an agent, resumed, and refused or stopped short.
+    Step(
+      description: "pauseFilter applied", request: .pauseFilter(minutes: 30), caller: person,
+      added: 1),
+    Step(
+      description: "pauseFilter proposed", request: .pauseFilter(minutes: 60), caller: agent,
+      added: 1, result: .proposed),
+    Step(
+      description: "pauseFilter out of range", request: .pauseFilter(minutes: 0), caller: person,
+      added: 0),
+    Step(
+      description: "resumeFilter dry run", request: .resumeFilter(dryRun: true), caller: agent,
+      added: 0),
+    Step(description: "resumeFilter applied", request: .resumeFilter(), caller: agent, added: 1),
+    Step(
+      description: "resumeFilter while running", request: .resumeFilter(), caller: agent,
+      added: 0),
     // Refused before the gate for the caller's role.
     Step(
       description: "addRule by a reader", request: .addRule(newRule(.deny, number: 5)),

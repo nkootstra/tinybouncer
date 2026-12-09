@@ -142,6 +142,18 @@ extension ControlRequest: JSONSchemaDescribing {
         ],
         ["mode"]
       )
+    case .pauseFilter:
+      return (
+        [
+          "minutes": .integer(from: 1, to: PolicyChange.maximumPauseMinutes),
+          "rationale": .string(atMost: Proposal.maximumRationaleLength), "dryRun": .boolean,
+        ],
+        ["minutes"]
+      )
+    case .resumeFilter:
+      return (
+        ["rationale": .string(atMost: Proposal.maximumRationaleLength), "dryRun": .boolean], []
+      )
     }
   }
 }
@@ -590,6 +602,10 @@ extension PolicyChange: JSONSchemaDescribing {
           properties["set"] = .ref(RuleUpdate.self)
         case .setMode:
           properties["mode"] = .ref(OperationMode.self)
+        case .pauseFilter:
+          properties["minutes"] = .integer(from: 1, to: PolicyChange.maximumPauseMinutes)
+        case .resumeFilter:
+          break
         }
         return .closedObject(properties, required: properties.keys.sorted())
       }
@@ -631,13 +647,15 @@ extension ChangeOutcome: JSONSchemaDescribing {
         "effect": .openEnumeration(ChangeEffect.self),
         "rule": .ref(Rule.self),
         "mode": .openEnumeration(OperationMode.self),
+        "filter": .openUnion(FilterState.self),
         "proposal": .ref(Proposal.self),
         "auditID": .uuid,
       ],
       required: ["status"]
     ).described(
-      "What the service did with a requested change: the rule, or the mode for a change of the "
-        + "mode, when applied; the proposal when proposed; the effect for a dry run.")
+      "What the service did with a requested change: the rule, the mode for a change of the "
+        + "mode, or the filter state for a pause or a resume, when applied; the proposal when "
+        + "proposed; the effect for a dry run.")
   }
 }
 
@@ -744,11 +762,14 @@ extension AuditEntry: JSONSchemaDescribing {
         "after": .ref(Rule.self),
         "beforeMode": .openEnumeration(OperationMode.self),
         "afterMode": .openEnumeration(OperationMode.self),
+        "beforeFilter": .openUnion(FilterState.self),
+        "afterFilter": .openUnion(FilterState.self),
       ],
       required: ["id", "at", "actor", "action", "result"]
     ).described(
       "One write the service recorded: who did what and what came of it, with the rule before "
-        + "and after where a rule changed, or the mode before and after where the mode changed.")
+        + "and after where a rule changed, the mode before and after where the mode changed, or "
+        + "the filter state before and after where a pause began or ended.")
   }
 }
 

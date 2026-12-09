@@ -21,8 +21,8 @@ public actor PolicyService {
   private let now: @Sendable () -> Date
   private let newID: @Sendable () -> UUID
 
-  /// A service whose rules, proposals, audit log and mode start as `state` holds them and are kept
-  /// in an `InMemoryPolicyStore`, gone with the process.
+  /// A service whose rules, proposals, audit log, mode and filter start as `state` holds them and
+  /// are kept in an `InMemoryPolicyStore`, gone with the process.
   ///
   /// - Parameters:
   ///   - now: The clock the service dates what it makes by. Tests pass a fixed one.
@@ -36,15 +36,17 @@ public actor PolicyService {
   ) {
     let store = InMemoryPolicyStore(
       StoredPolicy(
-        rules: state.rules, proposals: state.proposals, audit: state.audit, mode: state.mode))
+        rules: state.rules, proposals: state.proposals, audit: state.audit, mode: state.mode,
+        filter: state.filter))
     var state = state
     state.adopt(store.load())
     self.init(loaded: state, store: store, now: now, newID: newID, serviceSession: serviceSession)
   }
 
-  /// A service that keeps its rules, proposals, audit log and mode in `store`, loading them from it
-  /// now. The rest, such as the active profile, comes from `state`, whose own rules, proposals and
-  /// audit log are replaced, and whose mode is replaced when the store holds one.
+  /// A service that keeps its rules, proposals, audit log, mode and filter in `store`, loading them
+  /// from it now. The rest, such as the active profile, comes from `state`, whose own rules,
+  /// proposals and audit log are replaced, and whose mode and filter are replaced when the store
+  /// holds them.
   ///
   /// When the store cannot be loaded, the service runs degraded rather than guess: no rules, no
   /// proposals and no audit log, `alert` mode, so that every connection asks a person instead of
@@ -132,17 +134,18 @@ public actor PolicyService {
     }
     // One reading of the clock per request, so everything it makes or expires agrees on the time.
     let now = now()
-    // The request works on a copy. What it changed, expired proposals included, reaches the store
-    // in one commit before the service adopts the copy and answers. If the store refuses it, the
-    // service keeps the state it had, which is what the store still holds: a request that changed
-    // something of its own is told nothing was done, and one that only expired proposals, such as
-    // a read, is answered again from the state it had, where `ProposalRecord.asOf` still treats
-    // those proposals as expired. A request that changed nothing never reaches the store. The
-    // audit log is set aside meanwhile, so the copy holds only what this request records and the
-    // log is never copied.
+    // The request works on a copy. What it changed, expired proposals and an ended pause included,
+    // reaches the store in one commit before the service adopts the copy and answers. If the store
+    // refuses it, the service keeps the state it had, which is what the store still holds: a
+    // request that changed something of its own is told nothing was done, and one that only
+    // expired proposals or ended a pause, such as a read, is answered again from the state it had,
+    // where `ProposalRecord.asOf` and `FilterState.asOf` still treat them as expired and ended. A
+    // request that changed nothing never reaches the store. The audit log is set aside meanwhile,
+    // so the copy holds only what this request records and the log is never copied.
     var log = state.takeAudit()
     var next = state
     next.expireProposals(at: now, serviceSession: serviceSession, newID: newID)
+    next.endPause(at: now, serviceSession: serviceSession, newID: newID)
     let expired = next
     var result = answer(
       request, on: &next, auditBefore: log, from: caller, claiming: envelope.client, at: now)
@@ -176,7 +179,8 @@ public actor PolicyService {
     case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule, .listProposals,
       .getProposal, .listAudit:
       false
-    case .addRule, .removeRule, .updateRule, .approveProposal, .rejectProposal, .setMode:
+    case .addRule, .removeRule, .updateRule, .approveProposal, .rejectProposal, .setMode,
+      .pauseFilter, .resumeFilter:
       true
     }
   }
@@ -193,7 +197,7 @@ public actor PolicyService {
       .success(
         .status(
           FirewallStatus(
-            filter: state.filter, mode: state.mode, activeProfile: state.activeProfile,
+            filter: state.filter.asOf(now), mode: state.mode, activeProfile: state.activeProfile,
             extensionHealth: state.extensionHealth, storeIssue: storeIssue,
             productVersion: state.productVersion)))
     case .getVersion:
@@ -239,6 +243,16 @@ public actor PolicyService {
     case .setMode(let mode, let rationale, let dryRun):
       write(
         .setMode(mode), on: &state, notes: nil, rationale: rationale, dryRun: dryRun,
+        from: caller, claiming: client, at: now
+      ).map(ControlResponse.change)
+    case .pauseFilter(let minutes, let rationale, let dryRun):
+      write(
+        .pauseFilter(minutes: minutes), on: &state, notes: nil, rationale: rationale,
+        dryRun: dryRun, from: caller, claiming: client, at: now
+      ).map(ControlResponse.change)
+    case .resumeFilter(let rationale, let dryRun):
+      write(
+        .resumeFilter, on: &state, notes: nil, rationale: rationale, dryRun: dryRun,
         from: caller, claiming: client, at: now
       ).map(ControlResponse.change)
     }
@@ -300,7 +314,7 @@ public actor PolicyService {
       return .failure(refusal)
     }
     do {
-      try state.check(change)
+      try state.check(change, at: now)
     } catch {
       return .failure(error)
     }
@@ -324,6 +338,7 @@ public actor PolicyService {
         return switch made {
         case .rule(let rule): .success(.applied(rule, auditID: auditID))
         case .mode(let mode): .success(.applied(mode: mode, auditID: auditID))
+        case .filter(let filter): .success(.applied(filter: filter, auditID: auditID))
         }
       } catch {
         return .failure(error)

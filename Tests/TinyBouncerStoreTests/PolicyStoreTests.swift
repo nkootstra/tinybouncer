@@ -60,6 +60,7 @@ private let firstCommit = PolicyCommit(
           definition: definition(.deny, host: "host2.example.com"), lifetime: .until(start + 60),
           enabled: false, notes: "Changed"))),
     proposal(14, .setMode(.silentAllow)),
+    proposal(15, .pauseFilter(minutes: 30)),
   ],
   appendedAudit: [
     AuditEntry(
@@ -74,8 +75,12 @@ private let firstCommit = PolicyCommit(
     AuditEntry(
       id: id(25), at: start, actor: AuditActor(identity: agent.identity, role: .agent),
       action: .setMode, result: .applied, beforeMode: .alert, afterMode: .silentDeny),
+    AuditEntry(
+      id: id(26), at: start, actor: AuditActor(identity: person.identity, role: .editor),
+      action: .pauseFilter, result: .applied, beforeFilter: .running,
+      afterFilter: .paused(until: start + 600)),
   ],
-  mode: .silentDeny)
+  mode: .silentDeny, filter: .paused(until: start + 600))
 
 private func secondCommit() -> PolicyCommit {
   var updated = rule(2, .allow)
@@ -96,8 +101,11 @@ private func secondCommit() -> PolicyCommit {
       AuditEntry(
         id: id(24), at: start - 3600, actor: .service(session: id(502)), action: .expireProposal,
         result: .expired, proposalID: id(12)),
+      AuditEntry(
+        id: id(27), at: start + 600, actor: .service(session: id(502)), action: .expirePause,
+        result: .expired, beforeFilter: .paused(until: start + 600), afterFilter: .running),
     ],
-    mode: .silentAllow)
+    mode: .silentAllow, filter: .running)
 }
 
 extension ProposalRecord {
@@ -115,7 +123,8 @@ private func expectedAfterBothCommits() -> StoredPolicy {
   return StoredPolicy(
     rules: [rule(3, .allow, createdAt: start - 60), second.updatedRules[0], second.addedRules[0]],
     proposals: [second.updatedProposals[0]] + firstCommit.addedProposals.dropFirst(),
-    audit: firstCommit.appendedAudit + second.appendedAudit, mode: .silentAllow)
+    audit: firstCommit.appendedAudit + second.appendedAudit, mode: .silentAllow,
+    filter: .running)
 }
 
 private func path(in directory: URL) -> String {
@@ -208,6 +217,14 @@ private let tamperings: [(String, String, UUID)] = [
     "UPDATE proposals SET record = replace(record, '\"silentAllow\"', '\"lockdown\"') "
       + "WHERE id = '\(id(14).uuidString)'", "proposals", id(14)
   ),
+  (
+    "UPDATE audit SET entry = replace(entry, '\"beforeFilter\":\"running\"', "
+      + "'\"beforeFilter\":\"stopping\"') WHERE id = '\(id(26).uuidString)'", "audit", id(26)
+  ),
+  (
+    "UPDATE proposals SET record = replace(record, '\"minutes\":30', '\"minutes\":0') "
+      + "WHERE id = '\(id(15).uuidString)'", "proposals", id(15)
+  ),
 ]
 
 @Test(arguments: tamperings)
@@ -225,11 +242,14 @@ func anUnreadableRowFailsTheWholeLoad(sql: String, table: String, row: UUID) thr
   }
 }
 
-/// A setting the file holds that this release cannot read, a mode it does not know or a name it
-/// does not know, fails the whole load: guessing the mode could let traffic through.
+/// A setting the file holds that this release cannot read, a mode or filter state it does not
+/// know or a name it does not know, fails the whole load: guessing either could let traffic
+/// through.
 @Test(arguments: [
   ("UPDATE settings SET value = '\"lockdown\"' WHERE name = 'mode'", "mode"),
   ("UPDATE settings SET value = 'alert' WHERE name = 'mode'", "mode"),
+  ("UPDATE settings SET value = '\"stopping\"' WHERE name = 'filter'", "filter"),
+  ("UPDATE settings SET value = '{\"pausedUntil\":\"soon\"}' WHERE name = 'filter'", "filter"),
   ("INSERT INTO settings (name, value) VALUES ('theme', '\"dark\"')", "theme"),
 ])
 func anUnreadableSettingFailsTheWholeLoad(sql: String, name: String) throws {

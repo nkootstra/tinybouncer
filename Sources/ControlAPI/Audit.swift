@@ -2,7 +2,8 @@ import Foundation
 import TinyBouncerCore
 
 /// One write the service recorded: who did what, what came of it, and the rule as it was before
-/// and after where a rule changed, or the mode before and after where the mode changed.
+/// and after where a rule changed, or the mode or the filter state before and after where that
+/// changed.
 ///
 /// The service records every write call that reaches the gate and every change to a proposal's
 /// status: a change made, filed as a proposal or refused, and a proposal approved, rejected or
@@ -36,12 +37,17 @@ public struct AuditEntry: Identifiable, Hashable, Sendable {
   public var beforeMode: Open<OperationMode>?
   /// The mode after a change of the mode was applied.
   public var afterMode: Open<OperationMode>?
+  /// The filter state before a pause, a resume or the end of a pause.
+  public var beforeFilter: Open<FilterState>?
+  /// The filter state after a pause, a resume or the end of a pause.
+  public var afterFilter: Open<FilterState>?
   private var storedAt: WholeSecondDate
 
   public init(
     id: UUID, at: Date, actor: AuditActor, action: AuditAction,
     result: AuditResult, ruleID: UUID? = nil, proposalID: UUID? = nil, before: Rule? = nil,
-    after: Rule? = nil, beforeMode: OperationMode? = nil, afterMode: OperationMode? = nil
+    after: Rule? = nil, beforeMode: OperationMode? = nil, afterMode: OperationMode? = nil,
+    beforeFilter: FilterState? = nil, afterFilter: FilterState? = nil
   ) {
     self.id = id
     self.storedAt = WholeSecondDate(at)
@@ -54,12 +60,15 @@ public struct AuditEntry: Identifiable, Hashable, Sendable {
     self.after = after
     self.beforeMode = beforeMode.map(Open.known)
     self.afterMode = afterMode.map(Open.known)
+    self.beforeFilter = beforeFilter.map(Open.known)
+    self.afterFilter = afterFilter.map(Open.known)
   }
 }
 
 extension AuditEntry: Codable {
   private enum CodingKeys: String, CodingKey {
     case id, actor, action, result, ruleID, proposalID, before, after, beforeMode, afterMode
+    case beforeFilter, afterFilter
     case storedAt = "at"
   }
 
@@ -77,6 +86,8 @@ extension AuditEntry: Codable {
     after = try container.decodeUnlessAbsent(Rule.self, forKey: .after)
     beforeMode = try container.decodeUnlessAbsent(Open<OperationMode>.self, forKey: .beforeMode)
     afterMode = try container.decodeUnlessAbsent(Open<OperationMode>.self, forKey: .afterMode)
+    beforeFilter = try container.decodeUnlessAbsent(Open<FilterState>.self, forKey: .beforeFilter)
+    afterFilter = try container.decodeUnlessAbsent(Open<FilterState>.self, forKey: .afterFilter)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -92,6 +103,8 @@ extension AuditEntry: Codable {
     try container.encodeIfPresent(after, forKey: .after)
     try container.encodeIfPresent(beforeMode, forKey: .beforeMode)
     try container.encodeIfPresent(afterMode, forKey: .afterMode)
+    try container.encodeIfPresent(beforeFilter, forKey: .beforeFilter)
+    try container.encodeIfPresent(afterFilter, forKey: .afterFilter)
   }
 }
 
@@ -162,6 +175,12 @@ public enum AuditAction: String, Hashable, Sendable, Codable, CaseIterable {
   case updateRule
   /// A change of the mode.
   case setMode
+  /// A pause of the filter, or a new end for one.
+  case pauseFilter
+  /// The end of a pause by a caller.
+  case resumeFilter
+  /// A pause reached its end, and the service recorded that the filter runs again.
+  case expirePause
   /// A person approved a proposal: one entry for each change it made.
   case approveProposal
   /// A person rejected a proposal.
@@ -181,7 +200,8 @@ public enum AuditResult: String, Hashable, Sendable, Codable, CaseIterable {
   case refused
   /// A person rejected the proposal; nothing changed.
   case rejected
-  /// Nobody approved or rejected the proposal before its `expiresAt`; nothing changed.
+  /// Nobody approved or rejected the proposal before its `expiresAt`, and nothing changed; or a
+  /// pause reached its end, and the filter runs again.
   case expired
 }
 

@@ -98,7 +98,8 @@ private func proposal(_ number: Int, expiresAt: Date) -> ProposalRecord {
     rationale: "Needed for a build", requester: agent, createdAt: start, expiresAt: expiresAt)
 }
 
-/// A rule, a pending proposal and one that expires a minute after the start.
+/// A rule, a pending proposal, one that expires a minute after the start, and a pause that ends
+/// in an hour.
 private func seeded() -> TestStoreContents {
   TestStoreContents(
     StoredPolicy(
@@ -106,7 +107,7 @@ private func seeded() -> TestStoreContents {
       proposals: [
         proposal(902, expiresAt: start + Proposal.lifetime),
         proposal(903, expiresAt: start + 60),
-      ]))
+      ], filter: .paused(until: start.wholeSeconds + 3600)))
 }
 
 /// One request that changes what the store holds, and who sends it.
@@ -139,6 +140,8 @@ private let writes: [Write] = [
     testDescription: "rejectProposal",
     request: .rejectProposal(id: TestIDs.id(902)), caller: person),
   Write(testDescription: "setMode", request: .setMode(.silentDeny), caller: agent),
+  Write(testDescription: "pauseFilter", request: .pauseFilter(minutes: 5), caller: person),
+  Write(testDescription: "resumeFilter", request: .resumeFilter(), caller: agent),
 ]
 
 /// A commit the store refuses leaves the service answering exactly as before, and as a service
@@ -285,6 +288,10 @@ private let writesADegradedServiceRefuses: [ControlRequest] = [
   .rejectProposal(id: TestIDs.id(902)),
   .setMode(.silentDeny),
   .setMode(.alert, dryRun: true),
+  .pauseFilter(minutes: 30),
+  .pauseFilter(minutes: 30, dryRun: true),
+  .resumeFilter(),
+  .resumeFilter(dryRun: true),
 ]
 
 /// A store that cannot be loaded never leads to a service that allows everything or blocks

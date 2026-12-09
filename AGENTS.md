@@ -77,7 +77,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `StoreCommitTests.swift`, `TinyBouncerStoreTests/PolicyStoreTests.swift`
 - Write gate and write steps: `TinyBouncerService/PolicyGate.swift`, `PolicyService.write` →
   `TinyBouncerServiceTests/GateTests.swift`, `GateOracleTests.swift`, `AddRuleTests.swift`,
-  `RemoveRuleTests.swift`, `UpdateRuleTests.swift`, `SetModeTests.swift`
+  `RemoveRuleTests.swift`, `UpdateRuleTests.swift`, `SetModeTests.swift`, `FilterTests.swift`
 - Proposals, expiry, approval: `TinyBouncerService/PolicyState.swift`, `PolicyService.swift` →
   `TinyBouncerServiceTests/ProposalReadTests.swift`, `ProposalResolveTests.swift`
 - Audit log, caller identity, claims: `ControlAPI/Audit.swift`, `CallerIdentity.swift`,

@@ -194,6 +194,9 @@ enum ProposalText {
   private static func setting(of change: Open<PolicyChange>) -> String? {
     switch change {
     case .known(.setMode(let mode)): "The mode is \(mode.rawValue) now."
+    case .known(.pauseFilter(let minutes)):
+      "The filter is paused for \(minutes) minutes from the approval."
+    case .known(.resumeFilter): "The filter is running now."
     case .known(.addRule), .known(.removeRule), .known(.updateRule), .unknown: nil
     }
   }
@@ -214,6 +217,8 @@ enum ProposalText {
         case .known(.updateRule): "update rule"
         case .known(.removeRule): "remove rule"
         case .known(.setMode(let mode)): "set mode \(mode.rawValue)"
+        case .known(.pauseFilter(let minutes)): "pause filter \(minutes) min"
+        case .known(.resumeFilter): "resume filter"
         case .unknown: "unknown change"
         }
       }.joined(separator: ", ")
@@ -243,6 +248,11 @@ enum ProposalText {
       return text
     case .known(.setMode(let mode)):
       return "set the mode to \(mode.rawValue): \(ModeText.meaning(of: mode))\n"
+    case .known(.pauseFilter(let minutes)):
+      return "pause the filter for \(minutes) minutes from the approval: every connection is "
+        + "allowed until then\n"
+    case .known(.resumeFilter):
+      return "resume the filter: the rules and the mode decide again\n"
     case .unknown(let value):
       return "unknown change, which this version cannot read:\n  "
         + TerminalText.sanitized("\(value)", limit: 300) + "\n"

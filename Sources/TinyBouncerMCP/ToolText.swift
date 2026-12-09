@@ -140,6 +140,10 @@ enum ToolText {
           + keys.joined(separator: ", ")
       case .setMode(let mode):
         return "set the mode to \(mode.rawValue)"
+      case .pauseFilter(let minutes):
+        return "pause the filter for \(minutes) minutes, allowing every connection"
+      case .resumeFilter:
+        return "resume the filter"
       }
     }
   }

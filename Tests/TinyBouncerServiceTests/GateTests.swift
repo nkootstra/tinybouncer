@@ -53,6 +53,25 @@ func onlyAMoveTowardSilentDenyTightens(move: ModeMove) {
   #expect(effect(of: .setMode(move.from), on: state) == .widening)
 }
 
+/// A pause lets everything through, so it is widening whatever the filter is doing, even when it
+/// would end a longer pause sooner. Only resuming a paused filter tightens; a filter that is not
+/// paused is not classified, as the request path refuses resuming it.
+@Test(arguments: [
+  (FilterState.running, ChangeEffect.widening, ChangeEffect.widening),
+  (.paused(until: Date(timeIntervalSince1970: 1_790_003_600)), .widening, .tightening),
+  (.off, .widening, .widening),
+])
+func onlyResumingAPausedFilterTightens(
+  filter: FilterState, pause: ChangeEffect, resume: ChangeEffect
+) {
+  let state = PolicyState(
+    rules: [], filter: filter, mode: .alert, extensionHealth: .healthy, productVersion: "0.1.0")
+  for minutes in [1, 60, PolicyChange.maximumPauseMinutes] {
+    #expect(effect(of: .pauseFilter(minutes: minutes), on: state) == pause)
+  }
+  #expect(effect(of: .resumeFilter, on: state) == resume)
+}
+
 /// One row of the update table: the rule as it is and what the update sets on it.
 struct UpdateCase: Sendable, CustomTestStringConvertible {
   let name: String
