@@ -17,23 +17,29 @@ public func controlAPISchema() -> Data {
     .described(
       "Tiny Bouncer Control API version \(ControlAPI.apiVersion): a request envelope or a response envelope."
     )
-    .document(defining: [
-      RequestEnvelope.self, ControlRequest.self, ControlCall.self, RuleQuery.self, CallerRole.self,
-      ResponseEnvelope.self, ControlResponse.self, ControlError.self, FirewallStatus.self,
-      FilterState.self,
-      OperationMode.self, ExtensionHealth.self, ServiceVersion.self, ServiceCapabilities.self,
-      Rule.self, RuleDefinition.self, ProcessMatch.self, OwnerMatch.self, RemoteMatch.self,
-      PortMatch.self,
-      ProtocolMatch.self, DirectionMatch.self, RuleAction.self, RulePriority.self,
-      RuleLifetime.self, RuleOrigin.self, ChangeOutcome.self, ChangeStatus.self,
-      ChangeEffect.self, Proposal.self, ProposalStatus.self, PolicyChange.self,
-      ProposalQuery.self, ProposalResolution.self, RuleUpdate.self, AuditQuery.self,
-      AuditEntry.self, AuditAction.self, AuditResult.self, AuditActor.self,
-      CallerIdentity.self, CallerIdentity.Kind.self, CallerIdentity.User.self,
-      CallerIdentity.Code.self, CallerIdentity.Observed.self, CallerIdentity.Executable.self,
-      ClaimedClient.self,
-    ])
+    .document(defining: controlAPIDefinitions)
     .serialized
+}
+
+/// Every type with a definition in the Control API schema: what the documents of a single call's
+/// parameters or answer pick their `$defs` from.
+var controlAPIDefinitions: [any JSONSchemaDescribing.Type] {
+  [
+    RequestEnvelope.self, ControlRequest.self, ControlCall.self, RuleQuery.self, CallerRole.self,
+    ResponseEnvelope.self, ControlResponse.self, ControlError.self, FirewallStatus.self,
+    FilterState.self,
+    OperationMode.self, ExtensionHealth.self, ServiceVersion.self, ServiceCapabilities.self,
+    Rule.self, RuleDefinition.self, ProcessMatch.self, OwnerMatch.self, RemoteMatch.self,
+    PortMatch.self,
+    ProtocolMatch.self, DirectionMatch.self, RuleAction.self, RulePriority.self,
+    RuleLifetime.self, RuleOrigin.self, ChangeOutcome.self, ChangeStatus.self,
+    ChangeEffect.self, Proposal.self, ProposalStatus.self, PolicyChange.self,
+    ProposalQuery.self, ProposalResolution.self, RuleUpdate.self, AuditQuery.self,
+    AuditEntry.self, AuditAction.self, AuditResult.self, AuditActor.self,
+    CallerIdentity.self, CallerIdentity.Kind.self, CallerIdentity.User.self,
+    CallerIdentity.Code.self, CallerIdentity.Observed.self, CallerIdentity.Executable.self,
+    ClaimedClient.self,
+  ]
 }
 
 /// The JSON Schema (draft 2020-12) of a `.tinybouncer-rules` file, in canonical bytes like
@@ -58,9 +64,7 @@ public func rulesFileSchema() -> Data {
 /// `$defs`: the output schema of the MCP server's `get_status` tool. Canonical bytes, like
 /// `controlAPISchema()`.
 package func statusSchema() -> Data {
-  FirewallStatus.jsonSchema
-    .document(defining: [FilterState.self, OperationMode.self, ExtensionHealth.self])
-    .serialized
+  answerSchema(of: .getStatus)
 }
 
 extension RequestEnvelope: JSONSchemaDescribing {
@@ -85,48 +89,51 @@ extension ControlRequest: JSONSchemaDescribing {
   static var jsonSchema: JSONSchema {
     .oneOf(
       ControlCall.allCases.map { call in
-        var properties: [String: JSONSchema] = ["call": .constant(call.rawValue)]
-        var required = ["call"]
-        switch call {
-        case .getStatus, .getVersion, .getCapabilities:
-          break
-        case .listRules:
-          properties["query"] = .ref(RuleQuery.self)
-        case .getRule:
-          properties["id"] = .uuid
-          required.append("id")
-        case .addRule:
-          properties.merge(
-            NewRule.schemaProperties(notes: .string(atMost: NewRule.maximumNotesLength))
-          ) { $1 }
-          properties["rationale"] = .string(atMost: Proposal.maximumRationaleLength)
-          properties["dryRun"] = .boolean
-          required.append("definition")
-        case .removeRule:
-          properties["id"] = .uuid
-          properties["ifRevision"] = .integer
-          properties["rationale"] = .string(atMost: Proposal.maximumRationaleLength)
-          properties["dryRun"] = .boolean
-          required += ["id", "ifRevision"]
-        case .updateRule:
-          properties["id"] = .uuid
-          properties["ifRevision"] = .integer
-          properties["set"] = .ref(RuleUpdate.self)
-          properties["rationale"] = .string(atMost: Proposal.maximumRationaleLength)
-          properties["dryRun"] = .boolean
-          required += ["id", "ifRevision", "set"]
-        case .listProposals:
-          properties["query"] = .ref(ProposalQuery.self)
-        case .getProposal, .approveProposal, .rejectProposal:
-          properties["id"] = .uuid
-          required.append("id")
-        case .listAudit:
-          properties["query"] = .ref(AuditQuery.self)
-        }
-        return .closedObject(properties, required: required)
+        var (properties, required) = parameters(of: call)
+        properties["call"] = .constant(call.rawValue)
+        return .closedObject(properties, required: ["call"] + required)
       }
     ).described(
       "A call and its parameters. A request has no role: the service derives it from the caller.")
+  }
+
+  /// The parameters of `call`, as they sit next to `call` in a request, and the ones it requires.
+  static func parameters(of call: ControlCall) -> (
+    properties: [String: JSONSchema], required: [String]
+  ) {
+    switch call {
+    case .getStatus, .getVersion, .getCapabilities:
+      return ([:], [])
+    case .listRules:
+      return (["query": .ref(RuleQuery.self)], [])
+    case .getRule, .getProposal, .approveProposal, .rejectProposal:
+      return (["id": .uuid], ["id"])
+    case .addRule:
+      var properties = NewRule.schemaProperties(notes: .string(atMost: NewRule.maximumNotesLength))
+      properties["rationale"] = .string(atMost: Proposal.maximumRationaleLength)
+      properties["dryRun"] = .boolean
+      return (properties, ["definition"])
+    case .removeRule:
+      return (
+        [
+          "id": .uuid, "ifRevision": .integer,
+          "rationale": .string(atMost: Proposal.maximumRationaleLength), "dryRun": .boolean,
+        ],
+        ["id", "ifRevision"]
+      )
+    case .updateRule:
+      return (
+        [
+          "id": .uuid, "ifRevision": .integer, "set": .ref(RuleUpdate.self),
+          "rationale": .string(atMost: Proposal.maximumRationaleLength), "dryRun": .boolean,
+        ],
+        ["id", "ifRevision", "set"]
+      )
+    case .listProposals:
+      return (["query": .ref(ProposalQuery.self)], [])
+    case .listAudit:
+      return (["query": .ref(AuditQuery.self)], [])
+    }
   }
 }
 
@@ -141,12 +148,16 @@ extension ControlCall: JSONSchemaDescribing {
 extension RuleQuery: JSONSchemaDescribing {
   static let definitionName = "RuleQuery"
 
+  /// Every criterion, each of which may be left out.
+  static let properties: [String: JSONSchema] = [
+    "action": .ref(RuleAction.self),
+    "origin": .ref(RuleOrigin.self),
+    "enabled": .boolean,
+  ]
+
   static var jsonSchema: JSONSchema {
-    .closedObject([
-      "action": .ref(RuleAction.self),
-      "origin": .ref(RuleOrigin.self),
-      "enabled": .boolean,
-    ]).described("Only rules whose fields equal every criterion given; empty means all rules.")
+    .closedObject(properties)
+      .described("Only rules whose fields equal every criterion given; empty means all rules.")
   }
 }
 
@@ -649,8 +660,11 @@ extension Proposal: JSONSchemaDescribing {
 extension ProposalQuery: JSONSchemaDescribing {
   static let definitionName = "ProposalQuery"
 
+  /// Every criterion, each of which may be left out.
+  static let properties: [String: JSONSchema] = ["status": .ref(ProposalStatus.self)]
+
   static var jsonSchema: JSONSchema {
-    .closedObject(["status": .ref(ProposalStatus.self)])
+    .closedObject(properties)
       .described("Only proposals whose fields equal every criterion given; empty means all.")
   }
 }
@@ -673,11 +687,14 @@ extension ProposalResolution: JSONSchemaDescribing {
 extension AuditQuery: JSONSchemaDescribing {
   static let definitionName = "AuditQuery"
 
+  /// Every criterion, each of which may be left out.
+  static let properties: [String: JSONSchema] = [
+    "since": .dateTime, "actor": .string, "session": .uuid,
+    "limit": .integer(from: 1, to: AuditQuery.maximumLimit),
+  ]
+
   static var jsonSchema: JSONSchema {
-    .closedObject([
-      "since": .dateTime, "actor": .string, "session": .uuid,
-      "limit": .integer(from: 1, to: AuditQuery.maximumLimit),
-    ]).described(
+    .closedObject(properties).described(
       "Only audit entries at or after since, by the caller whose verified name is actor and from "
         + "session, newest first, at most limit of them: \(AuditQuery.defaultLimit) unless given, "
         + "from 1 to \(AuditQuery.maximumLimit).")
