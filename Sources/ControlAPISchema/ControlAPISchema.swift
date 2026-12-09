@@ -386,7 +386,7 @@ extension RuleLifetime: JSONSchemaDescribing {
 
   static var jsonSchema: JSONSchema {
     .oneOf([
-      .enumeration(["once", "untilQuit", "untilLogout", "forever"]),
+      .enumeration(["untilQuit", "untilLogout", "forever"]),
       .closedObject(["until": .dateTime], required: ["until"]),
     ]).described("How long a rule lasts.")
   }

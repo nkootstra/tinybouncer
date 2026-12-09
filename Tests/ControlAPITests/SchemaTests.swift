@@ -27,7 +27,7 @@ private func rule(
 private let sampleRules: [Rule] = [
   rule(),
   rule(process: .codeID("ABCDE12345/com.example.browser"), via: .path("/usr/libexec/helper")),
-  rule(process: .path("/usr/bin/curl"), remote: .localNetwork, lifetime: .once),
+  rule(process: .path("/usr/bin/curl"), remote: .localNetwork),
   rule(remote: .host("api.example.com"), ports: .only([PortRange(443)]), lifetime: .untilQuit),
   rule(remote: .domain("example.com"), lifetime: .untilLogout, profile: "Work"),
   rule(remote: .ip(IPRange("192.0.2.0/24")!), lifetime: .until(createdAt)),
