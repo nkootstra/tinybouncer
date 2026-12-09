@@ -95,6 +95,8 @@ private let mixedProposal: Proposal = {
           enabled: false, notes: "Paused")),
       .removeRule(id: ruleID, ifRevision: 4),
       .setMode(.silentAllow),
+      .pauseFilter(minutes: 30),
+      .resumeFilter,
     ],
     rationale: "", requestedBy: "example-agent", status: .rejected,
     createdAt: Date(timeIntervalSince1970: 1_790_000_000),
@@ -122,7 +124,7 @@ private let mixedProposal: Proposal = {
       Reason given by example-agent:
         (none given)
 
-      Change 1 of 4: update rule 6F0C6E2A-0B1D-4B8E-9C11-000000000004, at revision 3
+      Change 1 of 6: update rule 6F0C6E2A-0B1D-4B8E-9C11-000000000004, at revision 3
       Set state     disabled
       Set lifetime  until 2027-01-15T08:00:00Z
       Set notes     Paused
@@ -130,11 +132,15 @@ private let mixedProposal: Proposal = {
       ACTION  PRIORITY  PROCESS  OWNER   REMOTE  TRAFFIC
       deny    high      any      anyone  any     any in+out any
 
-      Change 2 of 4: remove rule 6F0C6E2A-0B1D-4B8E-9C11-000000000004, at revision 4
+      Change 2 of 6: remove rule 6F0C6E2A-0B1D-4B8E-9C11-000000000004, at revision 4
 
-      Change 3 of 4: set the mode to silentAllow: a connection no rule covers, or that an ask rule covers, is allowed without asking
+      Change 3 of 6: set the mode to silentAllow: a connection no rule covers, or that an ask rule covers, is allowed without asking
 
-      Change 4 of 4: unknown change, which this version cannot read:
+      Change 4 of 6: pause the filter for 30 minutes from the approval: every connection is allowed until then
+
+      Change 5 of 6: resume the filter: the rules and the mode decide again
+
+      Change 6 of 6: unknown change, which this version cannot read:
         {"kind":"setProfile","profile":"Work"}
 
       This version cannot show everything this proposal would change, so `proposals approve` refuses it.
@@ -146,8 +152,15 @@ private let mixedProposal: Proposal = {
     client: ControlClient(transport: StubTransport(result: .success(.proposals([mixedProposal])))))
   #expect(
     list.stdout.hasSuffix(
-      "rejected  example-agent  2026-09-21T14:13:20Z  2026-09-22T14:13:20Z  unknown change, update rule, remove rule, set mode silentAllow\n"
+      "rejected  example-agent  2026-09-21T14:13:20Z  2026-09-22T14:13:20Z  unknown change, update rule, remove rule, set mode silentAllow, …\n"
     ))
+
+  var filter = mixedProposal
+  filter.changes = [.known(.pauseFilter(minutes: 30)), .known(.resumeFilter)]
+  let filterList = await invoke(
+    ["proposals", "list"],
+    client: ControlClient(transport: StubTransport(result: .success(.proposals([filter])))))
+  #expect(filterList.stdout.hasSuffix("  pause filter 30 min, resume filter\n"))
 }
 
 /// Approving a proposal this version cannot show in full is refused before `approveProposal` is
@@ -220,11 +233,13 @@ private func resolved(_ status: ProposalStatus) -> Proposal {
   #expect(try decode(ControlResponse.self, from: json.stdout) == .resolution(resolution))
 }
 
-/// A change of the mode acts on no rule, so the answer lists none; the text says what was set
-/// rather than that nothing changed.
+/// A change of the mode or the filter acts on no rule, so the answer lists none; the text says
+/// what was set rather than that nothing changed.
 @Test func approvingAModeChangeSaysWhatItSet() async throws {
   var approved = resolved(.approved)
-  approved.changes = [.known(.setMode(.silentDeny))]
+  approved.changes = [
+    .known(.setMode(.silentDeny)), .known(.pauseFilter(minutes: 15)), .known(.resumeFilter),
+  ]
   var pending = approved
   pending.status = .known(.pending)
   let client = ControlClient(
@@ -238,6 +253,8 @@ private func resolved(_ status: ProposalStatus) -> Proposal {
     outcome.stdout == """
       Proposal 6F0C6E2A-0B1D-4B8E-9C11-000000000101 is approved now.
       The mode is silentDeny now.
+      The filter is paused for 15 minutes from the approval.
+      The filter is running now.
 
       """)
 }
