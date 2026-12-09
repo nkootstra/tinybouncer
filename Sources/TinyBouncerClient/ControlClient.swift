@@ -209,13 +209,16 @@ public struct ControlClient: Sendable {
     return outcome
   }
 
-  /// The audit entries that pass `query`, newest first: 100 unless `query.limit` says otherwise.
-  /// Throws `ControlError.invalidRequest` for a limit below 1 or above 1,000.
-  public func audit(query: AuditQuery = AuditQuery()) async throws(ControlError) -> [AuditEntry] {
-    guard case .audit(let entries) = try await send(.listAudit(query)) else {
+  /// The audit entries that pass `query`, newest first: 100 unless `query.limit` says otherwise;
+  /// and what the service says about the part of the log they come from, such as how many entries
+  /// in it cannot be read. Throws `ControlError.invalidRequest` for a limit below 1 or above 1,000.
+  public func audit(query: AuditQuery = AuditQuery()) async throws(ControlError)
+    -> (entries: [AuditEntry], page: AuditPage)
+  {
+    guard case .audit(let entries, let page) = try await send(.listAudit(query)) else {
       throw .undecodableAnswer
     }
-    return entries
+    return (entries, page)
   }
 
   /// Calls `explainVerdict`: what the firewall would decide for `connection` now, and why.

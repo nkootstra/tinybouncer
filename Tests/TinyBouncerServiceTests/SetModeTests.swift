@@ -98,7 +98,7 @@ func settingTheModeItHasIsRefused(mode: OperationMode, dryRun: Bool) async throw
   let service = ServiceUnderTest(mode: .alert)
   guard
     case .success(.change(let outcome)) = try await service.send(.setMode(.silentDeny), as: agent),
-    case .success(.audit(let entries)) = try await service.send(
+    case .success(.audit(let entries, _)) = try await service.send(
       .listAudit(AuditQuery()), as: .reader)
   else {
     Issue.record("The mode was not set")
@@ -138,7 +138,7 @@ func settingTheModeItHasIsRefused(mode: OperationMode, dryRun: Bool) async throw
   #expect(resolution.proposal.status == .known(.approved))
   #expect(try await service.status().mode == .known(.silentAllow))
   guard
-    case .success(.audit(let entries)) = try await service.send(
+    case .success(.audit(let entries, _)) = try await service.send(
       .listAudit(AuditQuery(limit: 1)), as: .reader)
   else {
     Issue.record("No audit log")

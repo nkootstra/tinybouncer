@@ -112,6 +112,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - README `sh` blocks: `TinyBouncerCLITests/ReadmeTests.swift` runs each line: `tinybouncer-demo`
   exits 0 or the code a trailing `# exits N` gives, `tinybouncer` exits 5
 - MCP tools and server: `TinyBouncerMCP` → `MCPContractTests`, golden `Golden/tools-list.json`
+- Audit reads; unreadable entries counted, never fatal: `PolicyStore.swift` → `PolicyStoreTests.swift`
 - Store: `TinyBouncerStore` → `TinyBouncerStoreTests`; rules, proposals, audit and settings tables:
   `SQLitePolicyStore.swift` → `PolicyStoreTests.swift`
 - Code ID forms: `TinyBouncerCore/CodeID.swift` → `TinyBouncerCoreTests/CodeIDTests.swift`

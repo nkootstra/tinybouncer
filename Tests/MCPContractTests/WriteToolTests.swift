@@ -79,7 +79,7 @@ func dryRunSaysWhatWouldHappenAndChangesNothing(
   #expect(text(of: dry.result) == expected)
   #expect(try await client.rules() == before)
   #expect(try await client.proposals().count == 1)
-  #expect(try await client.audit().isEmpty)
+  #expect(try await client.audit().entries.isEmpty)
 }
 
 /// Removing or disabling an allow rule and enabling a deny rule only take traffic away; removing a

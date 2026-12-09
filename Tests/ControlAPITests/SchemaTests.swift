@@ -46,6 +46,9 @@ private let sampleStatuses: [FirewallStatus] = [
   FirewallStatus(
     filter: .running, mode: .alert, extensionHealth: .degraded, storeIssue: .newer,
     agentAccess: .off, productVersion: "0.1.0"),
+  FirewallStatus(
+    filter: .running, mode: .silentDeny, extensionHealth: .healthy,
+    auditIssue: .unreadableEntries, productVersion: "0.1.0"),
   {
     // As a client reads a newer service's status.
     var status = FirewallStatus(
@@ -55,6 +58,7 @@ private let sampleStatuses: [FirewallStatus] = [
     status.extensionHealth = .unknown(.string("updating"))
     status.storeIssue = .unknown(.string("locked"))
     status.agentAccess = .unknown(.string("readOnly"))
+    status.auditIssue = .unknown(.string("truncated"))
     return status
   }(),
 ]
@@ -124,6 +128,7 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
       .resolution(ProposalResolution(proposal: sampleProposal, rules: sampleRules, auditID: UUID()))
     ),
     .success(.audit(sampleAuditEntries)),
+    .success(.audit(sampleAuditEntries, page: AuditPage(unreadable: 2))),
     .success(.audit([])),
     .success(.resolution(ProposalResolution(proposal: newerProposal, rules: []))),
     .success(.explanation(sampleExplanation)),

@@ -476,7 +476,9 @@ func serviceErrorsAreToolErrors(tool name: String, arguments: [String: Value], e
 
   let result = try await call("list_audit", on: client)
   #expect(
-    try structured([String: [AuditEntry]].self, in: result) == ["audit": try await client.audit()])
+    try structured([String: [AuditEntry]].self, in: result) == [
+      "audit": try await client.audit().entries
+    ])
   #expect(
     text(of: result) == """
       AT                    ACTION   RESULT    ACTOR      ROLE   CLAIMED CLIENT     RULE                                  PROPOSAL

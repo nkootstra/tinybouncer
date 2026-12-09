@@ -240,7 +240,8 @@ func aRefusedCommitChangesNothing(write: Write) async throws {
   // Once the store works again, the next request records the expiry, once.
   contents.fail(false)
   guard
-    case .success(.audit(let entries)) = try await service.send(.listAudit(AuditQuery()), as: agent)
+    case .success(.audit(let entries, _)) = try await service.send(
+      .listAudit(AuditQuery()), as: agent)
   else {
     Issue.record("listAudit failed")
     return

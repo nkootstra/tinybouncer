@@ -22,7 +22,8 @@ extension FirewallStatus {
       ["Active profile", activeProfile ?? "none"],
       ["Extension", extensionHealth.shown(\.rawValue)],
     ]
-      + (storeIssue.map { [["Saved policy", $0.shown(Self.storeIssueText)]] } ?? []) + [
+      + (storeIssue.map { [["Saved policy", $0.shown(Self.storeIssueText)]] } ?? [])
+      + (auditIssue.map { [["Audit log", $0.shown(Self.auditIssueText)]] } ?? []) + [
         ["API version", String(apiVersion)],
         ["Product version", productVersion],
       ]
@@ -36,6 +37,13 @@ extension FirewallStatus {
     case .known(.off) where storeIssue != nil: "off: the saved policy was not read"
     case .known(.off): "off: the MCP server is refused"
     case let access?: access.shown(\.rawValue)
+    }
+  }
+
+  /// What is wrong with the audit log, short enough for the table; the rules still apply.
+  private static func auditIssueText(_ issue: AuditIssue) -> String {
+    switch issue {
+    case .unreadableEntries: "damaged: some entries cannot be read; the rules still apply"
     }
   }
 

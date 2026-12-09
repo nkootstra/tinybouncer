@@ -81,10 +81,10 @@ A client reads an answer from a newer service as far as it can.
   recorded claim, an explanation and each rule in it, and an export of the rules, though not the
   rules file it holds. The `auditID` of an outcome or a resolution is such a
   field: a client reads an answer without it, from an older service, as it reads one with it.
-- A status's `filter`, `mode`, `extensionHealth`, `storeIssue` and `agentAccess`, the
-  `requiredRole` of `notPermitted`, the `status` of `notPending`, the `status`, `effect`, `mode`,
-  `filter` and `agentAccess` of a change's outcome, the `status` and `effect` of an import's
-  outcome, a
+- A status's `filter`, `mode`, `extensionHealth`, `storeIssue`, `agentAccess` and `auditIssue`,
+  the `requiredRole` of `notPermitted`, the `status` of `notPending`, the `status`, `effect`,
+  `mode`, `filter` and `agentAccess` of a change's outcome, the `status` and `effect` of an
+  import's outcome, a
   proposal's `status` and each of its `changes`, the `role`, `action`, `result`, `beforeMode`,
   `afterMode`, `beforeFilter`, `afterFilter`, `beforeAgentAccess` and `afterAgentAccess` of an
   audit entry, the `kind` of a caller's
@@ -94,11 +94,11 @@ A client reads an answer from a newer service as far as it can.
   known kind of value it cannot read, is kept as `unknown` with the JSON as it came, and is
   written back unchanged.
 - A newer service adds values to `mode`, `agentAccess`, `extensionHealth`, `storeIssue`,
-  `requiredRole`, the `status`, `effect`, `mode` and `agentAccess` of an outcome, an import's outcome, a proposal or
-  `notPending`, an audit entry's `role`, `action`, `result`, `beforeMode`, `afterMode`,
-  `beforeAgentAccess` and `afterAgentAccess`, an identity's `kind`, and an
-  explanation's `verdict`, `decidedBy`, `mode`, `storeIssue`, `lostOn` and `inactiveBecause`; it
-  does not change their type. An explanation whose known `decidedBy` is `rule` without a `rule`
+  `auditIssue`, `requiredRole`, the `status`, `effect`, `mode` and `agentAccess` of an outcome, an
+  import's outcome, a proposal or `notPending`, an audit entry's `role`, `action`, `result`,
+  `beforeMode`, `afterMode`, `beforeAgentAccess` and `afterAgentAccess`, an identity's `kind`, and
+  an explanation's `verdict`, `decidedBy`, `mode`, `storeIssue`, `lostOn` and `inactiveBecause`;
+  it does not change their type. An explanation whose known `decidedBy` is `rule` without a `rule`
   cannot be read. An unknown
   value there must be a string. A status whose `mode` or `extensionHealth` is a number, object,
   array, boolean or null cannot be read, and the call fails with `undecodableAnswer`; a
@@ -128,6 +128,11 @@ A client reads an answer from a newer service as far as it can.
 - A status without `agentAccess` comes from a service that does not have the switch; the CLI
   shows it as `not reported`, never as on (`humanOutputForOtherForms` in `CLITests.swift`).
 - Call names in `getCapabilities` that the client does not know are skipped.
+- The answer to `listAudit` is `{"audit": […]}` and, when the service has something to say about
+  that part of the log, `"auditPage": {…}` beside it, such as `"unreadable": 2` for entries it
+  cannot read. `auditPage` names no kind of answer, so a client that does not know it still finds
+  exactly one kind, `audit`, and reads the entries; `auditPage` itself is read tolerantly, and a
+  `null` there is refused as anywhere a key may be left out.
 - A client reads the error of an envelope before it checks the envelope's version, so a newer
   service's `unsupportedVersion` refusal is reported as such. Any other answer for another version
   is `unsupportedVersion` naming that version as the one the service supports.
@@ -139,8 +144,8 @@ every object and an unknown value at every enum position of every sample, puts a
 array, null and boolean at every place that keeps unknown values, puts `null` at every key a
 strict object may leave out, and checks that the schema and the real decoder agree and that what is
 read is the original or keeps the unknown part;
-`unknownStatusValuesAreKeptAsReceived`, `statusValuesOfAnotherTypeAreRefused`,
-`anExplanationByARuleNamesIt`,
+`theAuditPageSitsBesideTheEntries`, `unknownStatusValuesAreKeptAsReceived`,
+`statusValuesOfAnotherTypeAreRefused`, `anExplanationByARuleNamesIt`,
 `errorsFromANewerServiceAreRead`, `errorsKeepTheirCodes` and
 `capabilitiesIgnoreCallsTheClientDoesNotKnow` in `EnvelopeTests.swift`;
 `anAgentMakesThirtyWritesAMinute`, `theLimitIsPerVerifiedCallerAndSparesPeople` and

@@ -28,7 +28,7 @@ var controlAPIDefinitions: [any JSONSchemaDescribing.Type] {
     RequestEnvelope.self, ControlRequest.self, ControlCall.self, RuleQuery.self, CallerRole.self,
     ResponseEnvelope.self, ControlResponse.self, ControlError.self, FirewallStatus.self,
     FilterState.self,
-    OperationMode.self, AgentAccess.self, ExtensionHealth.self, StoreIssue.self,
+    OperationMode.self, AgentAccess.self, ExtensionHealth.self, StoreIssue.self, AuditIssue.self,
     ServiceVersion.self,
     ServiceCapabilities.self,
     Rule.self, RuleDefinition.self, ProcessMatch.self, OwnerMatch.self, RemoteMatch.self,
@@ -37,7 +37,7 @@ var controlAPIDefinitions: [any JSONSchemaDescribing.Type] {
     RuleLifetime.self, RuleOrigin.self, ChangeOutcome.self, ChangeStatus.self,
     ChangeEffect.self, Proposal.self, ProposalStatus.self, PolicyChange.self,
     ProposalQuery.self, ProposalResolution.self, RuleUpdate.self, AuditQuery.self,
-    AuditEntry.self, AuditAction.self, AuditResult.self, AuditActor.self,
+    AuditEntry.self, AuditAction.self, AuditResult.self, AuditActor.self, AuditPage.self,
     CallerIdentity.self, CallerIdentity.Kind.self, CallerIdentity.User.self,
     CallerIdentity.Code.self, CallerIdentity.Observed.self, CallerIdentity.Executable.self,
     ClaimedClient.self,
@@ -251,7 +251,9 @@ extension ControlResponse: JSONSchemaDescribing {
           case .export: .ref(RulesExport.self)
           case .imported: .ref(ImportOutcome.self)
           }
-        return .openObject([key.rawValue: value], required: [key.rawValue])
+        var properties = [key.rawValue: value]
+        if key == .audit { properties["auditPage"] = .ref(AuditPage.self) }
+        return .openObject(properties, required: [key.rawValue])
       }
     ).described("The result of a request that succeeded, keyed by its kind.")
   }
@@ -341,6 +343,7 @@ extension FirewallStatus: JSONSchemaDescribing {
         "extensionHealth": .openEnumeration(ExtensionHealth.self),
         "storeIssue": .openEnumeration(StoreIssue.self),
         "agentAccess": .openEnumeration(AgentAccess.self),
+        "auditIssue": .openEnumeration(AuditIssue.self),
         "apiVersion": .integer,
         "productVersion": .string,
       ],
@@ -825,6 +828,31 @@ extension ProposalResolution: JSONSchemaDescribing {
       required: ["proposal", "rules"]
     ).described(
       "A proposal after a person approved or rejected it, and the rule each rule change acted on.")
+  }
+}
+
+extension AuditIssue: JSONSchemaDescribing {
+  static let definitionName = "AuditIssue"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: AuditIssue.self)
+      .described(
+        "What is wrong with the audit log while the rules are in force: unreadableEntries when "
+          + "some entries cannot be read.")
+  }
+}
+
+extension AuditPage: JSONSchemaDescribing {
+  static let definitionName = "AuditPage"
+
+  static var jsonSchema: JSONSchema {
+    .openObject(
+      [
+        "unreadable": .integer.described(
+          "How many entries in the part of the log the answer covers cannot be read; left out "
+            + "when none.")
+      ]
+    ).described("What listAudit says about the part of the log its entries come from.")
   }
 }
 

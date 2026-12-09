@@ -136,6 +136,24 @@ func auditOnATerminal(arguments: [String], expected: String) async throws {
   #expect(try decode(ControlResponse.self, from: json.stdout) == .audit(entries))
 }
 
+/// Entries the service could not read are counted below the entries, in both views, never left
+/// out without a word; JSON passes the count on under `auditPage`.
+@Test(arguments: [(["audit"], table), (["audit", "--verbose"], verbose)])
+func unreadableEntriesAreCounted(arguments: [String], expected: String) async throws {
+  for (count, line) in [
+    (1, "1 entry in this part of the log cannot be read and is not shown.\n"),
+    (3, "3 entries in this part of the log cannot be read and are not shown.\n"),
+  ] {
+    let response = ControlResponse.audit(entries, page: AuditPage(unreadable: count))
+    let (client, _) = stub(.success(response))
+    let outcome = await invoke(arguments, client: client)
+    #expect(outcome.exitCode == 0)
+    #expect(outcome.stdout == expected + line)
+    let json = await invoke(arguments + ["--json"], client: client)
+    #expect(try decode(ControlResponse.self, from: json.stdout) == response)
+  }
+}
+
 /// The demo's log starts empty with each run, like the rest of its state.
 @Test(arguments: [["audit"], ["audit", "--verbose"]])
 func theDemoLogStartsEmpty(arguments: [String]) async throws {
