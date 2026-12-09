@@ -28,6 +28,8 @@ menu-bar apps, Identity (flow to code identity) and the store's history tables a
 - TinyBouncerStore: hardened connections to the OS SQLite (`CSQLite`, `CSQLiteShim`), file checks,
   migrations, and `SQLitePolicyStore`, the policy service's store; nothing running uses it yet.
   Builds on Linux with `libsqlite3-dev`.
+- Identity: code identity and the `codeID` forms, pure (no Security or libproc), builds on Linux;
+  its macOS resolver is planned. Its public types go on the `NameClashTests` list too.
 
 The shipping executables (`tinybouncer`, `tinybouncer-mcp`) never link FakeExtension,
 TinyBouncerService or TinyBouncerStore; `make shipping` enforces it.
@@ -91,6 +93,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - MCP tools and server: `TinyBouncerMCP` → `MCPContractTests`, golden `Golden/tools-list.json`
 - Store: `TinyBouncerStore` → `TinyBouncerStoreTests`; rules, proposals and audit tables:
   `SQLitePolicyStore.swift` → `PolicyStoreTests.swift`
+- Code identity, `codeID` forms: `Identity/CodeIdentity.swift`, `CodeID.swift` → `IdentityTests`
 - Public type names: `NameClashTests`, which does not compile on a clash
 
 ## Rules that must hold
