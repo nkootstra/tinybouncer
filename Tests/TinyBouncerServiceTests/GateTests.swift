@@ -23,6 +23,24 @@ func onlyAddingADenyRuleTightens(action: RuleAction, expected: ChangeEffect) {
   #expect(effect(of: addRule(action), on: state) == expected)
 }
 
+/// Only removing an allow rule is shown to tighten: without it, a lower-ranked rule or the mode
+/// decides, which is never more open than allow. A deny or ask rule may be what holds traffic
+/// back. A rule that is not there, or not at the revision named, is not classified.
+@Test(arguments: [
+  (RuleAction.allow, 2, ChangeEffect.tightening), (.deny, 2, .widening), (.ask, 2, .widening),
+  (.allow, 1, .widening), (.allow, 3, .widening),
+])
+func onlyRemovingAnAllowRuleTightens(action: RuleAction, revision: Int, expected: ChangeEffect) {
+  let rule = Rule(
+    id: UUID(), revision: 2, definition: sampleDefinition(action: action), lifetime: .forever,
+    enabled: true, origin: .user, createdBy: "person", createdAt: Date(timeIntervalSince1970: 0))
+  let state = PolicyState(
+    rules: [rule], filter: .running, mode: .silentAllow, extensionHealth: .healthy,
+    productVersion: "0.1.0")
+  #expect(effect(of: .removeRule(id: rule.id, ifRevision: revision), on: state) == expected)
+  #expect(effect(of: .removeRule(id: UUID(), ifRevision: 2), on: state) == .widening)
+}
+
 /// What the gate decides, cell by cell: the role asking and whether the change tightens.
 private enum Expected: Equatable {
   case apply(origin: RuleOrigin)

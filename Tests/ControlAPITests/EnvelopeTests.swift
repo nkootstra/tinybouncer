@@ -54,6 +54,7 @@ func malformedRequestEnvelopesAreRefused(json: String) {
     .alreadyExists(ruleID: ruleID),
     #"{"code":"alreadyExists","ruleID":"0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9"}"#
   ),
+  (.revisionConflict(current: 4), #"{"code":"revisionConflict","current":4}"#),
   (.tooManyProposals, #"{"code":"tooManyProposals"}"#),
   (.notPending(status: .known(.expired)), #"{"code":"notPending","status":"expired"}"#),
   (

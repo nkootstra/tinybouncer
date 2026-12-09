@@ -127,6 +127,7 @@ private let golden = URL(filePath: #filePath).deletingLastPathComponent()
     .alreadyExists(ruleID: UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000042")!),
     "alreadyExists", "6F0C6E2A-0B1D-4B8E-9C11-000000000042"
   ),
+  (.revisionConflict(current: 4), "revisionConflict", "revision 4 now"),
   (.tooManyProposals, "tooManyProposals", "approve or reject some"),
   (.notPending(status: .known(.approved)), "notPending", "proposal is approved already"),
   (.notFound, "notFound", "nothing has that id"),

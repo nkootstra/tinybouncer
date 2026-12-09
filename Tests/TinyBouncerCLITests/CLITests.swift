@@ -275,6 +275,7 @@ func eachCommandGetsTheClientOfItsCallerKind(
   (ControlError.notPermitted(requiredRole: .known(.editor)), Int32(3), "editor"),
   (.notPermitted(requiredRole: .unknown(.string("auditor\n"))), 3, #"unknown: "auditor\n""#),
   (.alreadyExists(ruleID: demoRuleID(42)), 1, "6F0C6E2A-0B1D-4B8E-9C11-000000000042"),
+  (.revisionConflict(current: 4), 1, "revision 4 now"),
   (.tooManyProposals, 1, "approve or reject some"),
   (.notPending(status: .known(.expired)), 1, "proposal is expired already"),
   (.notPending(status: .unknown(.string("with\u{1B}drawn"))), 1, #"unknown: "with\u001bdrawn""#),

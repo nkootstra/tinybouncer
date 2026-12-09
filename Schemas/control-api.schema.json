@@ -9,6 +9,7 @@
         "listRules",
         "getRule",
         "addRule",
+        "removeRule",
         "listProposals",
         "getProposal",
         "approveProposal",
@@ -142,6 +143,22 @@
           "required": [
             "code",
             "ruleID"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The rule changed since the caller saw it; current is its revision now.",
+          "properties": {
+            "code": {
+              "const": "revisionConflict"
+            },
+            "current": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "code",
+            "current"
           ],
           "type": "object"
         },
@@ -353,6 +370,27 @@
             "notes"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "ifRevision": {
+              "type": "integer"
+            },
+            "kind": {
+              "const": "removeRule"
+            }
+          },
+          "required": [
+            "id",
+            "ifRevision",
+            "kind"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -478,7 +516,7 @@
       "type": "object"
     },
     "ProposalResolution": {
-      "description": "A proposal after a person approved or rejected it, and the rules approving added.",
+      "description": "A proposal after a person approved or rejected it, and the rule each change acted on.",
       "properties": {
         "proposal": {
           "$ref": "#/$defs/Proposal"
@@ -668,6 +706,34 @@
           "required": [
             "call",
             "definition"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "removeRule"
+            },
+            "dryRun": {
+              "type": "boolean"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "ifRevision": {
+              "type": "integer"
+            },
+            "rationale": {
+              "maxLength": 500,
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "id",
+            "ifRevision"
           ],
           "type": "object"
         },

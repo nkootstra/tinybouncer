@@ -13,12 +13,19 @@ import TinyBouncerCore
 /// it. Every change not listed here, a new kind included, is widening until someone shows it
 /// tightens here, and `GateOracleTests` checks the claim against the snapshot's verdicts.
 package func effect(of change: PolicyChange, on state: PolicyState) -> ChangeEffect {
-  // A deny rule either wins a connection, whose verdict becomes deny, or changes nothing. An allow
-  // rule can lift a deny; an ask rule can lift a deny to ask, or to allow in silentAllow.
-  if case .addRule(let rule) = change, rule.definition.action == .deny {
-    return .tightening
+  switch change {
+  case .addRule(let rule):
+    // A deny rule either wins a connection, whose verdict becomes deny, or changes nothing. An
+    // allow rule can lift a deny; an ask rule can lift a deny to ask, or to allow in silentAllow.
+    return rule.definition.action == .deny ? .tightening : .widening
+  case .removeRule(let id, let ifRevision):
+    // An allow rule either wins a connection, whose verdict is allow, the most open there is, or
+    // decides nothing; without it the next rule or the mode decides, which can be no more open.
+    // A deny or ask rule may be what holds a connection back. A rule the caller has not seen as it
+    // is now is not classified.
+    guard let rule = state.rule(id: id), rule.revision == ifRevision else { return .widening }
+    return rule.definition.action == .allow ? .tightening : .widening
   }
-  return .widening
 }
 
 /// What the gate decided for a change.

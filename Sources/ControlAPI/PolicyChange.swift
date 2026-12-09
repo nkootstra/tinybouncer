@@ -61,21 +61,35 @@ extension NewRule {
 /// One change to the policy, as a request asks for it and as a proposal holds it.
 ///
 /// On the wire: an object whose `kind` names the change, next to its parameters, such as
-/// `{"kind": "addRule", "definition": {…}, "lifetime": "forever", "enabled": true, "notes": ""}`.
-/// Every key is written. Closed like a rule definition: a change with a key or value a client
-/// does not know is read as unknown as a whole, never as a smaller change than the one proposed.
+/// `{"kind": "addRule", "definition": {…}, "lifetime": "forever", "enabled": true, "notes": ""}`
+/// or `{"kind": "removeRule", "id": "…", "ifRevision": 3}`. Every key is written. Closed like a
+/// rule definition: a change with a key or value a client does not know is read as unknown as a
+/// whole, never as a smaller change than the one proposed.
 public enum PolicyChange: Hashable, Sendable {
   case addRule(NewRule)
+  /// Removes the rule `id`, only while its `revision` is still `ifRevision`: nobody removes a rule
+  /// they have not seen as it is.
+  case removeRule(id: UUID, ifRevision: Int)
 
   /// The name of each kind of change. Visible to the package so the schema module builds one
   /// branch per kind.
   package enum Kind: String, CaseIterable, Sendable {
     case addRule
+    case removeRule
   }
 
   package var kind: Kind {
     switch self {
     case .addRule: .addRule
+    case .removeRule: .removeRule
+    }
+  }
+
+  /// The rule an existing-rule change acts on; nil for a change that makes a new rule.
+  package var ruleID: UUID? {
+    switch self {
+    case .addRule: nil
+    case .removeRule(let id, _): id
     }
   }
 }
@@ -88,7 +102,7 @@ extension PolicyChange: ExtensibleValue {
 
 extension PolicyChange: Codable {
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case kind, definition, lifetime, enabled, notes
+    case kind, definition, lifetime, enabled, notes, id, ifRevision
   }
 
   private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
@@ -100,22 +114,36 @@ extension PolicyChange: Codable {
     }
   }
 
+  /// The keys each kind writes, besides `kind`; every one of them is required.
+  private static func keys(of kind: Kind) -> [CodingKeys] {
+    switch kind {
+    case .addRule: NewRule.CodingKeys.allCases.map(key)
+    case .removeRule: [.id, .ifRevision]
+    }
+  }
+
   public init(from decoder: any Decoder) throws {
-    try decoder.refuseKeys(except: CodingKeys.allCases)
     let container = try decoder.container(keyedBy: CodingKeys.self)
     let name = try container.decode(String.self, forKey: .kind)
     guard let kind = Kind(rawValue: name) else {
       throw DecodingError.dataCorruptedError(
         forKey: .kind, in: container, debugDescription: "Unknown kind of change: \(name)")
     }
+    // Each kind refuses the keys of every other: a removal that also names a definition is not
+    // one this version wrote.
+    try decoder.refuseKeys(except: [CodingKeys.kind] + Self.keys(of: kind))
+    // The service writes every key, so a change that lacks one is not one it wrote.
+    for key in Self.keys(of: kind) where !container.contains(key) {
+      throw DecodingError.keyNotFound(
+        key, .init(codingPath: decoder.codingPath, debugDescription: "Missing"))
+    }
     switch kind {
     case .addRule:
-      // The service writes every key, so a change that lacks one is not one it wrote.
-      for key in NewRule.CodingKeys.allCases where !container.contains(Self.key(key)) {
-        throw DecodingError.keyNotFound(
-          Self.key(key), .init(codingPath: decoder.codingPath, debugDescription: "Missing"))
-      }
       self = .addRule(try NewRule(from: container, keys: Self.key))
+    case .removeRule:
+      self = .removeRule(
+        id: try container.decode(UUID.self, forKey: .id),
+        ifRevision: try container.decode(Int.self, forKey: .ifRevision))
     }
   }
 
@@ -124,6 +152,9 @@ extension PolicyChange: Codable {
     try container.encode(kind.rawValue, forKey: .kind)
     switch self {
     case .addRule(let rule): try rule.encode(to: &container, keys: Self.key)
+    case .removeRule(let id, let ifRevision):
+      try container.encode(id, forKey: .id)
+      try container.encode(ifRevision, forKey: .ifRevision)
     }
   }
 }

@@ -83,8 +83,15 @@ public actor PolicyService {
     case .getRule(let id):
       state.rules.first { $0.id == id }.map { .success(.rule($0)) } ?? .failure(.notFound)
     case .addRule(let rule, let rationale, let dryRun):
-      addRule(rule, rationale: rationale, dryRun: dryRun, from: caller, at: now).map(
-        ControlResponse.change)
+      write(
+        .addRule(rule), notes: rule.notes, rationale: rationale, dryRun: dryRun, from: caller,
+        at: now
+      ).map(ControlResponse.change)
+    case .removeRule(let id, let ifRevision, let rationale, let dryRun):
+      write(
+        .removeRule(id: id, ifRevision: ifRevision), notes: nil, rationale: rationale,
+        dryRun: dryRun, from: caller, at: now
+      ).map(ControlResponse.change)
     case .listProposals(let query):
       .success(
         .proposals(
@@ -102,7 +109,8 @@ public actor PolicyService {
   /// Approves or rejects a pending proposal. Approval runs every change through the gate again on
   /// the approver's authority, with the provenance of the caller that asked, and makes all of them
   /// or none: one that cannot be made, such as a rule that exists by now, fails the approval with
-  /// its error and leaves the proposal pending, for a person to reject.
+  /// its error and leaves the proposal pending, for a person to reject. So does a change to a rule
+  /// that was removed or changed since it was proposed: `notFound` or `revisionConflict`.
   private func resolveProposal(_ id: UUID, approve: Bool, by caller: Caller, at now: Date)
     -> Result<ProposalResolution, ControlError>
   {
@@ -113,7 +121,7 @@ public actor PolicyService {
     guard record.status == .pending else {
       return .failure(.notPending(status: .known(record.status)))
     }
-    var added: [Rule] = []
+    var touched: [Rule] = []
     if approve {
       var authorized: [AuthorizedChange] = []
       for change in record.changes {
@@ -125,7 +133,7 @@ public actor PolicyService {
         }
       }
       do {
-        added = try state.apply(authorized, at: now, newID: newID)
+        touched = try state.apply(authorized, at: now, newID: newID)
       } catch {
         return .failure(error)
       }
@@ -133,24 +141,28 @@ public actor PolicyService {
     state.proposals[index].status = approve ? .approved : .rejected
     state.proposals[index].resolvedBy = caller.name
     state.proposals[index].resolvedAt = now.wholeSeconds
-    return .success(ProposalResolution(proposal: state.proposals[index].proposal, rules: added))
+    return .success(ProposalResolution(proposal: state.proposals[index].proposal, rules: touched))
   }
 
-  /// Adds the rule or files it as a proposal, as the gate decides; a dry run stops short of
+  /// Makes the change or files it as a proposal, as the gate decides; a dry run stops short of
   /// either. Checks run in the same order with or without `dryRun`, so a dry run fails exactly
-  /// when the real call would.
-  private func addRule(
-    _ rule: NewRule, rationale: String, dryRun: Bool, from caller: Caller, at now: Date
+  /// when the real call would: the caps on the caller's text, then what makes the change
+  /// impossible (`PolicyState.check`), then the gate, then the cap on pending proposals.
+  private func write(
+    _ change: PolicyChange, notes: String?, rationale: String, dryRun: Bool, from caller: Caller,
+    at now: Date
   ) -> Result<ChangeOutcome, ControlError> {
-    if let refusal = Self.refusal(ofLength: rule.notes, "notes", atMost: NewRule.maximumNotesLength)
-      ?? Self.refusal(
-        ofLength: rationale, "rationale", atMost: Proposal.maximumRationaleLength)
+    if let refusal = notes.flatMap({
+      Self.refusal(ofLength: $0, "notes", atMost: NewRule.maximumNotesLength)
+    })
+      ?? Self.refusal(ofLength: rationale, "rationale", atMost: Proposal.maximumRationaleLength)
     {
       return .failure(refusal)
     }
-    let change = PolicyChange.addRule(rule)
-    if let existing = state.existingRule(for: change) {
-      return .failure(.alreadyExists(ruleID: existing.id))
+    do {
+      try state.check(change)
+    } catch {
+      return .failure(error)
     }
     switch authorize(change, authority: caller.role, requester: caller, on: state) {
     case .refuse(let role):
@@ -158,11 +170,11 @@ public actor PolicyService {
     case .apply(let authorized):
       if dryRun { return .success(.wouldApply(effect(of: change, on: state))) }
       do {
-        // Adding a rule adds exactly one; answering beats crashing if that ever changes.
-        guard let added = try state.apply([authorized], at: now, newID: newID).first else {
+        // One change acts on exactly one rule; answering beats crashing if that ever changes.
+        guard let rule = try state.apply([authorized], at: now, newID: newID).first else {
           return .failure(.unavailable)
         }
-        return .success(.applied(added))
+        return .success(.applied(rule))
       } catch {
         return .failure(error)
       }

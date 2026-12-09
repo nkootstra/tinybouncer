@@ -15,7 +15,7 @@ public enum ControlResponse: Hashable, Sendable {
   case rules([Rule])
   /// The answer to `getRule`.
   case rule(Rule)
-  /// The answer to `addRule`.
+  /// The answer to `addRule` and `removeRule`.
   case change(ChangeOutcome)
   /// The answer to `listProposals`.
   case proposals([Proposal])

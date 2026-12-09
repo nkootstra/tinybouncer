@@ -10,6 +10,7 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
   case listRules
   case getRule
   case addRule
+  case removeRule
   case listProposals
   case getProposal
   case approveProposal
@@ -22,7 +23,7 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
       .getProposal:
       .reader
     // Whether the change is made or filed as a proposal is the write gate's decision.
-    case .addRule: .agent
+    case .addRule, .removeRule: .agent
     // A person's decision: only roles that may make any change on their own may make it.
     case .approveProposal, .rejectProposal: .editor
     }
@@ -51,6 +52,10 @@ public enum ControlRequest: Hashable, Sendable {
   /// `rationale` and `dryRun` may be left out and default to `forever`, `true`, empty, empty and
   /// `false`.
   case addRule(NewRule, rationale: String = "", dryRun: Bool = false)
+  /// Removes the rule `id` while its `revision` is still `ifRevision`, or files the removal as a
+  /// proposal when it would widen access, as `addRule` does. `ifRevision` is required: nobody
+  /// removes a rule they have not seen. `rationale` and `dryRun` may be left out, as in `addRule`.
+  case removeRule(id: UUID, ifRevision: Int, rationale: String = "", dryRun: Bool = false)
   /// The proposals that pass `query`, oldest first; proposals filed in the same second are
   /// ordered by id. A pending proposal whose `expiresAt` has come is reported as expired.
   case listProposals(ProposalQuery)
@@ -69,6 +74,7 @@ public enum ControlRequest: Hashable, Sendable {
     case .listRules: .listRules
     case .getRule: .getRule
     case .addRule: .addRule
+    case .removeRule: .removeRule
     case .listProposals: .listProposals
     case .getProposal: .getProposal
     case .approveProposal: .approveProposal
@@ -86,7 +92,7 @@ public enum ControlRequest: Hashable, Sendable {
 
 extension ControlRequest: Codable {
   private enum CodingKeys: String, CodingKey {
-    case call, query, id, definition, lifetime, enabled, notes, rationale, dryRun
+    case call, query, id, definition, lifetime, enabled, notes, rationale, dryRun, ifRevision
   }
 
   private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
@@ -131,6 +137,13 @@ extension ControlRequest: Codable {
         try NewRule(from: container, keys: Self.key),
         rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
         dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
+    case .removeRule:
+      try decoder.refuseKeys(except: [CodingKeys.call, .id, .ifRevision, .rationale, .dryRun])
+      self = .removeRule(
+        id: try container.decode(UUID.self, forKey: .id),
+        ifRevision: try container.decode(Int.self, forKey: .ifRevision),
+        rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
+        dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
     case .listProposals:
       try decoder.refuseKeys(except: [CodingKeys.call, .query])
       self = .listProposals(
@@ -159,6 +172,11 @@ extension ControlRequest: Codable {
       try container.encode(id, forKey: .id)
     case .addRule(let rule, let rationale, let dryRun):
       try rule.encode(to: &container, keys: Self.key)
+      try container.encode(rationale, forKey: .rationale)
+      try container.encode(dryRun, forKey: .dryRun)
+    case .removeRule(let id, let ifRevision, let rationale, let dryRun):
+      try container.encode(id, forKey: .id)
+      try container.encode(ifRevision, forKey: .ifRevision)
       try container.encode(rationale, forKey: .rationale)
       try container.encode(dryRun, forKey: .dryRun)
     case .listProposals(let query):
