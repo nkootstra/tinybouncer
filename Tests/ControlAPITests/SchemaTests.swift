@@ -118,6 +118,7 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
     .failure(.notPending(status: .unknown(.string("withdrawn")))),
     .failure(.invalidRequest(reason: "Unknown field")),
     .failure(.unavailable),
+    .failure(.storeUnavailable),
     .failure(.unsupportedVersion(requested: 2, supported: [1])),
     .failure(.unsupportedCall(call: "listConnections")),
     .failure(.unrecognized(code: "quotaExceeded")),

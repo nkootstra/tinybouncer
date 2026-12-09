@@ -227,6 +227,7 @@ func eachCommandGetsTheClientOfItsCallerKind(
   (.notPending(status: .known(.expired)), 1, "proposal is expired already"),
   (.notPending(status: .unknown(.string("with\u{1B}drawn"))), 1, #"unknown: "with\u001bdrawn""#),
   (.unavailable, 5, "extension is not running"),
+  (.storeUnavailable, 1, "cannot save changes"),
   (.notFound, 1, "Not found"),
   (.invalidRequest(reason: "Unknown field"), 1, "Unknown field"),
   (.unsupportedVersion(requested: 2, supported: [1]), 1, "Control API version"),

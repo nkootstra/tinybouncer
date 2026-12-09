@@ -150,7 +150,7 @@ func aRefusedCommitChangesNothing(write: Write) async throws {
   let storedBefore = contents.current
 
   contents.fail(true)
-  #expect(try await service.send(write.request, as: write.caller) == .failure(.unavailable))
+  #expect(try await service.send(write.request, as: write.caller) == .failure(.storeUnavailable))
   #expect(contents.commitCount == 1, "the request did not reach the store")
   #expect(contents.current == storedBefore)
   #expect(try await service.listings() == before)
@@ -210,10 +210,10 @@ func aRefusedCommitChangesNothing(write: Write) async throws {
   #expect(
     try await service.send(
       .addRule(NewRule(definition: sampleDefinition(action: .deny))), as: agent)
-      == .failure(.unavailable))
+      == .failure(.storeUnavailable))
   #expect(
     try await service.send(.rejectProposal(id: TestIDs.id(902)), as: person)
-      == .failure(.unavailable))
+      == .failure(.storeUnavailable))
   #expect(contents.current == stored)
   #expect(contents.commitCount > 0, "nothing tried to record the expiry")
 
@@ -246,7 +246,7 @@ func aRefusedCommitChangesNothing(write: Write) async throws {
     (.approveProposal(id: TestIDs.id(999)), person),
   ]
   for (request, caller) in requests {
-    if case .failure(.unavailable) = try await service.send(request, as: caller) {
+    if case .failure(.storeUnavailable) = try await service.send(request, as: caller) {
       Issue.record("\(request) needed the store")
     }
   }
