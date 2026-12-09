@@ -40,6 +40,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `UntrustedText` | Escapes and shortens untrusted strings before they are shown |
 | `TinyBouncerCLI` | The `tinybouncer` commands |
 | `TinyBouncerMCP` | The MCP server and its tools |
+| `TinyBouncerStore` | Database layer over the system's SQLite, for the system extension; nothing uses it yet |
 
 The Control API is described by a JSON Schema in
 [`Schemas/control-api.schema.json`](Schemas/control-api.schema.json), and
@@ -55,7 +56,8 @@ that made it.
 ## Requirements
 
 - Swift 6.2 or later. On macOS that comes with Xcode 26 or later; the package needs macOS 15.
-- On Linux, a Swift 6.2 or later toolchain. CI runs on macOS and Ubuntu 24.04.
+- On Linux, a Swift 6.2 or later toolchain and SQLite 3.37 or later with its headers
+  (`libsqlite3-dev`). CI runs on macOS and Ubuntu 24.04.
 
 ## Build and test
 

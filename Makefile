@@ -9,7 +9,8 @@ check: lint shipping test
 lint:
 	swift format lint --strict --recursive $(SWIFT_SOURCES)
 
-# Fails when tinybouncer or tinybouncer-mcp depends on FakeExtension or TinyBouncerService.
+# Fails when tinybouncer or tinybouncer-mcp depends on FakeExtension, TinyBouncerService or
+# TinyBouncerStore.
 shipping:
 	sh Scripts/check-shipping-dependencies.sh
 

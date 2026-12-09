@@ -5,8 +5,8 @@ Thanks for helping. Tiny Bouncer is a firewall, so changes are kept small, teste
 ## Before you open a pull request
 
 1. Run `make check`. It lints with `swift format`, checks that `tinybouncer` and
-   `tinybouncer-mcp` do not depend on the fake extension or the policy service, builds with
-   warnings as errors and runs the tests. CI runs the same command, and a pull request merges only
+   `tinybouncer-mcp` do not depend on the fake extension, the policy service or the store, builds
+   with warnings as errors and runs the tests. CI runs the same command, and a pull request merges only
    when it is green.
 2. Keep the pull request to one change. Refactors and behaviour changes go in separate pull
    requests.
@@ -15,6 +15,10 @@ Thanks for helping. Tiny Bouncer is a firewall, so changes are kept small, teste
 4. Sign off every commit (see below).
 
 `make hooks` installs a pre-push hook that runs `make check` for you.
+
+The store links the operating system's SQLite. On Linux, install its headers first (`apt-get
+install libsqlite3-dev` on Debian and Ubuntu); the official Swift Docker images do not include
+them. macOS has them in its SDK.
 
 ## Documentation
 
@@ -43,8 +47,8 @@ Commits follow [Conventional Commits 1.0](https://www.conventionalcommits.org/en
 - Types: `feat`, `fix`, `perf`, `refactor`, `test`, `build`, `ci`, `docs`, `chore`.
 - Scopes are modules. In use: `core`, `api` (ControlAPI and ControlAPISchema), `policy`
   (TinyBouncerService), `client` (TinyBouncerClient), `fake` (FakeExtension and
-  `tinybouncer-demo`), `text` (UntrustedText), `cli`, `mcp`.
-  Reserved for planned modules: `identity`, `store`, `ext`, `app`, `menubar`.
+  `tinybouncer-demo`), `text` (UntrustedText), `cli`, `mcp`, `store` (TinyBouncerStore).
+  Reserved for planned modules: `identity`, `ext`, `app`, `menubar`.
 - Body: two to five lines on why the change was needed and what was considered. The history is the
   record of why the code is the way it is.
 - Breaking changes to the Control API or the rules file format take `!` after the scope and a
