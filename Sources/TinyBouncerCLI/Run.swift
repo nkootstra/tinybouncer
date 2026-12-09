@@ -69,11 +69,8 @@ struct TinyBouncer: ParsableCommand {
       JSON when --json is passed or standard output is not a terminal. Exit codes: 0 success, 1 other failure, 2 usage error, 3 not \
       permitted, 4 needs a person's approval, 5 extension not running.
       """,
-    version: "\(toolVersion) (Control API \(apiVersion))",
+    version: "\(ControlClient.toolVersion) (Control API \(apiVersion))",
     subcommands: [StatusCommand.self, RulesCommand.self, SchemaCommand.self])
-
-  /// No release has been made yet; set at the first one.
-  static let toolVersion = "0.0.0-dev"
 
   func run() throws {
     throw missingSubcommand

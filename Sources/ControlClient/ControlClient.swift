@@ -7,6 +7,10 @@ import TinyBouncerCore
 /// call, each sending a request envelope through a `ControlTransport` and throwing the service's
 /// `ControlError`.
 public struct ControlClient: Sendable {
+  /// The release every client built from this source reports: the CLI and the MCP server. No
+  /// release has been made yet; set at the first one.
+  package static let toolVersion = "0.0.0-dev"
+
   private let transport: any ControlTransport
 
   public init(transport: any ControlTransport) {
