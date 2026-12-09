@@ -59,6 +59,38 @@ extension ToolDefinition {
     return try .answer(outcome, text: ToolText.text(of: outcome, for: .add))
   }
 
+  /// Wraps `importRules`.
+  static let importRules = ToolDefinition(
+    name: "import_rules", call: .importRules,
+    description: """
+      Import a rules file, such as the file export_rules returns: add each of its rules that is \
+      not there already, as one change. An entry with the definition, lifetime and enabled \
+      state of an existing rule is skipped and counted; one with the definition of an existing \
+      rule but another lifetime or enabled state refuses the whole import with alreadyExists, \
+      and nothing is ever changed or removed. When every new rule is a deny rule, the import \
+      only takes traffic away and all of them are applied at once. Otherwise the whole import \
+      \(writeGate) A file with nothing new, or one that would take the firewall past 10,000 \
+      rules, is refused with invalidRequest. The request the import makes, the file with the call around it, may be at most 64 KiB; a \
+      larger file is refused whole with invalidRequest, so import it in parts. \
+      Calls the Control API's importRules.
+      """,
+    annotations: .write(destructive: false),
+    parameters: writeParameters.merging([
+      "file": """
+      The rules file: format "tinybouncer-rules", formatVersion 1 and rules, each with a \
+      definition and optionally lifetime, enabled and notes. It is read strictly: anything this \
+      version does not know refuses the whole file.
+      """
+    ]) { $1 }
+  ) { arguments, client throws(ControlError) in
+    guard
+      case .importRules(let file, let rationale, let dryRun) = try arguments.request(
+        .importRules)
+    else { throw ToolArguments.notThisCall }
+    let outcome = try await client.importRules(file, rationale: rationale, dryRun: dryRun)
+    return try .answer(outcome, text: ToolText.text(of: outcome))
+  }
+
   /// Wraps `removeRule`.
   static let removeRule = ToolDefinition(
     name: "remove_rule", call: .removeRule,

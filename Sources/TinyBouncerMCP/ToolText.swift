@@ -194,6 +194,60 @@ enum ToolText {
     return sentence + "\n"
   }
 
+  /// How many rules an export holds and which it left out, then the file as escaped JSON, for a
+  /// client that reads only text: at most `listLimit` rules and ids of each, saying so.
+  static func text(of export: RulesExport) -> String {
+    let count = export.file.rules.count
+    var text = "The rules file holds \(count) \(count == 1 ? "rule" : "rules")."
+    if !export.leftOut.isEmpty {
+      let shown = export.leftOut.prefix(listLimit)
+      text +=
+        " Left out, as a file cannot hold them: "
+        + shown.map(\.uuidString).joined(separator: ", ")
+        + (shown.count < export.leftOut.count
+          ? " and \(export.leftOut.count - shown.count) more" : "") + "."
+    }
+    var file = export.file
+    if count > listLimit {
+      file.rules = Array(file.rules.prefix(listLimit))
+      text +=
+        " Showing a file of the first \(listLimit) of them, which is not the whole export; the "
+        + "structured content has all of them."
+    }
+    let json = (try? file.encoded()).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    return text + "\n" + TerminalText.escapingJSON(json) + "\n"
+  }
+
+  /// What came of an import, in one or two sentences; like `text(of:for:)`, a proposal is said
+  /// to be a success.
+  static func text(of outcome: ImportOutcome) -> String {
+    let effect = outcome.effect.map { TerminalText.sanitized($0.shown(\.rawValue)) } ?? "unknown"
+    let counts = "\(outcome.added) to add, \(outcome.skipped) skipped as there already"
+    let ids = (outcome.rules ?? []).map(\.id.uuidString).joined(separator: ", ")
+    let sentence =
+      switch outcome.status {
+      case .known(.applied):
+        "Applied: added \(outcome.added) (\(ids)), skipped \(outcome.skipped) there already. "
+          + "The import only takes traffic away."
+      case .known(.proposed):
+        "Filed as proposal \(outcome.proposal.map(\.id.uuidString) ?? "?") for a person to "
+          + "approve in Tiny Bouncer, with \(counts); nothing has changed yet. This is a success, "
+          + "not an error: tell the user to review the proposal, and do not retry or try another "
+          + "way."
+      case .known(.wouldApply):
+        "Dry run, nothing changed: \(counts). The import is \(effect), so it would be applied at "
+          + "once."
+      case .known(.wouldPropose):
+        "Dry run, nothing changed: \(counts). The import is \(effect), so it would be filed as a "
+          + "proposal for a person to approve."
+      case .unknown:
+        "The Tiny Bouncer extension answered with a status this server does not know "
+          + "(\(TerminalText.sanitized(outcome.status.shown(\.rawValue)))); the structured content "
+          + "has its answer. Do not assume the import was made."
+      }
+    return sentence + "\n"
+  }
+
   /// A mode, or one this version does not know, escaped.
   private static func shown(_ mode: Open<OperationMode>) -> String {
     TerminalText.sanitized(mode.shown(\.rawValue))
