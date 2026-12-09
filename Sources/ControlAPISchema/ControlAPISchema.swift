@@ -27,7 +27,7 @@ public func controlAPISchema() -> Data {
       ProtocolMatch.self, DirectionMatch.self, RuleAction.self, RulePriority.self,
       RuleLifetime.self, RuleOrigin.self, ChangeOutcome.self, ChangeStatus.self,
       ChangeEffect.self, Proposal.self, ProposalStatus.self, PolicyChange.self,
-      ProposalQuery.self, ProposalResolution.self,
+      ProposalQuery.self, ProposalResolution.self, RuleUpdate.self,
     ])
     .serialized
 }
@@ -99,6 +99,13 @@ extension ControlRequest: JSONSchemaDescribing {
           properties["rationale"] = .string(atMost: Proposal.maximumRationaleLength)
           properties["dryRun"] = .boolean
           required += ["id", "ifRevision"]
+        case .updateRule:
+          properties["id"] = .uuid
+          properties["ifRevision"] = .integer
+          properties["set"] = .ref(RuleUpdate.self)
+          properties["rationale"] = .string(atMost: Proposal.maximumRationaleLength)
+          properties["dryRun"] = .boolean
+          required += ["id", "ifRevision", "set"]
         case .listProposals:
           properties["query"] = .ref(ProposalQuery.self)
         case .getProposal, .approveProposal, .rejectProposal:
@@ -531,12 +538,38 @@ extension PolicyChange: JSONSchemaDescribing {
         case .removeRule:
           properties["id"] = .uuid
           properties["ifRevision"] = .integer
+        case .updateRule:
+          properties["id"] = .uuid
+          properties["ifRevision"] = .integer
+          properties["set"] = .ref(RuleUpdate.self)
         }
         return .closedObject(properties, required: properties.keys.sorted())
       }
     ).described(
       "One change to the policy, every key written. Closed like a rule definition: a client reads "
         + "a change with a key or value it does not know as unknown, whole.")
+  }
+}
+
+extension RuleUpdate: JSONSchemaDescribing {
+  static let definitionName = "RuleUpdate"
+
+  static var jsonSchema: JSONSchema {
+    .closedObject(
+      Dictionary(
+        uniqueKeysWithValues: CodingKeys.allCases.map { key in
+          let value: JSONSchema =
+            switch key {
+            case .definition: .ref(RuleDefinition.self)
+            case .lifetime: .ref(RuleLifetime.self)
+            case .enabled: .boolean
+            case .notes: .string(atMost: NewRule.maximumNotesLength)
+            }
+          return (key.rawValue, value)
+        })
+    ).described(
+      "What an update sets on a rule: only the keys given, and an empty one is refused; a "
+        + "definition replaces the whole definition.")
   }
 }
 

@@ -24,13 +24,16 @@ less than its sender meant.
   such as `addRule`, which names only what the caller may decide: the definition, `lifetime`,
   `enabled`, `notes`, a `rationale` and `dryRun`. An id, origin, author, date, revision, profile or
   approval is an unknown field. `removeRule` names the rule's `id` and `ifRevision`, the revision
-  the caller saw, which is required, besides `rationale` and `dryRun`. `notes` may hold at most 1,000 Unicode scalars and `rationale` 500;
+  the caller saw, which is required, besides `rationale` and `dryRun`. `updateRule` names the same
+  and a `set` holding only the keys it changes: `definition`, which replaces the whole definition,
+  `lifetime`, `enabled` and `notes`. A `profile` there is an unknown field, and `null` is not a way
+  to leave a field as it is. `notes` may hold at most 1,000 Unicode scalars and `rationale` 500;
   more is `invalidRequest`, checked after the caller's role, and the schema states the same caps
   as `maxLength`.
 
 Tests: `requestsWithUnknownOrMissingFieldsAreRefused`, `unknownCallsAreUnsupported` and
-`addRuleRefusesWhatACallerMayNotSay` and `removeRuleRefusesWhatACallerMayNotSay` in
-`RequestCodingTests.swift`; `longTextIsRefusedAtTheCap`
+`addRuleRefusesWhatACallerMayNotSay`, `removeRuleRefusesWhatACallerMayNotSay` and
+`updateRuleRefusesWhatACallerMayNotSay` in `RequestCodingTests.swift`; `longTextIsRefusedAtTheCap`
 in `AddRuleTests.swift` and `schemaCapsWhatTheServiceCaps` in `SchemaTests.swift`;
 `malformedRequestEnvelopesAreRefused` and `requestForAnotherAPIVersionIsUnsupported` in
 `EnvelopeTests.swift`;
@@ -90,7 +93,8 @@ rule fails the call that returned it with the client-side error `undecodableAnsw
 and not just that rule; other calls keep working.
 
 A change in a proposal is closed the same way, at every level, its definition included, and each
-kind of change refuses the keys of every other kind, but it does not fail the call: a change with a key or value the client does not know, of any shape, is
+kind of change refuses the keys of every other kind; the `set` of an update holds exactly the keys
+the caller set. But it does not fail the call: a change with a key or value the client does not know, of any shape, is
 kept as `unknown` as a whole. It is never shown as a smaller change than the one a person would
 approve, and the rest of the proposal still reads.
 

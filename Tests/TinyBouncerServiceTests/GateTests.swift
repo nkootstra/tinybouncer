@@ -41,6 +41,120 @@ func onlyRemovingAnAllowRuleTightens(action: RuleAction, revision: Int, expected
   #expect(effect(of: .removeRule(id: UUID(), ifRevision: 2), on: state) == .widening)
 }
 
+/// One row of the update table: the rule as it is and what the update sets on it.
+struct UpdateCase: Sendable, CustomTestStringConvertible {
+  let name: String
+  let action: RuleAction
+  let enabled: Bool
+  let set: RuleUpdate
+  let expected: ChangeEffect
+
+  var testDescription: String { name }
+}
+
+private let later = Date(timeIntervalSince1970: 1_800_000_000)
+
+private func definition(_ action: RuleAction, remote: RemoteMatch = .domain("example.com"))
+  -> RuleDefinition
+{
+  sampleDefinition(action: action, remote: remote)
+}
+
+/// Every kind of update the gate is asked to classify, alone and combined. Only four are
+/// tightening, each when it is the one thing that changes: disabling an allow rule, enabling a
+/// deny rule, and turning an allow or ask rule into a deny rule with every other criterion the
+/// same. A key set to the value the rule has already changes nothing and does not count.
+let updateCases: [UpdateCase] = [
+  .init(
+    name: "disable allow", action: .allow, enabled: true, set: RuleUpdate(enabled: false),
+    expected: .tightening),
+  .init(
+    name: "enable deny", action: .deny, enabled: false, set: RuleUpdate(enabled: true),
+    expected: .tightening),
+  .init(
+    name: "allow to deny", action: .allow, enabled: true,
+    set: RuleUpdate(definition: definition(.deny)), expected: .tightening),
+  .init(
+    name: "ask to deny", action: .ask, enabled: true,
+    set: RuleUpdate(definition: definition(.deny)), expected: .tightening),
+  .init(
+    name: "disabled allow to deny", action: .allow, enabled: false,
+    set: RuleUpdate(definition: definition(.deny)), expected: .tightening),
+  .init(
+    name: "disable allow, same notes", action: .allow, enabled: true,
+    set: RuleUpdate(enabled: false, notes: "Made by a person"), expected: .tightening),
+  .init(
+    name: "disable allow, same definition", action: .allow, enabled: true,
+    set: RuleUpdate(definition: definition(.allow), enabled: false), expected: .tightening),
+  // Notes cannot change a verdict, but a person reads them to decide about a rule.
+  .init(
+    name: "notes only", action: .deny, enabled: true, set: RuleUpdate(notes: "Rewritten"),
+    expected: .widening),
+  .init(
+    name: "disable allow + new notes", action: .allow, enabled: true,
+    set: RuleUpdate(enabled: false, notes: "Rewritten"), expected: .widening),
+  .init(
+    name: "disable allow + new definition", action: .allow, enabled: true,
+    set: RuleUpdate(definition: definition(.deny, remote: .any), enabled: false),
+    expected: .widening),
+  .init(
+    name: "disable allow + to deny", action: .allow, enabled: true,
+    set: RuleUpdate(definition: definition(.deny), enabled: false), expected: .widening),
+  .init(
+    name: "enable deny + new lifetime", action: .deny, enabled: false,
+    set: RuleUpdate(lifetime: .until(later), enabled: true), expected: .widening),
+  .init(
+    name: "enable allow", action: .allow, enabled: false, set: RuleUpdate(enabled: true),
+    expected: .widening),
+  .init(
+    name: "disable deny", action: .deny, enabled: true, set: RuleUpdate(enabled: false),
+    expected: .widening),
+  .init(
+    name: "enable ask", action: .ask, enabled: false, set: RuleUpdate(enabled: true),
+    expected: .widening),
+  .init(
+    name: "disable ask", action: .ask, enabled: true, set: RuleUpdate(enabled: false),
+    expected: .widening),
+  .init(
+    name: "deny to allow", action: .deny, enabled: true,
+    set: RuleUpdate(definition: definition(.allow)), expected: .widening),
+  .init(
+    name: "deny to ask", action: .deny, enabled: true,
+    set: RuleUpdate(definition: definition(.ask)), expected: .widening),
+  .init(
+    name: "allow to ask", action: .allow, enabled: true,
+    set: RuleUpdate(definition: definition(.ask)), expected: .widening),
+  .init(
+    name: "deny to deny elsewhere", action: .deny, enabled: true,
+    set: RuleUpdate(definition: definition(.deny, remote: .host("other.example.com"))),
+    expected: .widening),
+  .init(
+    name: "allow to deny elsewhere", action: .allow, enabled: true,
+    set: RuleUpdate(definition: definition(.deny, remote: .any)), expected: .widening),
+  .init(
+    name: "shorten allow lifetime", action: .allow, enabled: true,
+    set: RuleUpdate(lifetime: .until(later)), expected: .widening),
+  .init(
+    name: "lengthen deny lifetime", action: .deny, enabled: true,
+    set: RuleUpdate(lifetime: .untilQuit), expected: .widening),
+]
+
+@Test(arguments: updateCases)
+func onlyFourUpdatesTighten(row: UpdateCase) {
+  let rule = Rule(
+    id: UUID(), revision: 2, definition: definition(row.action), lifetime: .forever,
+    enabled: row.enabled, origin: .user, notes: "Made by a person", createdBy: "person",
+    createdAt: Date(timeIntervalSince1970: 0))
+  let state = PolicyState(
+    rules: [rule], filter: .running, mode: .alert, extensionHealth: .healthy,
+    productVersion: "0.1.0")
+  #expect(
+    effect(of: .updateRule(id: rule.id, ifRevision: 2, set: row.set), on: state) == row.expected)
+  // Not at the revision the rule has, or not there at all: not classified.
+  #expect(effect(of: .updateRule(id: rule.id, ifRevision: 1, set: row.set), on: state) == .widening)
+  #expect(effect(of: .updateRule(id: UUID(), ifRevision: 2, set: row.set), on: state) == .widening)
+}
+
 /// What the gate decides, cell by cell: the role asking and whether the change tightens.
 private enum Expected: Equatable {
   case apply(origin: RuleOrigin)

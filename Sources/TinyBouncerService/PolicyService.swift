@@ -92,6 +92,11 @@ public actor PolicyService {
         .removeRule(id: id, ifRevision: ifRevision), notes: nil, rationale: rationale,
         dryRun: dryRun, from: caller, at: now
       ).map(ControlResponse.change)
+    case .updateRule(let id, let ifRevision, let set, let rationale, let dryRun):
+      write(
+        .updateRule(id: id, ifRevision: ifRevision, set: set), notes: set.notes,
+        rationale: rationale, dryRun: dryRun, from: caller, at: now
+      ).map(ControlResponse.change)
     case .listProposals(let query):
       .success(
         .proposals(

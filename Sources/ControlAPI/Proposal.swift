@@ -128,7 +128,7 @@ public enum ChangeEffect: String, Hashable, Sendable, Codable, CaseIterable {
 
 /// What the service did with a requested change, or would do with it in a dry run.
 public enum ChangeStatus: String, Hashable, Sendable, Codable, CaseIterable {
-  /// The change was made: `rule` is the rule it added, or the rule as it was removed.
+  /// The change was made: `rule` is the rule it added or updated, or the rule as it was removed.
   case applied
   /// The change was filed for a person to approve: `proposal` is the proposal.
   case proposed
@@ -216,7 +216,8 @@ extension ChangeOutcome: Codable {
 }
 
 /// A proposal after a person approved or rejected it, with the rule each of its changes acted on,
-/// in the order of its changes: the rule a change added, or the rule as a change removed it. None
+/// in the order of its changes: the rule a change added or updated, or the rule as a change removed
+/// it. None
 /// when it was rejected. Fields this version does not know are ignored.
 public struct ProposalResolution: Hashable, Sendable, Codable {
   public var proposal: Proposal

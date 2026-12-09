@@ -85,6 +85,25 @@ public struct ControlClient: Sendable {
     return outcome
   }
 
+  /// Sets what `set` names on rule `id` while its revision is still `ifRevision`, or files the
+  /// update as a proposal for a person when it would widen access, as `addRule` does. An
+  /// `applied` outcome carries the rule as updated, its revision one higher.
+  ///
+  /// Throws `ControlError.invalidRequest` when `set` sets nothing or changes nothing,
+  /// `ControlError.alreadyExists` when another rule has the definition it would give,
+  /// `ControlError.notFound`, `ControlError.revisionConflict` and `ControlError.tooManyProposals`
+  /// as `removeRule` does.
+  public func updateRule(
+    id: UUID, ifRevision: Int, set: RuleUpdate, rationale: String = "", dryRun: Bool = false
+  ) async throws(ControlError) -> ChangeOutcome {
+    guard
+      case .change(let outcome) = try await send(
+        .updateRule(
+          id: id, ifRevision: ifRevision, set: set, rationale: rationale, dryRun: dryRun))
+    else { throw .undecodableAnswer }
+    return outcome
+  }
+
   /// The proposals that pass `query`, oldest first.
   public func proposals(query: ProposalQuery = ProposalQuery()) async throws(ControlError)
     -> [Proposal]

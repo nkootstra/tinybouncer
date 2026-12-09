@@ -94,49 +94,103 @@ private struct Trial {
   let change: PolicyChange
 }
 
-/// A random change against `rules`: a new rule, or the removal of one that is there, at the
-/// revision it has. Removals name the action of the rule they remove, so each action is counted
-/// on its own.
-private func randomTrial(_ generator: inout SeededGenerator, rules: [Rule]) -> Trial {
-  if rules.isEmpty || Bool.random(using: &generator) {
+/// A random change against `rules`: a new rule, the removal of one that is there, or an update of
+/// one, at the revision it has. Updates are made on purpose, case by case, since random rules
+/// would hardly ever differ in one field only; to make each case possible, the rule it updates is
+/// first given the action or the enabled state the case needs.
+private func randomTrial(_ generator: inout SeededGenerator, rules: inout [Rule]) -> Trial {
+  let choice = rules.isEmpty ? 0 : Int.random(in: 0..<3, using: &generator)
+  if choice == 0 {
     let new = NewRule(
       definition: randomDefinition(&generator), lifetime: randomLifetime(&generator),
       enabled: Int.random(in: 0..<10, using: &generator) > 0)
     return Trial(name: "add \(new.definition.action)", change: .addRule(new))
   }
-  let rule = generator.pick(rules)
-  return Trial(
-    name: "remove \(rule.definition.action)",
-    change: .removeRule(id: rule.id, ifRevision: rule.revision))
+  let index = Int.random(in: rules.indices, using: &generator)
+  if choice == 1 {
+    let rule = rules[index]
+    return Trial(
+      name: "remove \(rule.definition.action)",
+      change: .removeRule(id: rule.id, ifRevision: rule.revision))
+  }
+  var rule = rules[index]
+  let action = rule.definition.action
+  let name: String
+  let set: RuleUpdate
+  switch Int.random(in: 0..<7, using: &generator) {
+  case 0:
+    rule.enabled = true
+    name = "disable \(action)"
+    set = RuleUpdate(enabled: false)
+  case 1:
+    rule.enabled = false
+    name = "enable \(action)"
+    set = RuleUpdate(enabled: true)
+  case 2:
+    var definition = rule.definition
+    definition.action = generator.pick(RuleAction.allCases.filter { $0 != action })
+    name = "\(action) to \(definition.action)"
+    set = RuleUpdate(definition: definition)
+  case 3:
+    name = "notes of \(action)"
+    set = RuleUpdate(notes: "Rewritten \(Int.random(in: 0..<1000, using: &generator))")
+  case 4:
+    name = "lifetime of \(action)"
+    set = RuleUpdate(lifetime: randomLifetime(&generator))
+  case 5:
+    name = "new definition"
+    set = RuleUpdate(definition: randomDefinition(&generator))
+  default:
+    rule.enabled = true
+    name = "disable \(action) + notes"
+    set = RuleUpdate(enabled: false, notes: "Rewritten")
+  }
+  rules[index] = rule
+  return Trial(name: name, change: .updateRule(id: rule.id, ifRevision: rule.revision, set: set))
 }
 
-/// How often a case was tried, and how often some connection got a verdict further up or down
-/// deny < ask < allow because of it.
+/// How often a case was tried and called tightening, and how often some connection got a verdict
+/// further up or down deny < ask < allow because of it.
 private struct Counts {
   var tried = 0
+  var calledTightening = 0
   var raised = 0
   var lowered = 0
 }
 
+/// The cases `effect` calls tightening. Each must be called so every time it is tried, and must
+/// lower some verdict often enough for the oracle to have tested the claim.
+private let tighteningCases = [
+  "add deny", "remove allow", "disable allow", "enable deny", "allow to deny", "ask to deny",
+]
+
+/// Cases called widening that the oracle sees let some connection through more: each is widening
+/// for a reason. Ask rules matter in fewer modes, so they widen less often; once is proof enough.
+private let wideningCases = [
+  "add allow", "add ask", "remove deny", "remove ask", "disable deny", "disable ask",
+  "enable allow", "enable ask", "deny to allow", "deny to ask", "ask to allow", "new definition",
+  "lifetime of allow", "lifetime of deny", "disable deny + notes",
+]
+
 /// The oracle for `effect`: for random rules, modes, filter states, connections and times, a
 /// change the gate calls tightening never lets a connection further up deny < ask < allow than
 /// before. The change is made through `authorize` and `PolicyState.apply`, the only way a change
-/// reaches the rules. Checked by hand to fail when `effect` calls adding an allow rule, or
-/// removing a deny or ask rule, tightening.
+/// reaches the rules. Checked by hand to fail when `effect` calls adding an allow rule, removing
+/// a deny or ask rule, or disabling a deny rule tightening.
 @Test func tighteningChangesNeverLetMoreThrough() throws {
   var generator = SeededGenerator(state: 0x6761_7465_6F72_6163)
   var classified: [ChangeEffect: Int] = [:]
   var counts: [String: Counts] = [:]
-  let trials = 4000
+  let trials = 12000
   for trial in 0..<trials {
     let mode = generator.pick(OperationMode.allCases)
     let filter = generator.pick([FilterState.running, .running, .off, .paused(until: start)])
     let activeProfile = generator.pick([nil, "Work"])
+    var rules = (0..<Int.random(in: 0...8, using: &generator)).map { _ in randomRule(&generator) }
+    let attempt = randomTrial(&generator, rules: &rules)
     let state = PolicyState(
-      rules: (0..<Int.random(in: 0...8, using: &generator)).map { _ in randomRule(&generator) },
-      filter: filter, mode: mode, activeProfile: activeProfile, extensionHealth: .healthy,
-      productVersion: "0.1.0")
-    let attempt = randomTrial(&generator, rules: state.rules)
+      rules: rules, filter: filter, mode: mode, activeProfile: activeProfile,
+      extensionHealth: .healthy, productVersion: "0.1.0")
     let change = attempt.change
     let classification = effect(of: change, on: state)
     classified[classification, default: 0] += 1
@@ -152,11 +206,17 @@ private struct Counts {
     do {
       _ = try after.apply([authorized], at: start, newID: { UUID() })
     } catch {
-      // A rule with the same definition is there already, so nothing changes.
-      guard case .alreadyExists = error else { throw error }
-      continue
+      // A rule with the same definition is there already, or the update changes nothing, so
+      // nothing changes.
+      switch error {
+      case .alreadyExists, .invalidRequest: continue
+      default: throw error
+      }
     }
     counts[attempt.name, default: Counts()].tried += 1
+    if classification == .tightening {
+      counts[attempt.name, default: Counts()].calledTightening += 1
+    }
     let snapshots = [state, after].map {
       PolicySnapshot(
         rules: $0.rules, activeProfile: activeProfile, mode: mode, filter: filter,
@@ -179,14 +239,21 @@ private struct Counts {
     if raised { counts[attempt.name, default: Counts()].raised += 1 }
     if lowered { counts[attempt.name, default: Counts()].lowered += 1 }
   }
-  // Guards against a generator change that quietly stops making changes that matter: both
-  // classifications occur, every case called tightening does tighten, and every case called
-  // widening does widen, which is what lets a wrong classification fail the expectation above.
+  // Guards against a generator change that quietly stops making changes that matter: every case
+  // called tightening is called so whenever it is tried and does tighten, and every case listed
+  // as widening does widen, which is what lets a wrong classification fail the expectation above.
   #expect(classified.count == 2)
-  for name in ["add deny", "remove allow"] {
-    #expect(counts[name, default: Counts()].lowered > 5, "\(name) never tightened")
+  for name in tighteningCases {
+    let count = counts[name, default: Counts()]
+    #expect(count.calledTightening == count.tried, "\(name) was not always called tightening")
+    #expect(count.lowered > 5, "\(name) never tightened")
   }
-  for name in ["add allow", "add ask", "remove deny", "remove ask"] {
-    #expect(counts[name, default: Counts()].raised > 5, "\(name) never widened")
+  for name in wideningCases {
+    #expect(counts[name, default: Counts()].raised > 0, "\(name) never widened")
+  }
+  // Notes never change a verdict; they are widening by choice, for the person who reads them.
+  for action in RuleAction.allCases {
+    let notes = counts["notes of \(action)", default: Counts()]
+    #expect(notes.tried > 0 && notes.raised == 0 && notes.lowered == 0)
   }
 }

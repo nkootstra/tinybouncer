@@ -13,6 +13,7 @@ private let permitted: [ControlCall: Set<CallerRole>] = [
   .getRule: [.reader, .agent, .operator, .editor, .admin],
   .addRule: [.agent, .operator, .editor, .admin],
   .removeRule: [.agent, .operator, .editor, .admin],
+  .updateRule: [.agent, .operator, .editor, .admin],
   .listProposals: [.reader, .agent, .operator, .editor, .admin],
   .getProposal: [.reader, .agent, .operator, .editor, .admin],
   .approveProposal: [.editor, .admin],
@@ -40,6 +41,17 @@ func sampleRequest(for call: ControlCall) -> ControlRequest {
       rationale: "Needed for the sample", dryRun: true)
   case .removeRule:
     .removeRule(id: UUID(), ifRevision: 3, rationale: "No longer needed", dryRun: true)
+  case .updateRule:
+    .updateRule(
+      id: UUID(), ifRevision: 3,
+      set: RuleUpdate(
+        definition: RuleDefinition(
+          process: .codeID("ABCDE12345/com.example.app"), owner: .me,
+          remote: .domain("example.com"), ports: .only([PortRange(443)]), protocol: .tcp,
+          direction: .outgoing, action: .deny, priority: .normal),
+        lifetime: .until(Date(timeIntervalSince1970: 1_790_000_000)), enabled: true,
+        notes: "Sample"),
+      rationale: "Needed for the sample", dryRun: true)
   case .listProposals: .listProposals(ProposalQuery())
   case .getProposal: .getProposal(id: UUID())
   case .approveProposal: .approveProposal(id: UUID())
