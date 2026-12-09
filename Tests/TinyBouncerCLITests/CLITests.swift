@@ -24,7 +24,7 @@ private struct Outcome {
   var stderr: String
 }
 
-private let demo = ControlClient.fake(role: CallerKind.cli.fakeRole)
+private let demo = ControlClient.fake(.cli)
 private let noExtension = ControlClient.system()
 
 private func invoke(

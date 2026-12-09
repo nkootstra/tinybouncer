@@ -30,9 +30,10 @@ no system extension, and the parts marked "planned" do not exist.
   extension links the wire types without the generator; only the CLI, the MCP server and the
   tests depend on it.
 - TinyBouncerService (`Sources/TinyBouncerService`): `PolicyService`, which turns request
-  envelope bytes into response envelope bytes from in-memory policy state. The host passes the
-  caller's role; the request never carries it. The system extension will wrap it. No OS
-  networking or XPC imports; builds on macOS and Linux.
+  envelope bytes into response envelope bytes from in-memory policy state. The host passes a
+  `Caller` (role and name); the request never carries either. The service takes its clock and its
+  source of ids as arguments, so tests are deterministic. The system extension will wrap it. No
+  OS networking or XPC imports; builds on macOS and Linux.
 - TinyBouncerClient (`Sources/TinyBouncerClient`): `ControlClient`, the typed client shared by
   the CLI and MCP server, sending envelopes through a `ControlTransport`. `ControlClient.system()`
   is the client of the system extension; every call fails with `unavailable` until the extension
@@ -41,9 +42,10 @@ no system extension, and the parts marked "planned" do not exist.
   and the MCP server both show. It does not depend on TinyBouncerService.
 - FakeExtension (`Sources/FakeExtension`): the fake system extension, a `PolicyService` in the
   same process behind `InProcessTransport`, with the fictional demo policy `PolicyState.demo`.
-  `ControlClient.fake(role:state:)` makes a client of it; `CallerKind.fakeRole` is the role it
-  gives each executable: `agent` for both, as the MCP server is always an agent and the CLI is
-  capped at agent. Only the tests and `tinybouncer-demo` use it.
+  `ControlClient.fake(_:state:)` makes a client of it for a `CallerKind` or a `Caller`;
+  `CallerKind.fakeCaller` is the caller it sees for each executable: role `agent` for both, as the
+  MCP server is always an agent and the CLI is capped at agent, named `cli` or `mcp`. Only the
+  tests and `tinybouncer-demo` use it.
 - TinyBouncerCLI (`Sources/TinyBouncerCLI`): the `tinybouncer` commands, built on
   swift-argument-parser, and `run(arguments:console:client:serveMCP:)`, which parses, runs a
   command and returns the exit code. Each command maps onto one Control API call, except `mcp`,
@@ -107,9 +109,9 @@ no system extension, and the parts marked "planned" do not exist.
   where `Known: ExtensibleValue` says what may stand in for it: only a string for a string enum,
   anything for `FilterState`;
   `unrecognized` and `undecodableAnswer` are errors only a client makes
-- Public type names of ControlAPI and TinyBouncerCore: none may also exist in Foundation, MCP,
-  ArgumentParser, Network or SwiftUI, guarded by `Tests/NameClashTests`, which does not compile
-  when one does; a new public type goes on its list
+- Public type names of ControlAPI, TinyBouncerCore and TinyBouncerService: none may also exist in
+  Foundation, MCP, ArgumentParser, Network or SwiftUI, guarded by `Tests/NameClashTests`, which
+  does not compile when one does; a new public type goes on its list
 - Request handling (size cap, version, unknown calls, role check before anything else,
   `listRules` order):
   `Sources/TinyBouncerService/PolicyService.swift`, guarded by `Tests/TinyBouncerServiceTests`

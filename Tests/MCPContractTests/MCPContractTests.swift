@@ -7,7 +7,7 @@ import TinyBouncerClient
 import TinyBouncerMCP
 import TinyBouncerService
 
-private let demo = ControlClient.fake(role: CallerKind.mcp.fakeRole)
+private let demo = ControlClient.fake(.mcp)
 private let noExtension = ControlClient.system()
 
 /// A real SDK client connected in-process to the server, as an agent sees it.
@@ -171,7 +171,7 @@ private let injection =
   + String(repeating: "x", count: 10_000)
 
 private func client(serving state: PolicyState) -> ControlClient {
-  .fake(role: .agent, state: state)
+  .fake(Caller(role: .agent, name: "test"), state: state)
 }
 
 private let hostile = client(

@@ -23,7 +23,8 @@ private func sampleRequest(for call: ControlCall) -> ControlRequest {
 private func send(_ bytes: Data, as role: CallerRole = .reader) async throws -> Result<
   ControlResponse, ControlError
 > {
-  let reply = await PolicyService(state: state).handle(bytes, role: role)
+  let reply = await PolicyService(state: state).handle(
+    bytes, caller: Caller(role: role, name: "test"))
   let envelope = try JSONDecoder().decode(ResponseEnvelope.self, from: reply)
   #expect(
     try JSONDecoder().decode(ResponseEnvelope.self, from: JSONEncoder().encode(envelope))

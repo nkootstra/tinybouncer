@@ -34,7 +34,7 @@ private let state = PolicyState(
   activeProfile: "Work", extensionHealth: .degraded, productVersion: "1.2.3")
 
 private func client(role: CallerRole = .reader) -> ControlClient {
-  .fake(role: role, state: state)
+  .fake(Caller(role: role, name: "test"), state: state)
 }
 
 @Test func fakeAnswersFromTheServiceState() async throws {
@@ -121,16 +121,17 @@ func badAnswersSurfaceAsErrors(reply: String, expected: ControlError) async {
   #expect(try await client.capabilities() == ServiceCapabilities(calls: [.getStatus, .getRule]))
 }
 
-/// Neither executable can take a role above `agent` without a person confirming it.
-@Test(arguments: CallerKind.allCases)
-func callersRunAsAgentOnTheFake(caller: CallerKind) {
-  #expect(caller.fakeRole == .agent)
+/// Neither executable can take a role above `agent` without a person confirming it, and each is
+/// named for what it is, so what it makes says where it came from.
+@Test(arguments: [(CallerKind.cli, "cli"), (.mcp, "mcp")])
+func callersRunAsAgentOnTheFake(caller: CallerKind, name: String) {
+  #expect(caller.fakeCaller == Caller(role: .agent, name: name))
 }
 
 @Test(arguments: CallerKind.allCases)
 func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
-  let first = ControlClient.fake(role: caller.fakeRole)
-  let second = ControlClient.fake(role: caller.fakeRole)
+  let first = ControlClient.fake(caller)
+  let second = ControlClient.fake(caller)
   #expect(try await first.status().extensionHealth == .known(.healthy))
   #expect(try await first.status().productVersion.hasSuffix("-fake"))
   let rules = try await first.rules(query: RuleQuery())
