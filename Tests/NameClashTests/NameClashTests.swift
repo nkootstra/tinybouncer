@@ -45,7 +45,7 @@ private typealias UnqualifiedNames = (
   RemoteMatch, DNSName, PortMatch, PortRange, ProtocolMatch, DirectionMatch, InternetAddress,
   IPRange,
   ConnectionAttempt, ProcessIdentity, ProcessOwner, NetworkProtocol, Direction, Decision,
-  PrecedenceStep, FilterState, OperationMode, PolicySnapshot, Evaluation,
+  PrecedenceStep, FilterState, OperationMode, PolicySnapshot, Evaluation, CodeID, CDHash,
   // TinyBouncerService
   PolicyService, PolicyState, Caller, ProposalRecord, any PolicyStore, StoredPolicy, PolicyCommit,
   PolicyStoreIssue, InMemoryPolicyStore, StoredAuditPage
@@ -59,7 +59,7 @@ private typealias UnqualifiedStoreNames = (
 
 // Every public type of Identity, which the system extension imports alongside the rest.
 private typealias UnqualifiedIdentityNames = (
-  SigningAnchor, CodeIdentity, CDHash, AuditTokenFields, CodeID, Resolution, IdentityIssue,
+  SigningAnchor, CodeIdentity, AuditTokenFields, Resolution, IdentityIssue,
   ScriptInterpreter, IdentityCache, ProcessImage, SignatureFacts, SharedIdentityCache
 )
 
