@@ -73,9 +73,16 @@ extension RemoteMatch: Codable {
     case .word("any"): self = .any
     case .word("localNetwork"): self = .localNetwork
     case .word(let word): throw DecodingError.unknownWord(word, in: decoder)
-    case .tagged(.host, let values): self = .host(try values.decode(String.self, forKey: .host))
+    case .tagged(.host, let values):
+      self = .host(
+        try values.decodeName(
+          forKey: .host,
+          wildcardHint: "A host rule takes one name; use a domain rule to cover subdomains"))
     case .tagged(.domain, let values):
-      self = .domain(try values.decode(String.self, forKey: .domain))
+      self = .domain(
+        try values.decodeName(
+          forKey: .domain,
+          wildcardHint: "A domain rule already covers every subdomain; leave out the \"*.\""))
     case .tagged(.ip, let values): self = .ip(try values.decode(IPRange.self, forKey: .ip))
     }
   }
@@ -95,6 +102,19 @@ extension RemoteMatch: Codable {
       var container = encoder.container(keyedBy: CodingKeys.self)
       try container.encode(range, forKey: .ip)
     }
+  }
+}
+
+extension KeyedDecodingContainer {
+  /// A name no connection can have would make the rule silently match nothing, and a deny rule
+  /// that matches nothing lets the traffic through.
+  fileprivate func decodeName(forKey key: Key, wildcardHint: String) throws -> String {
+    let name = try decode(String.self, forKey: key)
+    if let flaw = Hostname.flaw(in: name, wildcardHint: wildcardHint) {
+      throw DecodingError.dataCorruptedError(
+        forKey: key, in: self, debugDescription: "\(flaw): \(name)")
+    }
+    return name
   }
 }
 

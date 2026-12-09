@@ -122,9 +122,36 @@ private func decode<Value: Decodable>(_ type: Value.Type, _ json: String) throws
   #"{"ports":["65536"]}"#,
   #"{"ports":["+80"]}"#,
   #"{"ports":[80]}"#,
+  #"{"remote":{"domain":"*.example.com"}}"#,
+  #"{"remote":{"host":"*.example.com"}}"#,
+  #"{"remote":{"domain":".example.com"}}"#,
+  #"{"remote":{"domain":""}}"#,
+  #"{"remote":{"host":""}}"#,
+  #"{"remote":{"domain":"."}}"#,
+  #"{"remote":{"host":"api example.com"}}"#,
+  #"{"remote":{"domain":"exämple.com"}}"#,
+  #"{"remote":{"domain":"a..b"}}"#,
+  #"{"remote":{"domain":"example.com.."}}"#,
+  #"{"remote":{"domain":"\#(String(repeating: "a", count: 64)).com"}}"#,
+  #"{"remote":{"host":"\#(longestName)a"}}"#,
 ])
 func rejectsMalformedRulesFileValues(json: String) {
   #expect(throws: DecodingError.self) { try decode(RuleFields.self, json) }
+}
+
+/// Four labels of 63, 63, 63 and 61 bytes: 253 bytes, the longest a DNS name can be.
+private let longestName = [63, 63, 63, 61].map { String(repeating: "a", count: $0) }
+  .joined(separator: ".")
+
+/// The edges of what a host or domain rule accepts, so the checks above refuse only names no
+/// connection could ever have.
+@Test(arguments: [
+  "example.com.", "API.Example.COM", "_dmarc.example.com", "xn--bcher-kva.example",
+  "\(String(repeating: "a", count: 63)).com", longestName, longestName + ".",
+])
+func acceptsHostnamesThatCanMatch(name: String) throws {
+  #expect(try decode(RemoteMatch.self, #"{"host":"\#(name)"}"#) == .host(name))
+  #expect(try decode(RemoteMatch.self, #"{"domain":"\#(name)"}"#) == .domain(name))
 }
 
 /// Decodes whichever rule fields a snippet carries.
