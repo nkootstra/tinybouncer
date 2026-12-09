@@ -92,7 +92,7 @@ private func decode<Value: Decodable>(_ type: Value.Type, _ json: String) throws
 @Test func everyCriterionKeepsItsSpelling() throws {
   let address = try #require(IPRange("192.0.2.7"))
   let ports = PortMatch.only([PortRange(22), PortRange(81), PortRange(80), PortRange(80)])
-  let lifetimes: [RuleLifetime] = [.once, .untilQuit, .untilLogout, .forever]
+  let lifetimes: [RuleLifetime] = [.untilQuit, .untilLogout, .forever]
 
   #expect(try spelling(ProcessMatch.any) == #""any""#)
   #expect(try spelling(ProcessMatch.path("/bin/example")) == #"{"path":"/bin/example"}"#)
@@ -109,7 +109,7 @@ private func decode<Value: Decodable>(_ type: Value.Type, _ json: String) throws
   #expect(try spelling(RuleAction.allCases) == #"["allow","deny","ask"]"#)
   #expect(try spelling(RulePriority.allCases) == #"["normal","high"]"#)
   #expect(try spelling(RuleOrigin.allCases) == #"["user","alert","agent","import","blocklist"]"#)
-  #expect(try spelling(lifetimes) == #"["once","untilQuit","untilLogout","forever"]"#)
+  #expect(try spelling(lifetimes) == #"["untilQuit","untilLogout","forever"]"#)
 }
 
 /// The fixture rule with `edit` applied through the property setters.
@@ -150,6 +150,8 @@ func ruleLoadedWithFractionalSecondsSurvivesARoundTrip(original: String, replace
 /// than trap or be read as something else.
 @Test(arguments: [
   #"{"lifetime":"someday"}"#,
+  // One connection is an answer to an alert, not a rule.
+  #"{"lifetime":"once"}"#,
   #"{"lifetime":{"until":"next week"}}"#,
   #"{"process":"none"}"#,
   #"{"process":{"codeID":"A/b","path":"/bin/x"}}"#,

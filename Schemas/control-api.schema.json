@@ -647,7 +647,6 @@
       "oneOf": [
         {
           "enum": [
-            "once",
             "untilQuit",
             "untilLogout",
             "forever"

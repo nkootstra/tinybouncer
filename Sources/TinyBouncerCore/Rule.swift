@@ -135,13 +135,16 @@ public enum RulePriority: String, Hashable, Sendable, Codable, CaseIterable {
   case high
 }
 
-/// How long a rule lasts: one connection (`once`), until the app quits, until the user logs out,
-/// until a date, or `forever`.
+/// How long a rule lasts: until the app quits, until the user logs out, until a date, or
+/// `forever`.
 ///
-/// In JSON: `"once"`, `"untilQuit"`, `"untilLogout"`, `"forever"` or
-/// `{"until": "2027-01-01T00:00:00Z"}`.
+/// The service removes an `untilQuit` rule when its app quits and an `untilLogout` rule when the
+/// user logs out; neither survives a restart of the extension. An `until` rule takes no part in a
+/// decision from its date on (see `PolicySnapshot`). Letting one connection through is an answer
+/// to an alert, not a rule, so a snapshot never changes while it decides.
+///
+/// In JSON: `"untilQuit"`, `"untilLogout"`, `"forever"` or `{"until": "2027-01-01T00:00:00Z"}`.
 public enum RuleLifetime: Hashable, Sendable {
-  case once
   case untilQuit
   case untilLogout
   /// JSON keeps whole seconds. A `Rule` drops the fraction when it stores the lifetime;
@@ -164,7 +167,6 @@ extension RuleLifetime: Codable {
 
   public init(from decoder: any Decoder) throws {
     switch try WordOrTagged<CodingKeys>(from: decoder) {
-    case .word("once"): self = .once
     case .word("untilQuit"): self = .untilQuit
     case .word("untilLogout"): self = .untilLogout
     case .word("forever"): self = .forever
@@ -182,7 +184,6 @@ extension RuleLifetime: Codable {
   public func encode(to encoder: any Encoder) throws {
     let word: String
     switch self {
-    case .once: word = "once"
     case .untilQuit: word = "untilQuit"
     case .untilLogout: word = "untilLogout"
     case .forever: word = "forever"
