@@ -28,11 +28,13 @@ You need Swift 6.2 or later (Xcode 26 or later on macOS, or a Swift toolchain on
 ```sh
 make check    # lint, build with warnings as errors, run the tests
 make format   # apply swift-format
+make schema   # regenerate Schemas/control-api.schema.json after a Control API change
 make hooks    # run make check before every push
 ```
 
 The shared code is a Swift package and builds on macOS and Linux. The system extension and the
-apps will need macOS 15.4 or later.
+apps will need macOS 15.4 or later. The Control API is described by a JSON Schema in
+[`Schemas/control-api.schema.json`](Schemas/control-api.schema.json).
 
 ## Contributing
 

@@ -1,0 +1,723 @@
+{
+  "$defs": {
+    "Call": {
+      "description": "The name of a Control API call.",
+      "enum": [
+        "getStatus",
+        "getVersion",
+        "getCapabilities",
+        "listRules",
+        "getRule"
+      ],
+      "type": "string"
+    },
+    "Capabilities": {
+      "additionalProperties": false,
+      "description": "The calls this service supports.",
+      "properties": {
+        "calls": {
+          "items": {
+            "$ref": "#/$defs/Call"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "calls"
+      ],
+      "type": "object"
+    },
+    "ControlError": {
+      "description": "Why a request was not carried out, with a stable machine-readable code.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "The caller's role is below the role the call needs.",
+          "properties": {
+            "code": {
+              "const": "notPermitted"
+            },
+            "requiredRole": {
+              "$ref": "#/$defs/Role"
+            }
+          },
+          "required": [
+            "code",
+            "requiredRole"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The change was filed as a proposal for a person to approve.",
+          "properties": {
+            "code": {
+              "const": "needsApproval"
+            },
+            "proposalID": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "proposalID"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The item the request names does not exist.",
+          "properties": {
+            "code": {
+              "const": "notFound"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The request could not be read or its parameters make no sense.",
+          "properties": {
+            "code": {
+              "const": "invalidRequest"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The system extension is not running.",
+          "properties": {
+            "code": {
+              "const": "unavailable"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The request was for an API version this service does not speak.",
+          "properties": {
+            "code": {
+              "const": "unsupportedVersion"
+            },
+            "requested": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "code",
+            "requested"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "DirectionMatch": {
+      "description": "Which way a rule applies.",
+      "enum": [
+        "outgoing",
+        "incoming",
+        "both"
+      ],
+      "type": "string"
+    },
+    "ExtensionHealth": {
+      "description": "Whether the system extension that filters connections is working.",
+      "enum": [
+        "healthy",
+        "needsUserApproval",
+        "degraded"
+      ],
+      "type": "string"
+    },
+    "FilterState": {
+      "description": "Whether connections are being filtered.",
+      "oneOf": [
+        {
+          "enum": [
+            "running",
+            "off"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "pausedUntil": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          "required": [
+            "pausedUntil"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "OperationMode": {
+      "description": "What happens to a connection no rule covers.",
+      "enum": [
+        "alert",
+        "silentAllow",
+        "silentDeny"
+      ],
+      "type": "string"
+    },
+    "OwnerMatch": {
+      "description": "Whose processes a rule covers.",
+      "enum": [
+        "me",
+        "system",
+        "anyone"
+      ],
+      "type": "string"
+    },
+    "PortMatch": {
+      "description": "The remote ports a rule covers.",
+      "oneOf": [
+        {
+          "const": "any"
+        },
+        {
+          "description": "At least one port or port range.",
+          "items": {
+            "description": "A port or an inclusive range, such as 443 or 8000-8100.",
+            "type": "string"
+          },
+          "type": "array"
+        }
+      ]
+    },
+    "ProcessMatch": {
+      "description": "Which process a rule is about.",
+      "oneOf": [
+        {
+          "const": "any"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A code-signing identity: TEAMID/com.example.app.",
+          "properties": {
+            "codeID": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "codeID"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An executable path.",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ProtocolMatch": {
+      "description": "The IP protocol a rule covers.",
+      "enum": [
+        "any",
+        "tcp",
+        "udp",
+        "icmp"
+      ],
+      "type": "string"
+    },
+    "RemoteMatch": {
+      "description": "The far end of a connection a rule covers.",
+      "oneOf": [
+        {
+          "enum": [
+            "any",
+            "localNetwork"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Exactly this hostname.",
+          "properties": {
+            "host": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "host"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "This domain and every subdomain of it.",
+          "properties": {
+            "domain": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "domain"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An IP address or CIDR range, such as 192.0.2.0/24.",
+          "properties": {
+            "ip": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ip"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Request": {
+      "description": "A call and its parameters. A request has no role: the service derives it from the caller.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "getStatus"
+            }
+          },
+          "required": [
+            "call"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "getVersion"
+            }
+          },
+          "required": [
+            "call"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "getCapabilities"
+            }
+          },
+          "required": [
+            "call"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "listRules"
+            },
+            "filter": {
+              "$ref": "#/$defs/RuleFilter"
+            }
+          },
+          "required": [
+            "call"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "getRule"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "RequestEnvelope": {
+      "additionalProperties": false,
+      "description": "A request on its way to the service.",
+      "properties": {
+        "apiVersion": {
+          "const": 1
+        },
+        "request": {
+          "$ref": "#/$defs/Request"
+        }
+      },
+      "required": [
+        "apiVersion",
+        "request"
+      ],
+      "type": "object"
+    },
+    "Response": {
+      "description": "The result of a request that succeeded, keyed by its kind.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "$ref": "#/$defs/Status"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "version": {
+              "$ref": "#/$defs/Version"
+            }
+          },
+          "required": [
+            "version"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "capabilities": {
+              "$ref": "#/$defs/Capabilities"
+            }
+          },
+          "required": [
+            "capabilities"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "rules": {
+              "items": {
+                "$ref": "#/$defs/Rule"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "rules"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "rule": {
+              "$ref": "#/$defs/Rule"
+            }
+          },
+          "required": [
+            "rule"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ResponseEnvelope": {
+      "description": "The service's answer: a response or an error.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "apiVersion": {
+              "const": 1
+            },
+            "response": {
+              "$ref": "#/$defs/Response"
+            }
+          },
+          "required": [
+            "apiVersion",
+            "response"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "apiVersion": {
+              "const": 1
+            },
+            "error": {
+              "$ref": "#/$defs/ControlError"
+            }
+          },
+          "required": [
+            "apiVersion",
+            "error"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Role": {
+      "description": "Caller roles, from least to most powerful.",
+      "enum": [
+        "reader",
+        "agent",
+        "operator",
+        "editor",
+        "admin"
+      ],
+      "type": "string"
+    },
+    "Rule": {
+      "additionalProperties": false,
+      "description": "A firewall rule, as in the .tinybouncer-rules file format.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RuleAction"
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "direction": {
+          "$ref": "#/$defs/DirectionMatch"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "lifetime": {
+          "$ref": "#/$defs/RuleLifetime"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "origin": {
+          "$ref": "#/$defs/RuleOrigin"
+        },
+        "owner": {
+          "$ref": "#/$defs/OwnerMatch"
+        },
+        "ports": {
+          "$ref": "#/$defs/PortMatch"
+        },
+        "priority": {
+          "$ref": "#/$defs/RulePriority"
+        },
+        "process": {
+          "$ref": "#/$defs/ProcessMatch"
+        },
+        "profile": {
+          "type": "string"
+        },
+        "protocol": {
+          "$ref": "#/$defs/ProtocolMatch"
+        },
+        "remote": {
+          "$ref": "#/$defs/RemoteMatch"
+        },
+        "via": {
+          "$ref": "#/$defs/ProcessMatch"
+        }
+      },
+      "required": [
+        "id",
+        "process",
+        "owner",
+        "remote",
+        "ports",
+        "protocol",
+        "direction",
+        "action",
+        "priority",
+        "lifetime",
+        "enabled",
+        "approved",
+        "origin",
+        "notes",
+        "createdBy",
+        "createdAt"
+      ],
+      "type": "object"
+    },
+    "RuleAction": {
+      "description": "What a rule does with a connection it matches.",
+      "enum": [
+        "allow",
+        "deny",
+        "ask"
+      ],
+      "type": "string"
+    },
+    "RuleFilter": {
+      "additionalProperties": false,
+      "description": "Only rules whose fields equal every criterion given; empty means all rules.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RuleAction"
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "origin": {
+          "$ref": "#/$defs/RuleOrigin"
+        }
+      },
+      "type": "object"
+    },
+    "RuleLifetime": {
+      "description": "How long a rule lasts.",
+      "oneOf": [
+        {
+          "enum": [
+            "once",
+            "untilQuit",
+            "untilLogout",
+            "forever"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "until": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          "required": [
+            "until"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "RuleOrigin": {
+      "description": "Where a rule came from.",
+      "enum": [
+        "user",
+        "alert",
+        "agent",
+        "import",
+        "blocklist"
+      ],
+      "type": "string"
+    },
+    "RulePriority": {
+      "description": "A high rule beats every normal one.",
+      "enum": [
+        "normal",
+        "high"
+      ],
+      "type": "string"
+    },
+    "Status": {
+      "additionalProperties": false,
+      "description": "What the firewall is doing right now.",
+      "properties": {
+        "activeProfile": {
+          "type": "string"
+        },
+        "apiVersion": {
+          "const": 1
+        },
+        "extensionHealth": {
+          "$ref": "#/$defs/ExtensionHealth"
+        },
+        "filter": {
+          "$ref": "#/$defs/FilterState"
+        },
+        "mode": {
+          "$ref": "#/$defs/OperationMode"
+        },
+        "productVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "filter",
+        "mode",
+        "extensionHealth",
+        "apiVersion",
+        "productVersion"
+      ],
+      "type": "object"
+    },
+    "Version": {
+      "additionalProperties": false,
+      "description": "Which release of Tiny Bouncer and of the Control API the service is.",
+      "properties": {
+        "apiVersion": {
+          "const": 1
+        },
+        "productVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "apiVersion",
+        "productVersion"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Tiny Bouncer Control API version 1: a request envelope or a response envelope.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/RequestEnvelope"
+    },
+    {
+      "$ref": "#/$defs/ResponseEnvelope"
+    }
+  ]
+}

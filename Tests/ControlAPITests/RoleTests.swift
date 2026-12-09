@@ -13,8 +13,8 @@ private let permitted: [Call: Set<Role>] = [
 ]
 
 /// One request for each call. The switch has no default, so a new call does not compile until it
-/// has a sample here and a row in `permitted`.
-private func sampleRequest(for call: Call) -> Request {
+/// has a sample here and a row in `permitted`. The schema test encodes these too.
+func sampleRequest(for call: Call) -> Request {
   switch call {
   case .getStatus: .getStatus
   case .getVersion: .getVersion

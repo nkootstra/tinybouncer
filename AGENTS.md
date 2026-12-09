@@ -9,7 +9,8 @@ clients of it. The project is in early development; the parts marked "planned" d
 - TinyBouncerCore (`Sources/TinyBouncerCore`): rule model, matcher and precedence. No OS
   networking imports; builds on macOS and Linux.
 - ControlAPI (`Sources/ControlAPI`): the versioned Control API, the caller roles and the role each
-  call needs. Foundation and TinyBouncerCore only; builds on macOS and Linux.
+  call needs, and its JSON Schema export. Foundation and TinyBouncerCore only; builds on macOS and
+  Linux.
 - Planned, in the same Swift package: Identity (maps a flow to a code identity), Store (SQLite for
   rules, proposals, audit log and history), ControlClient (the client shared by the app, CLI and
   MCP server), and the `tinybouncer` and `tinybouncer-mcp` executables.
@@ -20,6 +21,8 @@ clients of it. The project is in early development; the parts marked "planned" d
 
 - `make check`: swift-format lint, build with warnings as errors, tests. CI runs the same command.
 - `make format`: apply swift-format.
+- `make schema`: regenerate `Schemas/control-api.schema.json` after changing the Control API or the
+  rule types; `make check` fails while it is out of date.
 - `make hooks`: run `make check` before every push.
 
 ## Where behaviour is defined
@@ -29,4 +32,7 @@ clients of it. The project is in early development; the parts marked "planned" d
   `Sources/ControlAPI/Request.swift`, guarded by `Tests/ControlAPITests/RoleTests.swift`
 - Control API wire format, API version and error codes: `Sources/ControlAPI`, guarded by
   `Tests/ControlAPITests/RequestCodingTests.swift` and `Tests/ControlAPITests/EnvelopeTests.swift`
+- Control API JSON Schema: hand-written in `Sources/ControlAPI/ControlAPISchema.swift`, committed
+  as `Schemas/control-api.schema.json`; `Tests/ControlAPITests/SchemaTests.swift` validates every
+  encoded variant against it
 - Commit conventions and sign-off: `CONTRIBUTING.md`
