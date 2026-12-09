@@ -243,6 +243,52 @@ func pauseAndResumeRefuseWhatACallerMayNotSay(json: String) {
   }
 }
 
+/// A described connection sits under `connection`; protocol, direction and owner default to tcp,
+/// outgoing and me, and are always written out. What the service checks, such as a missing far
+/// end, still decodes.
+@Test func explainVerdictKeepsItsWireSpelling() throws {
+  #expect(
+    try spelling(
+      .explainVerdict(
+        connection: DescribedConnection(
+          codeID: "TEAMID/com.example.app", path: "/usr/local/bin/example", hostname: "example.com",
+          address: InternetAddress("2001:db8::1"), port: 53, protocol: .udp, direction: .incoming,
+          owner: .system)))
+      == #"{"call":"explainVerdict","connection":{"address":"2001:db8::1","codeID":"TEAMID/com.example.app","direction":"incoming","hostname":"example.com","owner":"system","path":"/usr/local/bin/example","port":53,"protocol":"udp"}}"#
+  )
+  #expect(
+    try JSONDecoder().decode(
+      ControlRequest.self,
+      from: Data(
+        #"{"call":"explainVerdict","connection":{"hostname":"example.com","port":443}}"#.utf8))
+      == .explainVerdict(connection: DescribedConnection(hostname: "example.com", port: 443)))
+  #expect(
+    try JSONDecoder().decode(
+      ControlRequest.self, from: Data(#"{"call":"explainVerdict","connection":{}}"#.utf8))
+      == .explainVerdict(connection: DescribedConnection(port: nil)))
+}
+
+/// A connection to explain says only what describes it, and says it once: no `null`, no unknown
+/// key, no value of another type, and nothing beside `connection`.
+@Test(arguments: [
+  #"{"call":"explainVerdict"}"#, #"{"call":"explainVerdict","connection":null}"#,
+  #"{"call":"explainVerdict","connection":{"hostname":"example.com","port":443},"id":"x"}"#,
+  #"{"call":"explainVerdict","connection":{"hostname":"example.com","port":443,"via":"x"}}"#,
+  #"{"call":"explainVerdict","connection":{"hostname":null,"port":443}}"#,
+  #"{"call":"explainVerdict","connection":{"hostname":"example.com","port":null}}"#,
+  #"{"call":"explainVerdict","connection":{"hostname":"example.com","port":70000}}"#,
+  #"{"call":"explainVerdict","connection":{"hostname":"example.com","port":"443"}}"#,
+  #"{"call":"explainVerdict","connection":{"address":"example.com","port":443}}"#,
+  #"{"call":"explainVerdict","connection":{"hostname":"example.com","port":1,"protocol":"any"}}"#,
+  #"{"call":"explainVerdict","connection":{"hostname":"example.com","port":1,"direction":"out"}}"#,
+  #"{"call":"explainVerdict","connection":{"hostname":"example.com","port":1,"owner":"anyone"}}"#,
+])
+func explainVerdictRefusesWhatACallerMayNotSay(json: String) {
+  #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
+  }
+}
+
 /// No call turns the filter off or sets it outright.
 @Test(arguments: ["stopFilter", "setFilter", "disableFilter"])
 func noCallTurnsTheFilterOff(call: String) {

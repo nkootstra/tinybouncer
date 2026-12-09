@@ -122,6 +122,8 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
     .success(.audit(sampleAuditEntries)),
     .success(.audit([])),
     .success(.resolution(ProposalResolution(proposal: newerProposal, rules: []))),
+    .success(.explanation(sampleExplanation)),
+    .success(.explanation(newerExplanation)),
     .failure(.notPermitted(requiredRole: .known(.admin))),
     .failure(.notPermitted(requiredRole: .unknown(.string("auditor")))),
     .failure(.notFound),
@@ -137,6 +139,37 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
     .failure(.unsupportedCall(call: "listConnections")),
     .failure(.unrecognized(code: "quotaExceeded")),
   ]
+
+/// An explanation with every field filled: a rule decided, others lost or sat out, and the
+/// service runs degraded.
+private let sampleExplanation = VerdictExplanation(
+  verdict: .known(.deny), decidedBy: .known(.rule),
+  rule: ExplainedRule(id: sampleRules[0].id, revision: 2, action: .deny), mode: .known(.alert),
+  filter: .known(.running),
+  outranked: [
+    ExplainedRule(id: sampleRules[1].id, revision: 1, action: .allow, lostOn: .known(.priority))
+  ],
+  inactive: [
+    ExplainedRule(
+      id: sampleRules[2].id, revision: 1, action: .allow, inactiveBecause: .known(.disabled))
+  ],
+  storeIssue: .known(.unreadable))
+
+/// An explanation as a client reads a newer service's: values it does not know everywhere one
+/// may be kept.
+private let newerExplanation = VerdictExplanation(
+  verdict: .unknown(.string("allowOnce")), decidedBy: .unknown(.string("blocklist")),
+  mode: .unknown(.string("learning")), filter: .unknown(.object(["state": .string("stopping")])),
+  outranked: [
+    ExplainedRule(
+      id: sampleRules[1].id, revision: 1, action: .allow, lostOn: .unknown(.string("age")))
+  ],
+  inactive: [
+    ExplainedRule(
+      id: sampleRules[2].id, revision: 1, action: .allow,
+      inactiveBecause: .unknown(.string("snoozed")))
+  ],
+  storeIssue: .unknown(.string("locked")))
 
 /// A caller with everything the host can verify and observe, and what it claimed.
 let sampleActor = AuditActor(
@@ -263,6 +296,9 @@ private func sampleEnvelopes() throws -> [Data] {
   (.setMode, ["rationale"], Proposal.maximumRationaleLength),
   (.pauseFilter, ["rationale"], Proposal.maximumRationaleLength),
   (.resumeFilter, ["rationale"], Proposal.maximumRationaleLength),
+  (.explainVerdict, ["connection", "hostname"], DescribedConnection.maximumHostnameLength),
+  (.explainVerdict, ["connection", "codeID"], DescribedConnection.maximumProcessLength),
+  (.explainVerdict, ["connection", "path"], DescribedConnection.maximumProcessLength),
 ])
 func schemaCapsWhatTheServiceCaps(call: ControlCall, field: [String], maximum: Int) throws {
   let validator = try SchemaValidator(schema: JSON(controlAPISchema()))

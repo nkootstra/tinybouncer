@@ -54,6 +54,16 @@ private func client(role: CallerRole = .reader) -> ControlClient {
   #expect(try await client.rule(id: newest.id) == newest)
 }
 
+/// A reader can ask what the firewall would do; while paused, the filter decides.
+@Test func fakeExplainsAVerdict() async throws {
+  #expect(
+    try await client().explainVerdict(
+      DescribedConnection(codeID: "TEAMID/com.example.app", hostname: "example.com", port: 443))
+      == VerdictExplanation(
+        verdict: .known(.allow), decidedBy: .known(.filter), mode: .known(.silentDeny),
+        filter: .known(state.filter)))
+}
+
 @Test func unknownRuleIsNotFound() async {
   await #expect(throws: ControlError.notFound) {
     try await client().rule(id: id(99))

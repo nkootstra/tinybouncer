@@ -202,6 +202,18 @@ public struct ControlClient: Sendable {
     return entries
   }
 
+  /// Calls `explainVerdict`: what the firewall would decide for `connection` now, and why.
+  public func explainVerdict(_ connection: DescribedConnection) async throws(ControlError)
+    -> VerdictExplanation
+  {
+    guard
+      case .explanation(let explanation) = try await send(.explainVerdict(connection: connection))
+    else {
+      throw .undecodableAnswer
+    }
+    return explanation
+  }
+
   /// Each call reads its own answer, so an answer one call cannot read, such as a rule with a
   /// criterion from a later release, fails that call and leaves the others working. The client
   /// cannot trust the service more than the service trusts it: an answer that is not an envelope,

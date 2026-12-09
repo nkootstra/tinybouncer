@@ -139,6 +139,19 @@ func responseEnvelopeHoldsExactlyOneOutcome(json: String) {
   }
 }
 
+/// An explanation decided by a rule names the rule; one decided by something this version does not
+/// know need not.
+@Test func anExplanationByARuleNamesIt() throws {
+  let rest = #""mode":"alert","filter":"running","outranked":[],"inactive":[]"#
+  #expect(throws: DecodingError.self) {
+    try decode(VerdictExplanation.self, #"{"verdict":"deny","decidedBy":"rule",\#(rest)}"#)
+  }
+  let newer = try decode(
+    VerdictExplanation.self, #"{"verdict":"deny","decidedBy":"blocklist",\#(rest)}"#)
+  #expect(newer.decidedBy == .unknown(.string("blocklist")))
+  #expect(newer.rule == nil)
+}
+
 /// An older client talking to a newer service ignores calls it does not know instead of failing,
 /// so it can still use the ones it does.
 @Test func capabilitiesIgnoreCallsTheClientDoesNotKnow() throws {

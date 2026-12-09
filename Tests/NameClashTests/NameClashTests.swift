@@ -35,6 +35,7 @@ private typealias UnqualifiedNames = (
   RulesFile, RulesFileError, NewRule, PolicyChange, Proposal, ProposalStatus, ChangeEffect,
   ChangeStatus, ChangeOutcome, ProposalQuery, ProposalResolution, RuleUpdate,
   AuditEntry, AuditAction, AuditResult, AuditQuery, AuditActor, CallerIdentity, ClaimedClient,
+  DescribedConnection, VerdictSource, ExplainedRule, VerdictExplanation,
   // TinyBouncerCore
   Rule, RuleDefinition, RuleAction, RulePriority, RuleLifetime, RuleOrigin, ProcessMatch,
   OwnerMatch,

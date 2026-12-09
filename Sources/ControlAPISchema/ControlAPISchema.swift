@@ -40,6 +40,9 @@ var controlAPIDefinitions: [any JSONSchemaDescribing.Type] {
     CallerIdentity.self, CallerIdentity.Kind.self, CallerIdentity.User.self,
     CallerIdentity.Code.self, CallerIdentity.Observed.self, CallerIdentity.Executable.self,
     ClaimedClient.self,
+    DescribedConnection.self, NetworkProtocol.self, Direction.self, ProcessOwner.self,
+    VerdictExplanation.self, ExplainedRule.self, Evaluation.Verdict.self, VerdictSource.self,
+    PrecedenceStep.self, PolicySnapshot.InactiveReason.self,
   ]
 }
 
@@ -154,6 +157,8 @@ extension ControlRequest: JSONSchemaDescribing {
       return (
         ["rationale": .string(atMost: Proposal.maximumRationaleLength), "dryRun": .boolean], []
       )
+    case .explainVerdict:
+      return (["connection": .ref(DescribedConnection.self)], ["connection"])
     }
   }
 }
@@ -223,6 +228,7 @@ extension ControlResponse: JSONSchemaDescribing {
           case .proposal: .ref(Proposal.self)
           case .resolution: .ref(ProposalResolution.self)
           case .audit: .array(of: .ref(AuditEntry.self))
+          case .explanation: .ref(VerdictExplanation.self)
           }
         return .openObject([key.rawValue: value], required: [key.rawValue])
       }

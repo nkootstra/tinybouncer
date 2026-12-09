@@ -177,7 +177,7 @@ public actor PolicyService {
   private static func writes(_ request: ControlRequest) -> Bool {
     switch request {
     case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule, .listProposals,
-      .getProposal, .listAudit:
+      .getProposal, .listAudit, .explainVerdict:
       false
     case .addRule, .removeRule, .updateRule, .approveProposal, .rejectProposal, .setMode,
       .pauseFilter, .resumeFilter:
@@ -255,7 +255,26 @@ public actor PolicyService {
         .resumeFilter, on: &state, notes: nil, rationale: rationale, dryRun: dryRun,
         from: caller, claiming: client, at: now
       ).map(ControlResponse.change)
+    case .explainVerdict(let connection):
+      explain(connection, on: state, at: now)
     }
+  }
+
+  /// Decides `connection` with a snapshot of the policy in force, as the filter would at `now`, and
+  /// says why. Reads only: nothing is changed or recorded. A degraded service explains its empty
+  /// policy in `alert` mode and names its store issue.
+  private func explain(_ connection: DescribedConnection, on state: PolicyState, at now: Date)
+    -> Result<ControlResponse, ControlError>
+  {
+    if let problem = connection.problem { return .failure(.invalidRequest(reason: problem)) }
+    let snapshot = PolicySnapshot(
+      rules: state.rules, activeProfile: state.activeProfile, mode: state.mode,
+      filter: state.filter, generation: 0)
+    return .success(
+      .explanation(
+        VerdictExplanation(
+          snapshot.explain(connection.attempt, at: now), rules: state.rules, mode: state.mode,
+          filter: state.filter.asOf(now), storeIssue: storeIssue)))
   }
 
   /// Approves or rejects a pending proposal. Approval runs every change through the gate again on

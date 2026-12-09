@@ -22,11 +22,15 @@ private let closedDefinitions: Set<String> = [
   "ClaimedClient",
   // A kind of caller; the identity that holds one keeps a value it does not know.
   "CallerKind",
+  // A connection to explain, toward the service; the enums an explanation holds as open values.
+  "DescribedConnection", "NetworkProtocol", "Direction", "ProcessOwner", "Verdict",
+  "VerdictSource", "PrecedenceStep", "InactiveReason",
 ]
 private let openDefinitions: Set<String> = [
   "ResponseEnvelope", "Response", "ControlError", "Status", "Version", "Capabilities", "Rule",
   "ChangeOutcome", "Proposal", "ProposalResolution", "AuditEntry", "AuditActor",
   "CallerIdentity", "CallerUser", "CallerCode", "CallerObserved", "CallerExecutable",
+  "VerdictExplanation", "ExplainedRule",
 ]
 
 private func definitions() throws -> [String: JSON] {
@@ -262,6 +266,12 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
         || $0.afterMode?.isUnknown == true || $0.beforeFilter?.isUnknown == true
         || $0.afterFilter?.isUnknown == true
     }
+  case .success(.explanation(let explanation)):
+    explanation.verdict.isUnknown || explanation.decidedBy.isUnknown
+      || explanation.mode.isUnknown || explanation.filter.isUnknown
+      || explanation.storeIssue?.isUnknown == true
+      || (explanation.outranked + explanation.inactive + [explanation.rule].compactMap { $0 })
+        .contains { $0.lostOn?.isUnknown == true || $0.inactiveBecause?.isUnknown == true }
   case .failure(.notPending(let status)): status.isUnknown
   case .failure(.notPermitted(let role)): role.isUnknown
   case .failure(.unrecognized): true
