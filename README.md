@@ -47,7 +47,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 
 | Module | What it does |
 | --- | --- |
-| `TinyBouncerCore` | Rule model, matching, precedence and the verdict for each connection |
+| `TinyBouncerCore` | Rule model, matching, precedence and the verdict for each connection; the code IDs rules name code by (`ABCDE12345/…`, `apple/…`, `cdhash/…`) |
 | `ControlAPI` | The versioned Control API and caller roles |
 | `ControlAPISchema` | The Control API's JSON Schema |
 | `TinyBouncerService` | Answers Control API requests from in-memory policy state |
@@ -56,7 +56,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `UntrustedText` | Escapes and shortens untrusted strings before they are shown |
 | `TinyBouncerCLI` | The `tinybouncer` commands |
 | `TinyBouncerMCP` | The MCP server and its tools |
-| `Identity` | The code identity rules name a process by (`TEAMID/…`, `apple/…`, `cdhash/…`), for the system extension |
+| `Identity` | A process's code identity and the code ID it gives, for the system extension |
 | `IdentityResolver` | Looks up that identity on macOS from a process's audit token with the Security framework; nothing calls it yet |
 | `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log, which nothing running uses yet |
 | `ExtensionLogic` | What the development system extension decides for each new connection |

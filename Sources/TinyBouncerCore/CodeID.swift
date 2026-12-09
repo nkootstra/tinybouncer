@@ -34,7 +34,7 @@ public struct CodeID: Hashable, Sendable, CustomStringConvertible {
     form = .team(teamID: teamID, signingID: signingID)
   }
 
-  /// For code under Apple's anchor only; `CodeIdentity.codeID` checks the anchor. Fails unless
+  /// For code under Apple's anchor only; Identity's `CodeIdentity.codeID` checks the anchor. Fails unless
   /// `signingID` passes `isValidSigningID`.
   public init?(platformSigningID signingID: String) {
     guard Self.isValidSigningID(signingID) else { return nil }

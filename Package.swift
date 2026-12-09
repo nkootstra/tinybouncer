@@ -52,13 +52,14 @@ let package = Package(
       swiftSettings: settings
     ),
     .target(name: "UntrustedText", swiftSettings: settings),
-    // The pure part of mapping a process to its code identity. Builds on Linux.
-    .target(name: "Identity", swiftSettings: settings),
+    // The pure part of mapping a process to its code identity. Builds on Linux. Gives code the
+    // `CodeID` that TinyBouncerCore's rules match by.
+    .target(name: "Identity", dependencies: ["TinyBouncerCore"], swiftSettings: settings),
     // The macOS lookup from an audit token to a code identity, with the Security framework. Its
     // sources are inside `#if os(macOS)`, so on Linux it builds to an empty module.
     .target(
       name: "IdentityResolver",
-      dependencies: ["Identity"],
+      dependencies: ["Identity", "TinyBouncerCore"],
       swiftSettings: settings,
       linkerSettings: [.linkedLibrary("bsm", .when(platforms: [.macOS]))]
     ),
@@ -162,10 +163,12 @@ let package = Package(
       ],
       swiftSettings: settings
     ),
-    .testTarget(name: "IdentityTests", dependencies: ["Identity"], swiftSettings: settings),
     .testTarget(
-      name: "IdentityResolverTests", dependencies: ["IdentityResolver", "Identity"],
-      swiftSettings: settings),
+      name: "IdentityTests", dependencies: ["Identity", "TinyBouncerCore"], swiftSettings: settings
+    ),
+    .testTarget(
+      name: "IdentityResolverTests",
+      dependencies: ["IdentityResolver", "Identity", "TinyBouncerCore"], swiftSettings: settings),
     .testTarget(
       name: "ExtensionLogicTests", dependencies: ["ExtensionLogic"], swiftSettings: settings),
     .testTarget(name: "AppLogicTests", dependencies: ["AppLogic"], swiftSettings: settings),

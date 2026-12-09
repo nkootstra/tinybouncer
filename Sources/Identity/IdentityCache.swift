@@ -1,3 +1,5 @@
+import TinyBouncerCore
+
 /// One process image: a pid together with the version the kernel gave it. See `AuditTokenFields`.
 public struct ProcessImage: Hashable, Sendable {
   public var pid: Int32

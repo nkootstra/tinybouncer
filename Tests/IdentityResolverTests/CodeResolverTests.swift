@@ -4,6 +4,7 @@
   import Identity
   import IdentityResolver
   import Testing
+  import TinyBouncerCore
 
   /// The identity in `resolution`, failing the test when there is none or it was checked to
   /// another depth.
