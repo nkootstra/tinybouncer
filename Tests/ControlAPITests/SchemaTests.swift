@@ -63,6 +63,12 @@ let sampleProposal = Proposal(
   changes: [
     sampleChange, .addRule(NewRule(definition: sampleRules[0].definition)),
     .removeRule(id: sampleRules[2].id, ifRevision: 2),
+    .updateRule(id: sampleRules[3].id, ifRevision: 1, set: RuleUpdate(enabled: false)),
+    .updateRule(
+      id: sampleRules[4].id, ifRevision: 5,
+      set: RuleUpdate(
+        definition: sampleRules[1].definition, lifetime: .forever, enabled: true,
+        notes: "Every key")),
   ],
   rationale: "Needed for the sample", requestedBy: "example-agent", status: .approved,
   createdAt: createdAt, expiresAt: createdAt + 86_400, resolvedBy: "person",
@@ -154,18 +160,22 @@ private func sampleEnvelopes() throws -> [Data] {
 /// The schema states the caps the service enforces on text a writer sends, counted in Unicode
 /// scalars as the service counts them.
 @Test(arguments: [
-  ("notes", NewRule.maximumNotesLength), ("rationale", Proposal.maximumRationaleLength),
+  (ControlCall.addRule, ["notes"], NewRule.maximumNotesLength),
+  (.addRule, ["rationale"], Proposal.maximumRationaleLength),
+  (.removeRule, ["rationale"], Proposal.maximumRationaleLength),
+  (.updateRule, ["set", "notes"], NewRule.maximumNotesLength),
+  (.updateRule, ["rationale"], Proposal.maximumRationaleLength),
 ])
-func schemaCapsWhatTheServiceCaps(field: String, maximum: Int) throws {
+func schemaCapsWhatTheServiceCaps(call: ControlCall, field: [String], maximum: Int) throws {
   let validator = try SchemaValidator(schema: JSON(controlAPISchema()))
-  let request = try JSON(
-    JSONEncoder().encode(RequestEnvelope(sampleRequest(for: .addRule))))
+  let request = try JSON(JSONEncoder().encode(RequestEnvelope(sampleRequest(for: call))))
+  func setting(_ text: String, at path: ArraySlice<String>, in value: JSON) -> JSON {
+    guard let key = path.first, case .object(var members) = value else { return .string(text) }
+    members[key] = setting(text, at: path.dropFirst(), in: members[key] ?? .object([:]))
+    return .object(members)
+  }
   func with(_ text: String) -> JSON {
-    guard case .object(var envelope) = request, case .object(var call)? = envelope["request"]
-    else { return request }
-    call[field] = .string(text)
-    envelope["request"] = .object(call)
-    return .object(envelope)
+    setting(text, at: (["request"] + field)[...], in: request)
   }
   // An "é" written as e and a combining accent is one character and two scalars.
   let atCap = String(repeating: "e\u{301}", count: maximum / 2)

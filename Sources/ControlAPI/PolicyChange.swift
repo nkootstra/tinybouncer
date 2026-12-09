@@ -58,11 +58,80 @@ extension NewRule {
   }
 }
 
+/// What an update sets on a rule: each field that is not nil replaces the rule's. `definition`
+/// replaces the whole definition; there is no way to change one criterion alone.
+///
+/// On the wire: an object with only the keys that are set, closed like every request. Notes are
+/// capped as in `NewRule`. A rule's profile cannot be set yet.
+public struct RuleUpdate: Hashable, Sendable {
+  public var definition: RuleDefinition?
+  /// An `until` date is cut to whole seconds, as JSON stores it.
+  public var lifetime: RuleLifetime? {
+    didSet { lifetime = lifetime?.wholeSeconds }
+  }
+  public var enabled: Bool?
+  public var notes: String?
+
+  public init(
+    definition: RuleDefinition? = nil, lifetime: RuleLifetime? = nil, enabled: Bool? = nil,
+    notes: String? = nil
+  ) {
+    self.definition = definition
+    self.lifetime = lifetime?.wholeSeconds
+    self.enabled = enabled
+    self.notes = notes
+  }
+
+  /// Whether it sets nothing at all.
+  public var isEmpty: Bool {
+    definition == nil && lifetime == nil && enabled == nil && notes == nil
+  }
+
+  /// `rule` with every field this sets replaced, and nothing else changed, its revision included.
+  package func applied(to rule: Rule) -> Rule {
+    var updated = rule
+    if let definition { updated.definition = definition }
+    if let lifetime { updated.lifetime = lifetime }
+    if let enabled { updated.enabled = enabled }
+    if let notes { updated.notes = notes }
+    return updated
+  }
+}
+
+extension RuleUpdate: Codable {
+  /// Visible to the package so the schema module lists the same keys.
+  package enum CodingKeys: String, CodingKey, CaseIterable {
+    case definition, lifetime, enabled, notes
+  }
+
+  /// Refuses keys it does not know and `null`: leaving a key out is the only way to leave a field
+  /// as it is.
+  public init(from decoder: any Decoder) throws {
+    try decoder.refuseKeys(except: CodingKeys.allCases)
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      definition: try container.decodeUnlessAbsent(RuleDefinition.self, forKey: .definition),
+      lifetime: try container.decodeUnlessAbsent(RuleLifetime.self, forKey: .lifetime),
+      enabled: try container.decodeUnlessAbsent(Bool.self, forKey: .enabled),
+      notes: try container.decodeUnlessAbsent(String.self, forKey: .notes))
+  }
+
+  /// Writes only the keys that are set.
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encodeIfPresent(definition, forKey: .definition)
+    try container.encodeIfPresent(lifetime, forKey: .lifetime)
+    try container.encodeIfPresent(enabled, forKey: .enabled)
+    try container.encodeIfPresent(notes, forKey: .notes)
+  }
+}
+
 /// One change to the policy, as a request asks for it and as a proposal holds it.
 ///
 /// On the wire: an object whose `kind` names the change, next to its parameters, such as
 /// `{"kind": "addRule", "definition": {…}, "lifetime": "forever", "enabled": true, "notes": ""}`
-/// or `{"kind": "removeRule", "id": "…", "ifRevision": 3}`. Every key is written. Closed like a
+/// or `{"kind": "removeRule", "id": "…", "ifRevision": 3}`. Every key is written; the `set` of
+/// an update holds exactly the keys the caller set. Closed like a
 /// rule definition: a change with a key or value a client does not know is read as unknown as a
 /// whole, never as a smaller change than the one proposed.
 public enum PolicyChange: Hashable, Sendable {
@@ -70,18 +139,23 @@ public enum PolicyChange: Hashable, Sendable {
   /// Removes the rule `id`, only while its `revision` is still `ifRevision`: nobody removes a rule
   /// they have not seen as it is.
   case removeRule(id: UUID, ifRevision: Int)
+  /// Sets what `set` names on the rule `id`, only while its `revision` is still `ifRevision`, and
+  /// raises the revision by one.
+  case updateRule(id: UUID, ifRevision: Int, set: RuleUpdate)
 
   /// The name of each kind of change. Visible to the package so the schema module builds one
   /// branch per kind.
   package enum Kind: String, CaseIterable, Sendable {
     case addRule
     case removeRule
+    case updateRule
   }
 
   package var kind: Kind {
     switch self {
     case .addRule: .addRule
     case .removeRule: .removeRule
+    case .updateRule: .updateRule
     }
   }
 
@@ -89,7 +163,7 @@ public enum PolicyChange: Hashable, Sendable {
   package var ruleID: UUID? {
     switch self {
     case .addRule: nil
-    case .removeRule(let id, _): id
+    case .removeRule(let id, _), .updateRule(let id, _, _): id
     }
   }
 }
@@ -102,7 +176,7 @@ extension PolicyChange: ExtensibleValue {
 
 extension PolicyChange: Codable {
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case kind, definition, lifetime, enabled, notes, id, ifRevision
+    case kind, definition, lifetime, enabled, notes, id, ifRevision, set
   }
 
   private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
@@ -119,6 +193,7 @@ extension PolicyChange: Codable {
     switch kind {
     case .addRule: NewRule.CodingKeys.allCases.map(key)
     case .removeRule: [.id, .ifRevision]
+    case .updateRule: [.id, .ifRevision, .set]
     }
   }
 
@@ -144,6 +219,11 @@ extension PolicyChange: Codable {
       self = .removeRule(
         id: try container.decode(UUID.self, forKey: .id),
         ifRevision: try container.decode(Int.self, forKey: .ifRevision))
+    case .updateRule:
+      self = .updateRule(
+        id: try container.decode(UUID.self, forKey: .id),
+        ifRevision: try container.decode(Int.self, forKey: .ifRevision),
+        set: try container.decode(RuleUpdate.self, forKey: .set))
     }
   }
 
@@ -155,6 +235,10 @@ extension PolicyChange: Codable {
     case .removeRule(let id, let ifRevision):
       try container.encode(id, forKey: .id)
       try container.encode(ifRevision, forKey: .ifRevision)
+    case .updateRule(let id, let ifRevision, let set):
+      try container.encode(id, forKey: .id)
+      try container.encode(ifRevision, forKey: .ifRevision)
+      try container.encode(set, forKey: .set)
     }
   }
 }

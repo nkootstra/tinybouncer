@@ -10,6 +10,7 @@
         "getRule",
         "addRule",
         "removeRule",
+        "updateRule",
         "listProposals",
         "getProposal",
         "approveProposal",
@@ -391,6 +392,31 @@
             "kind"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "ifRevision": {
+              "type": "integer"
+            },
+            "kind": {
+              "const": "updateRule"
+            },
+            "set": {
+              "$ref": "#/$defs/RuleUpdate"
+            }
+          },
+          "required": [
+            "id",
+            "ifRevision",
+            "kind",
+            "set"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -734,6 +760,38 @@
             "call",
             "id",
             "ifRevision"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "updateRule"
+            },
+            "dryRun": {
+              "type": "boolean"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "ifRevision": {
+              "type": "integer"
+            },
+            "rationale": {
+              "maxLength": 500,
+              "type": "string"
+            },
+            "set": {
+              "$ref": "#/$defs/RuleUpdate"
+            }
+          },
+          "required": [
+            "call",
+            "id",
+            "ifRevision",
+            "set"
           ],
           "type": "object"
         },
@@ -1137,6 +1195,26 @@
         },
         "origin": {
           "$ref": "#/$defs/RuleOrigin"
+        }
+      },
+      "type": "object"
+    },
+    "RuleUpdate": {
+      "additionalProperties": false,
+      "description": "What an update sets on a rule: only the keys given, and an empty one is refused; a definition replaces the whole definition.",
+      "properties": {
+        "definition": {
+          "$ref": "#/$defs/RuleDefinition"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "lifetime": {
+          "$ref": "#/$defs/RuleLifetime"
+        },
+        "notes": {
+          "maxLength": 1000,
+          "type": "string"
         }
       },
       "type": "object"

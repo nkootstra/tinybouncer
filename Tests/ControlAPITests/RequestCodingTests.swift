@@ -102,6 +102,43 @@ func removeRuleRefusesWhatACallerMayNotSay(json: String) {
   }
 }
 
+/// An update names the rule, the revision the caller saw and only the fields it sets.
+@Test func updateRuleKeepsItsWireSpelling() throws {
+  let head = #"{"call":"updateRule","dryRun":true,"id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B","#
+  let partial = #""ifRevision":3,"rationale":"Unused","set":{"enabled":false,"notes":"Paused"}}"#
+  #expect(
+    try spelling(
+      .updateRule(
+        id: ruleID, ifRevision: 3, set: RuleUpdate(enabled: false, notes: "Paused"),
+        rationale: "Unused", dryRun: true)) == head + partial)
+  let lifetime = #","lifetime":{"until":"2026-09-21T14:13:20Z"}}}"#
+  let whole: String =
+    #"{"call":"updateRule","dryRun":false,"id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B","#
+    + #""ifRevision":1,"rationale":"","set":{"definition":"# + definitionJSON + lifetime
+  let set = RuleUpdate(
+    definition: definition, lifetime: .until(Date(timeIntervalSince1970: 1_790_000_000.5)))
+  #expect(try spelling(.updateRule(id: ruleID, ifRevision: 1, set: set)) == whole)
+}
+
+/// An update names what it sets and nothing a caller may not decide: no profile, author, origin
+/// or revision of its own, no `null` for a field left as it is, and no partial definition. Each
+/// argument follows the rule's id.
+@Test(arguments: [
+  #","ifRevision":3}"#, #","set":{"enabled":false}}"#, #","ifRevision":3,"set":null}"#,
+  #","ifRevision":3,"set":{"profile":"Work"}}"#, #","ifRevision":3,"set":{"revision":4}}"#,
+  #","ifRevision":3,"set":{"origin":"user"}}"#, #","ifRevision":3,"set":{"notes":null}}"#,
+  #","ifRevision":3,"set":{"enabled":null}}"#,
+  #","ifRevision":3,"set":{"definition":{"action":"deny"}}}"#,
+  #","ifRevision":3,"set":{"enabled":false},"profile":"Work"}"#,
+  #","ifRevision":3,"set":{"enabled":false},"definition":{}}"#,
+])
+func updateRuleRefusesWhatACallerMayNotSay(rest: String) {
+  let json = #"{"call":"updateRule","id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B""# + rest
+  #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
+  }
+}
+
 /// A change in a proposal is spelled with every key of its kind and none of another's, so a
 /// removal that also names a definition is not read as a removal.
 @Test func changesKeepTheirWireSpelling() throws {
@@ -117,6 +154,13 @@ func removeRuleRefusesWhatACallerMayNotSay(json: String) {
       try JSONDecoder().decode(PolicyChange.self, from: Data(mixed.utf8))
     }
   }
+  let notesOnly = PolicyChange.updateRule(
+    id: ruleID, ifRevision: 2, set: RuleUpdate(notes: "Only notes"))
+  let notesJSON =
+    #"{"id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B","ifRevision":2,"kind":"updateRule","#
+    + #""set":{"notes":"Only notes"}}"#
+  #expect(String(decoding: try encoder.encode(notesOnly), as: UTF8.self) == notesJSON)
+  #expect(try JSONDecoder().decode(PolicyChange.self, from: Data(notesJSON.utf8)) == notesOnly)
   let addition = try encoder.encode(PolicyChange.addRule(NewRule(definition: definition)))
   let withID = String(decoding: addition, as: UTF8.self).dropLast() + #","ifRevision":1}"#
   #expect(throws: DecodingError.self) {

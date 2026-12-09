@@ -47,7 +47,9 @@ public struct PolicyState: Hashable, Sendable {
 
   /// Throws what makes `change` impossible on these rules: `alreadyExists` for a rule with the
   /// same definition, whether or not it is enabled, in force or in another profile; `notFound`
-  /// for a rule that is not there; `revisionConflict` for one changed since the caller saw it.
+  /// for a rule that is not there; `revisionConflict` for one changed since the caller saw it;
+  /// `invalidRequest` for an update that sets nothing, or changes nothing; `alreadyExists` for an
+  /// update that would give a rule a new definition another rule has.
   /// The request path and `apply` both ask, so a dry run, a request and an approval fail alike.
   func check(_ change: PolicyChange) throws(ControlError) {
     switch change {
@@ -57,6 +59,18 @@ public struct PolicyState: Hashable, Sendable {
       }
     case .removeRule(let id, let ifRevision):
       _ = try current(id, ifRevision: ifRevision)
+    case .updateRule(let id, let ifRevision, let set):
+      guard !set.isEmpty else { throw .invalidRequest(reason: "set names nothing to change") }
+      let rule = rules[try current(id, ifRevision: ifRevision)]
+      let updated = set.applied(to: rule)
+      guard updated != rule else {
+        throw .invalidRequest(reason: "set changes nothing: the rule already has what it names")
+      }
+      if updated.definition != rule.definition,
+        let existing = rules.first(where: { $0.id != id && $0.definition == updated.definition })
+      {
+        throw .alreadyExists(ruleID: existing.id)
+      }
     }
   }
 
@@ -71,8 +85,9 @@ public struct PolicyState: Hashable, Sendable {
 
   /// Makes every change, or none: a change that cannot be made, such as one that would duplicate a
   /// rule or names a rule changed meanwhile, throws and leaves the rules as they were. Returns the
-  /// rule each change acted on, in order: the rule it added, or the rule as it was removed. The
-  /// only code that changes the rules.
+  /// rule each change acted on, in order: the rule it added or updated, or the rule as it was
+  /// removed. An update keeps the rule's id, origin, author and date and raises its revision by
+  /// one. The only code that changes the rules.
   package mutating func apply(
     _ changes: [AuthorizedChange], at now: Date, newID: () -> UUID
   ) throws(ControlError) -> [Rule] {
@@ -90,6 +105,12 @@ public struct PolicyState: Hashable, Sendable {
         touched.append(rule)
       case .removeRule(let id, let ifRevision):
         touched.append(next.rules.remove(at: try next.current(id, ifRevision: ifRevision)))
+      case .updateRule(let id, let ifRevision, let set):
+        let index = try next.current(id, ifRevision: ifRevision)
+        var updated = set.applied(to: next.rules[index])
+        updated.revision += 1
+        next.rules[index] = updated
+        touched.append(updated)
       }
     }
     rules = next.rules
