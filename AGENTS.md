@@ -102,7 +102,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - Store: `TinyBouncerStore` → `TinyBouncerStoreTests`; rules, proposals, audit and settings tables:
   `SQLitePolicyStore.swift` → `PolicyStoreTests.swift`
 - Code identity, `codeID` forms, identity issues and their severity, interpreters, the identity
-  cache: `Identity` → `IdentityTests`
+  cache and its shared, locked form: `Identity` → `IdentityTests`
 - Audit token to code identity, its checks and their depth: `IdentityResolver` →
   `IdentityResolverTests` (macOS only)
 - Development filter and its countdown: `ExtensionLogic`, `AppLogic` → `ExtensionLogicTests`,

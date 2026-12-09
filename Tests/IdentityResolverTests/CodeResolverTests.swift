@@ -143,6 +143,59 @@
     #expect(CodeResolver.lookUp(token, verifying: depth) == .failed(.executableUnreadable))
   }
 
+  /// The second resolution comes from the cache: it still answers after the process exits, when a
+  /// lookup no longer can.
+  @Test func secondResolutionComesFromTheCache() throws {
+    let resolver = CodeResolver()
+    let child = try Child("/bin/sleep", "60")
+    let token = try child.token()
+    let first = resolver.resolve(token)
+    #expect(try identity(first, verified: .kernelOnly).codeID?.text == "apple/com.apple.sleep")
+    child.stop()
+    #expect(CodeResolver.lookUp(token) == .gone)
+    #expect(resolver.resolve(token) == first)
+  }
+
+  /// The cache never answers for a later image of the same pid.
+  @Test func execIsResolvedAfresh() throws {
+    let resolver = CodeResolver()
+    let child = try Child("/bin/zsh", "-c", "read -r line; exec /bin/sleep 60")
+    let before = try child.token()
+    let zsh = resolver.resolve(before)
+    child.input.fileHandleForWriting.write(Data("go\n".utf8))
+    var after = try child.token()
+    for _ in 0..<500 where after.fields.pidVersion == before.fields.pidVersion {
+      usleep(10_000)
+      after = try child.token()
+    }
+    try #require(after.fields.pidVersion != before.fields.pidVersion, "the child did not exec")
+    #expect(
+      try identity(resolver.resolve(after), verified: .kernelOnly).codeID?.text
+        == "apple/com.apple.sleep")
+    #expect(resolver.resolve(before) == zsh, "the old image keeps its answer")
+  }
+
+  /// Many flows at once, from a few processes, each through the cache and around it: every answer
+  /// for a process is the same.
+  @Test func concurrentResolutionsAgree() async throws {
+    let resolver = CodeResolver()
+    let children = try (0..<3).map { _ in try Child("/bin/sleep", "60") }
+    let tokens = try children.map { try $0.token() } + [try ownAuditToken()]
+    let expected = tokens.map { CodeResolver.lookUp($0) }
+    let answers = await withTaskGroup(of: (Int, Resolution, Resolution).self) { group in
+      for round in 0..<64 {
+        let index = round % tokens.count
+        let token = tokens[index]
+        group.addTask { (index, resolver.resolve(token), CodeResolver.lookUp(token)) }
+      }
+      return await group.reduce(into: []) { $0.append($1) }
+    }
+    for (index, cached, looked) in answers {
+      #expect(cached == expected[index])
+      #expect(looked == expected[index])
+    }
+  }
+
   @Test func tokenReadsBackFromItsBytes() throws {
     let token = try ownAuditToken()
     let copy = try #require(AuditToken(token.data))
