@@ -4,7 +4,7 @@ import TinyBouncerCore
 
 struct PrecedenceCase: Sendable, CustomTestStringConvertible {
   let name: String
-  let rules: [Rule]
+  let entries: [PolicySnapshot.Entry]
   let connection: ConnectionAttempt
   let expected: Decision
 
@@ -14,13 +14,13 @@ struct PrecedenceCase: Sendable, CustomTestStringConvertible {
     winner: Int?, runnerUp: Int? = nil, step: PrecedenceStep? = nil
   ) {
     self.name = name
-    self.rules = rules
+    entries = rules.map(\.entry)
     self.connection = connection
     switch (winner, runnerUp, step) {
     case (let winner?, let runnerUp?, let step?):
-      expected = .won(rules[winner], runnerUp: rules[runnerUp], decidedBy: step)
+      expected = .won(entries[winner], runnerUp: entries[runnerUp], decidedBy: step)
     case (let winner?, nil, nil):
-      expected = .onlyMatch(rules[winner])
+      expected = .onlyMatch(entries[winner])
     default:
       expected = .noMatch
     }
@@ -197,22 +197,17 @@ private let specific = (
     "a rule that does not match takes no part",
     [strong(priority: .high, protocol: .udp), weak()], winner: 1),
   PrecedenceCase(
-    "a disabled rule takes no part",
-    [strong(priority: .high).with(enabled: false), weak()], winner: 1),
-  PrecedenceCase(
-    "no rule matched", [strong(direction: .incoming), weak().with(enabled: false)],
-    winner: nil),
+    "no rule matched", [strong(direction: .incoming), weak(protocol: .udp)], winner: nil),
   PrecedenceCase("no rules at all", [], winner: nil),
 ])
 func precedence(_ test: PrecedenceCase) {
-  #expect(Decision(for: test.connection, among: test.rules) == test.expected)
+  #expect(Decision(for: test.connection, among: test.entries) == test.expected)
 }
 
 extension Rule {
-  fileprivate func with(id: UUID? = nil, enabled: Bool? = nil) -> Rule {
+  fileprivate func with(id: UUID) -> Rule {
     var copy = self
-    copy.id = id ?? copy.id
-    copy.enabled = enabled ?? copy.enabled
+    copy.id = id
     return copy
   }
 }

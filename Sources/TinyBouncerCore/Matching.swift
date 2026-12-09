@@ -1,7 +1,7 @@
 extension RuleDefinition {
   /// Whether every criterion of this definition covers `connection`.
   ///
-  /// A rule's `enabled` is not part of it; `Decision` leaves disabled rules out.
+  /// A rule's `enabled` is not part of it; `PolicySnapshot` leaves disabled rules out.
   public func matches(_ connection: ConnectionAttempt) -> Bool {
     direction.matches(connection.direction)
       && `protocol`.matches(connection.protocol)
