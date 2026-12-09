@@ -14,9 +14,11 @@ let package = Package(
     .library(name: "PolicyService", targets: ["PolicyService"]),
     .library(name: "ControlClient", targets: ["ControlClient"]),
     .executable(name: "tinybouncer", targets: ["tinybouncer"]),
+    .executable(name: "tinybouncer-mcp", targets: ["tinybouncer-mcp"]),
   ],
   dependencies: [
-    .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2")
+    .package(url: "https://github.com/apple/swift-argument-parser.git", exact: "1.8.2"),
+    .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "0.12.1"),
   ],
   targets: [
     .target(name: "TinyBouncerCore", swiftSettings: settings),
@@ -45,6 +47,20 @@ let package = Package(
       dependencies: ["ControlClient", "TinyBouncerCLI"],
       swiftSettings: settings
     ),
+    // The only target that imports the MCP SDK, and only in MCPServer.swift.
+    .target(
+      name: "TinyBouncerMCP",
+      dependencies: [
+        "ControlAPI", "ControlClient", "UntrustedText",
+        .product(name: "MCP", package: "swift-sdk"),
+      ],
+      swiftSettings: settings
+    ),
+    .executableTarget(
+      name: "tinybouncer-mcp",
+      dependencies: ["ControlClient", "TinyBouncerMCP"],
+      swiftSettings: settings
+    ),
     .testTarget(
       name: "TinyBouncerCoreTests",
       dependencies: ["TinyBouncerCore"],
@@ -70,6 +86,15 @@ let package = Package(
       dependencies: [
         "TinyBouncerCLI", "ControlClient", "ControlAPI", "TinyBouncerCore",
       ],
+      swiftSettings: settings
+    ),
+    .testTarget(
+      name: "MCPContractTests",
+      dependencies: [
+        "TinyBouncerMCP", "ControlClient", "ControlAPI", "PolicyService",
+        .product(name: "MCP", package: "swift-sdk"),
+      ],
+      exclude: ["Golden"],
       swiftSettings: settings
     ),
   ]
