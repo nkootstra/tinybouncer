@@ -116,19 +116,20 @@ private func sampleEnvelopes() throws -> [Data] {
   }
 }
 
-private let committedSchema = URL(filePath: #filePath)
-  .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-  .appending(path: "Schemas/control-api.schema.json")
-
-/// `make schema` runs this test with `TINYBOUNCER_WRITE_SCHEMA=1` to regenerate the file.
-@Test func committedSchemaIsUpToDate() throws {
-  let generated = controlAPISchema()
+/// `make schema` runs this test with `TINYBOUNCER_WRITE_SCHEMA=1` to regenerate the files.
+@Test(arguments: [
+  ("Schemas/control-api.schema.json", controlAPISchema()),
+  ("Schemas/tinybouncer-rules.schema.json", rulesFileSchema()),
+])
+func committedSchemaIsUpToDate(path: String, generated: Data) throws {
+  let committed = URL(filePath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .appending(path: path)
   if ProcessInfo.processInfo.environment["TINYBOUNCER_WRITE_SCHEMA"] == "1" {
-    try generated.write(to: committedSchema)
+    try generated.write(to: committed)
     return
   }
-  let committed = try Data(contentsOf: committedSchema)
   #expect(
-    committed == generated,
-    "Schemas/control-api.schema.json is out of date: run `make schema` and commit the result")
+    try Data(contentsOf: committed) == generated,
+    "\(path) is out of date: run `make schema` and commit the result")
 }

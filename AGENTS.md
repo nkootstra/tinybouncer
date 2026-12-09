@@ -21,9 +21,12 @@ no system extension, and the parts marked "planned" do not exist.
   the snapshot's entries and is the only implementation of precedence. No OS networking imports;
   builds on macOS and Linux.
 - ControlAPI (`Sources/ControlAPI`): the versioned Control API's wire types, the caller roles and
-  the role each call needs. Foundation and TinyBouncerCore only; builds on macOS and Linux.
+  the role each call needs, and `RulesFile`, the `.tinybouncer-rules` format: bytes in, a
+  `RulesFile` or a `RulesFileError` naming the path out, and back to canonical bytes. It reads and
+  writes no files; importing a file will be a Control API write. Foundation and TinyBouncerCore
+  only; builds on macOS and Linux.
 - ControlAPISchema (`Sources/ControlAPISchema`): the JSON Schema of the Control API,
-  `controlAPISchema()`, and of a status, `statusSchema()`. Kept out of ControlAPI so the system
+  `controlAPISchema()`, of a rules file, `rulesFileSchema()`, and of a status, `statusSchema()`. Kept out of ControlAPI so the system
   extension links the wire types without the generator; only the CLI, the MCP server and the
   tests depend on it.
 - TinyBouncerService (`Sources/TinyBouncerService`): `PolicyService`, which turns request
@@ -72,8 +75,9 @@ no system extension, and the parts marked "planned" do not exist.
   json` and fails if `tinybouncer` or `tinybouncer-mcp` depends, directly or not, on
   FakeExtension or TinyBouncerService.
 - `make format`: apply swift-format.
-- `make schema`: regenerate `Schemas/control-api.schema.json` after changing the Control API or the
-  rule types; `make check` fails while it is out of date.
+- `make schema`: regenerate `Schemas/control-api.schema.json` and
+  `Schemas/tinybouncer-rules.schema.json` after changing the Control API, the rule types or the
+  rules file format; `make check` fails while one is out of date.
 - `make hooks`: run `make check` before every push.
 - `swift run --quiet tinybouncer-demo status`: run the CLI against the fake extension.
 - `swift run --quiet tinybouncer-demo mcp`: run the MCP server against the fake extension; it reads
@@ -90,9 +94,9 @@ no system extension, and the parts marked "planned" do not exist.
   guarded by `SnapshotTests.swift` and by `snapshotDecidesLikeTheReference` in
   `OrderIndependenceTests.swift`, which compares random snapshots with a decision worked out by
   hand
-- Compatibility policy (requests strict, answers tolerant, rule definitions strict both ways, and
-  what changes the API version): [docs/compatibility.md](docs/compatibility.md), which names the
-  tests that enforce it. A new `$defs` entry fails `CompatibilityTests.swift` until it is put in
+- Compatibility policy (requests strict, answers tolerant, rule definitions and rules files
+  strict, and what changes the API version or the rules file's format version):
+  [docs/compatibility.md](docs/compatibility.md), which names the tests that enforce it. A new `$defs` entry fails `CompatibilityTests.swift` until it is put in
   the closed or the open list there
 - Roles and the minimum role of each call: `Sources/ControlAPI/CallerRole.swift`,
   `Sources/ControlAPI/ControlRequest.swift`, guarded by
@@ -123,6 +127,12 @@ no system extension, and the parts marked "planned" do not exist.
   every unknown key and value a newer version could add, and on `null` at every key a
   `closedObject` may leave out. A closed type's decoder reads such a key with
   `decodeUnlessAbsent`, never `decodeIfPresent`, which reads `null` as absent
+- Rules file format (`.tinybouncer-rules`): `Sources/ControlAPI/RulesFile.swift`, its schema in
+  `rulesFileSchema()`, committed as `Schemas/tinybouncer-rules.schema.json` and printed by
+  `tinybouncer schema --rules-file`. Guarded by `Tests/ControlAPITests/RulesFileTests.swift`
+  (encoding, refusals with the path named, the cap, the README example) and by
+  `everyRulesFileDefinitionIsClosed` and `rulesFileSchemaAndDecoderAgreeOnEveryExtension` in
+  `CompatibilityTests.swift`
 - CLI commands, flags, output formats (table on a terminal, JSON otherwise), escaping of rule text
   on a terminal, and exit codes: `Sources/TinyBouncerCLI`, with the exit codes in
   `ExitStatus.swift`, guarded by `Tests/TinyBouncerCLITests`, which also replay answers from a

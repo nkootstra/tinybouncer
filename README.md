@@ -72,7 +72,7 @@ every pull request.
 | --- | --- |
 | `make check` | Lint, check the shipping executables' dependencies, build with warnings as errors, run the tests |
 | `make format` | Apply `swift format` to `Package.swift`, `Sources` and `Tests` |
-| `make schema` | Regenerate `Schemas/control-api.schema.json` after a Control API change |
+| `make schema` | Regenerate the JSON Schemas in `Schemas/` after a change to the Control API or the rules file format |
 | `make hooks` | Install a pre-push hook that runs `make check` |
 
 The Makefile builds with half the CPU cores; override with `make check JOBS=4`.
@@ -116,7 +116,7 @@ ID                                    ACTION  STATE     PROCESS                 
 | --- | --- |
 | `tinybouncer status` | Whether the firewall is filtering, its mode, active profile, extension health and versions |
 | `tinybouncer rules list` | The rules, oldest first. Filter with `--action allow\|deny\|ask`, `--origin user\|alert\|agent\|import\|blocklist`, `--enabled` or `--disabled`; filters combine |
-| `tinybouncer schema` | The Control API's JSON Schema, byte for byte the committed file; works without the extension |
+| `tinybouncer schema` | The Control API's JSON Schema, byte for byte the committed file, or with `--rules-file` the rules file's; works without the extension |
 | `tinybouncer mcp` | The MCP server for AI agents; see [Use with AI agents](#use-with-ai-agents) |
 
 `tinybouncer --help` and `tinybouncer help <subcommand>` show every option.
@@ -146,6 +146,71 @@ Exit codes, defined in
 | 3 | Not permitted |
 | 4 | Filed as a proposal that needs a person's approval |
 | 5 | Extension not running |
+
+## Rules files
+
+A `.tinybouncer-rules` file holds rule definitions to share between Macs or keep in version
+control. Each entry needs only a `definition`; `notes` defaults to empty, `enabled` to `true` and
+`lifetime` to `forever` (the other choice is `{"until": "<date>"}`). A file never says who made a
+rule, when, or for which profile: the Mac that imports it decides that. Importing is not built
+yet; the format is, in `RulesFile` (`Sources/ControlAPI/RulesFile.swift`), with its JSON Schema in
+[`Schemas/tinybouncer-rules.schema.json`](Schemas/tinybouncer-rules.schema.json), which
+`tinybouncer schema --rules-file` prints.
+
+```json
+{
+  "$schema" : "https://raw.githubusercontent.com/nkootstra/tinybouncer/main/Schemas/tinybouncer-rules.schema.json",
+  "format" : "tinybouncer-rules",
+  "formatVersion" : 1,
+  "rules" : [
+    {
+      "definition" : {
+        "action" : "allow",
+        "direction" : "outgoing",
+        "owner" : "me",
+        "ports" : [
+          "443"
+        ],
+        "priority" : "normal",
+        "process" : {
+          "codeID" : "TEAMID/com.example.browser"
+        },
+        "protocol" : "tcp",
+        "remote" : {
+          "domain" : "example.com"
+        }
+      },
+      "enabled" : true,
+      "lifetime" : "forever",
+      "notes" : "Web browsing"
+    },
+    {
+      "definition" : {
+        "action" : "deny",
+        "direction" : "both",
+        "owner" : "anyone",
+        "ports" : "any",
+        "priority" : "high",
+        "process" : "any",
+        "protocol" : "any",
+        "remote" : {
+          "ip" : "192.0.2.0/24"
+        }
+      },
+      "enabled" : false,
+      "lifetime" : {
+        "until" : "2027-01-15T08:00:00Z"
+      },
+      "notes" : ""
+    }
+  ]
+}
+```
+
+A file is read strictly: a key or value this release does not know, another `format` or a newer
+`formatVersion` refuses the whole file, naming where, such as `rules[1].definition.remote`. No
+rule is skipped, since skipping a deny rule would let its traffic through. A file holds at most
+10,000 rules. See [docs/compatibility.md](docs/compatibility.md#rules-files).
 
 ## Use with AI agents
 
