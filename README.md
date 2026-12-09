@@ -21,7 +21,9 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
 - **Agents propose, people approve what widens access.** An agent can read everything and tighten
   policy on its own, and anything that allows more traffic becomes a proposal that a person
   confirms. The Control API can add, update and remove a rule, list, read, approve and reject
-  proposals, and list the audit log of every write so far; no command or MCP tool calls those yet.
+  proposals, and list the audit log of every write so far. `tinybouncer rules add`, `rules update`
+  and `rules remove` make rule changes; no command reads or resolves proposals or the audit log
+  yet, and no MCP tool calls those yet.
   The audit log is kept in memory for now and holds the latest 10,000 entries.
 - **The audit log says who, and how sure it is.** Each entry records the caller in three tiers:
   verified by the host (kind, name, a session per connection, and the user and code signature),
@@ -127,6 +129,10 @@ ID                                    ACTION  PRIORITY  STATE     PROCESS       
 | --- | --- |
 | `tinybouncer status` | Whether the firewall is filtering, its mode, active profile, extension health and versions |
 | `tinybouncer rules list` | The rules, oldest first, with protocol, direction and ports in one column (`tcp out 443`) and `high` priority marked. Filter with `--action allow\|deny\|ask`, `--origin user\|alert\|agent\|import\|blocklist`, `--enabled` or `--disabled`; filters combine |
+| `tinybouncer rules show <id>` | Every field of one rule, with the revision that `rules update` and `rules remove` need, and the owner and lifetime the list leaves out |
+| `tinybouncer rules add --file <path>` | Add the rule in a JSON file (`-` for standard input), or propose it when it would let more traffic through |
+| `tinybouncer rules update <id> --if-revision <n>` | Change a rule: `--enable`, `--disable`, `--notes <text>`, or `--file` with a JSON `set` object; proposed when it would let more traffic through |
+| `tinybouncer rules remove <id> --if-revision <n>` | Remove a rule, or propose removing it when that would let more traffic through |
 | `tinybouncer schema` | The Control API's JSON Schema, byte for byte the committed file, or with `--rules-file` the rules file's; works without the extension |
 | `tinybouncer mcp` | The MCP server for AI agents; see [Use with AI agents](#use-with-ai-agents) |
 
@@ -155,8 +161,44 @@ Exit codes, defined in
 | 1 | Other failure |
 | 2 | Usage error |
 | 3 | Not permitted |
-| 4 | Filed as a proposal that needs a person's approval; reserved for the commands that will make changes, none of which exists yet |
+| 4 | Filed as a proposal that needs a person's approval; nothing changed yet. The answer goes to standard output, as for 0 |
 | 5 | Extension not running |
+
+### Changing rules
+
+Each change is one Control API call, and the service decides what happens to it. A change that only
+takes traffic away (adding a deny rule, disabling or removing an allow rule) is made at once. One
+that may let more traffic through is filed as a proposal that a person must approve, and the command
+exits with 4. `--why <text>` says why, for the person who reads the proposal; `--dry-run` says
+whether the change would be made or proposed, and changes nothing. `rules update` and `rules remove`
+take the revision `rules show` reports, and change nothing if the rule has changed since.
+
+`rules add` reads one JSON object: `definition`, the rule's criteria as in the Control API's schema,
+and optionally `lifetime`, `enabled` and `notes`: the keys of the `addRule` call without `call`,
+`rationale` and `dryRun`, which are the command's to give. A key this
+release does not know is refused, never skipped. Two fictional examples are in
+[`docs/examples`](docs/examples).
+
+In `tinybouncer-demo` a change lasts for one command: each run starts again from the demo policy,
+so a rule added by one command is gone by the next `rules list`. The commands below run from the
+repository root; the comment gives the exit code of the ones that do not exit with 0.
+
+```sh
+swift run --quiet tinybouncer-demo rules show 6F0C6E2A-0B1D-4B8E-9C11-000000000001
+swift run --quiet tinybouncer-demo rules add --file docs/examples/deny-ads.json --why "Fictional ad network"
+swift run --quiet tinybouncer-demo rules add --file docs/examples/allow-updater.json --dry-run
+swift run --quiet tinybouncer-demo rules add --file docs/examples/allow-updater.json  # exits 4
+swift run --quiet tinybouncer-demo rules update 6F0C6E2A-0B1D-4B8E-9C11-000000000001 --if-revision 1 --disable --why "Not used"
+swift run --quiet tinybouncer-demo rules remove 6F0C6E2A-0B1D-4B8E-9C11-000000000002 --if-revision 1  # exits 4
+```
+
+The fourth line is filed as a proposal for a person; ids and times differ on each run:
+
+```text
+Proposed: a person must approve this change before it takes effect; nothing changed yet.
+Proposal 2B1F0E57-3C1D-4D6A-9E0B-7A51C1D2E3F4 waits until 2026-12-10T09:00:00Z.
+Audit entry 8D2C4F6A-1B3E-4A5C-8D7E-9F0A1B2C3D4E.
+```
 
 ## Rules files
 

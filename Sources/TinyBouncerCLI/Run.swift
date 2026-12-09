@@ -41,8 +41,7 @@ public func run(
   }
   let output = Output(console: console, json: command.format.json || !console.isTerminal)
   do {
-    try await command.run(client: client(.cli), output: output)
-    return ExitStatus.success
+    return try await command.run(client: client(.cli), output: output)
   } catch {
     output.report(error)
     return ExitStatus.of(error)
@@ -62,11 +61,13 @@ private func report(
   return code == .validationFailure ? ExitStatus.usage : code.rawValue
 }
 
-/// A leaf command: it reads from the Control API and writes through `Output`, so the exit code
-/// and error reporting live in one place instead of in each command.
+/// A leaf command: it calls the Control API and writes through `Output`, so error reporting and
+/// the exit code of an error live in one place instead of in each command. It returns the exit
+/// code of an answer: `ExitStatus.success`, or another for an answer that is not a success, such
+/// as a change filed as a proposal.
 protocol ClientCommand: ParsableCommand {
   var format: FormatOptions { get }
-  func run(client: ControlClient, output: Output) async throws(ControlError)
+  func run(client: ControlClient, output: Output) async throws(ControlError) -> Int32
 }
 
 struct FormatOptions: ParsableArguments {
@@ -123,7 +124,9 @@ struct TinyBouncerDemo: ParsableCommand {
     abstract: "Try the tinybouncer commands on fictional demo data.",
     discussion: """
       Every answer comes from a fake Tiny Bouncer extension inside this process, serving a fixed, \
-      fictional demo policy: nothing shown is your firewall, and nothing is changed. \
+      fictional demo policy: nothing shown is your firewall, and your firewall is never changed. \
+      A change lasts for one command only: each run starts again from the demo policy, so a rule \
+      added with `rules add` is gone by the next `rules list`. \
       \(commandsDiscussion)
       """,
     version: version, subcommands: commands + [DemoMCPCommand.self])

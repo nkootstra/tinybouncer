@@ -26,6 +26,19 @@ struct Output {
     console.standardOutput(text)
   }
 
+  /// Prints `response` as JSON, or `text` for a person, for an answer the command still fails on,
+  /// such as an outcome this version does not know: the answer goes to standard output in JSON,
+  /// where a script can read it, and the text to standard error.
+  func showFailing(_ response: ControlResponse, text: @autoclosure () -> String)
+    throws(ControlError)
+  {
+    if json {
+      try show(response, text: "")
+    } else {
+      console.standardError(text())
+    }
+  }
+
   func report(_ error: ControlError) {
     if json, let encoded = Self.encode(error) {
       console.standardError(encoded)
@@ -47,8 +60,9 @@ struct Output {
   private static func sentence(for error: ControlError) -> String {
     switch error {
     case .notPermitted(let role):
-      "Not permitted: this needs the \(TerminalText.sanitized(role.shown(\.rawValue))) role and "
-        + "tinybouncer runs as an agent, so ask a person to make the change in Tiny Bouncer."
+      "Not permitted: this needs the \(TerminalText.sanitized(role.shown(\.rawValue))) role, "
+        + "which the Tiny Bouncer extension did not give this tool, so ask a person to make the "
+        + "change in Tiny Bouncer."
     case .notFound:
       "Not found: nothing has that id, so check it with `tinybouncer rules list`."
     case .alreadyExists(let ruleID):
@@ -61,7 +75,8 @@ struct Output {
       "Not pending: the proposal is \(TerminalText.sanitized(status.shown(\.rawValue))) already, "
         + "so nothing was changed."
     case .invalidRequest(let reason):
-      "Invalid request (\(TerminalText.sanitized(reason))), so check the command with --help."
+      "Invalid request (\(TerminalText.sanitized(reason, limit: 200))), so check the command "
+        + "with --help."
     case .unavailable:
       "The Tiny Bouncer extension is not running: start Tiny Bouncer."
     case .unsupportedVersion:

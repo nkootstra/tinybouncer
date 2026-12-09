@@ -1,0 +1,15 @@
+{
+  "definition" : {
+    "action" : "deny",
+    "direction" : "outgoing",
+    "owner" : "anyone",
+    "ports" : "any",
+    "priority" : "normal",
+    "process" : "any",
+    "protocol" : "any",
+    "remote" : {
+      "domain" : "ads.example.net"
+    }
+  },
+  "notes" : "Fictional ad network"
+}
