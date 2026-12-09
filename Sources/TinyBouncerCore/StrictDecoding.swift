@@ -22,6 +22,10 @@ extension KeyedDecodingContainer {
   }
 }
 
+/// The underlying error of the `DecodingError` that `refuseKeys(except:)` throws, so a reader can
+/// tell an unknown key from a bad value.
+package struct UnknownKey: Error {}
+
 extension Decoder {
   /// Throws when the object being decoded has a key outside `allowed`. Synthesized decoding drops
   /// unknown keys, which would let a caller send fields the service silently ignores.
@@ -30,7 +34,9 @@ extension Decoder {
     let container = try container(keyedBy: AnyKey.self)
     if let unknown = container.allKeys.first(where: { !names.contains($0.stringValue) }) {
       throw DecodingError.dataCorrupted(
-        .init(codingPath: codingPath + [unknown], debugDescription: "Unknown field"))
+        .init(
+          codingPath: codingPath + [unknown], debugDescription: "Unknown field",
+          underlyingError: UnknownKey()))
     }
   }
 }

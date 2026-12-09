@@ -20,7 +20,7 @@ test:
 	swift build --build-tests -j $(JOBS)
 	swift test --skip-build
 
-# Regenerates Schemas/control-api.schema.json; the same test fails `make check` when it is stale.
+# Regenerates the JSON Schemas in Schemas/; the same test fails `make check` when one is stale.
 schema:
 	swift build --build-tests -j $(JOBS)
 	TINYBOUNCER_WRITE_SCHEMA=1 swift test --skip-build --filter committedSchemaIsUpToDate

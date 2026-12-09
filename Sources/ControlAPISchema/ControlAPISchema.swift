@@ -30,6 +30,24 @@ public func controlAPISchema() -> Data {
     .serialized
 }
 
+/// The JSON Schema (draft 2020-12) of a `.tinybouncer-rules` file, in canonical bytes like
+/// `controlAPISchema()`. `Schemas/tinybouncer-rules.schema.json` holds the current output.
+///
+/// Every object in it is closed and every value listed: a reader refuses a whole file over
+/// anything it does not know.
+public func rulesFileSchema() -> Data {
+  JSONSchema.ref(RulesFile.self)
+    .described(
+      "A Tiny Bouncer rules file, format version \(RulesFile.formatVersion): rule definitions to share and import."
+    )
+    .document(defining: [
+      RulesFile.self, RulesFile.Entry.self, RulesFile.Lifetime.self, RuleDefinition.self,
+      ProcessMatch.self, OwnerMatch.self, RemoteMatch.self, PortMatch.self, ProtocolMatch.self,
+      DirectionMatch.self, RuleAction.self, RulePriority.self,
+    ])
+    .serialized
+}
+
 /// The JSON Schema of `FirewallStatus` as a document of its own, with the types it refers to under
 /// `$defs`: the output schema of the MCP server's `get_status` tool. Canonical bytes, like
 /// `controlAPISchema()`.
@@ -389,6 +407,53 @@ extension RuleLifetime: JSONSchemaDescribing {
       .enumeration(["untilQuit", "untilLogout", "forever"]),
       .closedObject(["until": .dateTime], required: ["until"]),
     ]).described("How long a rule lasts.")
+  }
+}
+
+extension RulesFile: JSONSchemaDescribing {
+  static let definitionName = "RulesFile"
+
+  static var jsonSchema: JSONSchema {
+    .closedObject(
+      [
+        "$schema": .string.described("Where this schema is published, for editors."),
+        "format": .constant(RulesFile.format),
+        "formatVersion": .constant(RulesFile.formatVersion),
+        "rules": .array(of: .ref(RulesFile.Entry.self), atMost: RulesFile.maximumRules),
+      ],
+      required: ["format", "formatVersion", "rules"]
+    ).described(
+      "Rules to share and import. Every addition to the format raises formatVersion, and a reader "
+        + "refuses the whole file over anything it does not know.")
+  }
+}
+
+extension RulesFile.Entry: JSONSchemaDescribing {
+  static let definitionName = "RulesFileEntry"
+
+  static var jsonSchema: JSONSchema {
+    .closedObject(
+      [
+        "definition": .ref(RuleDefinition.self),
+        "notes": .string,
+        "enabled": .boolean,
+        "lifetime": .ref(RulesFile.Lifetime.self),
+      ],
+      required: ["definition"]
+    ).described(
+      "One rule. Without notes, enabled or lifetime it has no notes, is enabled and lasts "
+        + "forever. The importing service decides its id, origin, author, date and profile.")
+  }
+}
+
+extension RulesFile.Lifetime: JSONSchemaDescribing {
+  static let definitionName = "RulesFileLifetime"
+
+  static var jsonSchema: JSONSchema {
+    .oneOf([
+      .enumeration(["forever"]),
+      .closedObject(["until": .dateTime], required: ["until"]),
+    ]).described("How long an imported rule lasts.")
   }
 }
 

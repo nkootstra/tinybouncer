@@ -126,16 +126,21 @@ func ruleFiltersMapOntoRuleQuery(flags: [String], expected: [Int]) async throws 
   #expect(try decode(ControlResponse.self, from: outcome.stdout) == .rules(rules))
 }
 
-private let committedSchema = URL(filePath: #filePath)
-  .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-  .appending(path: "Schemas/control-api.schema.json")
-
-/// The schema needs no extension and is byte-identical to the committed file.
-@Test(arguments: [true, false])
-func schemaPrintsTheCommittedFile(terminal: Bool) async throws {
-  let outcome = await invoke(["schema"], client: noExtension, terminal: terminal)
+/// Each schema needs no extension and is byte-identical to its committed file.
+@Test(
+  arguments: [
+    (["schema"], "Schemas/control-api.schema.json"),
+    (["schema", "--rules-file"], "Schemas/tinybouncer-rules.schema.json"),
+    (["schema", "--rules-file", "--json"], "Schemas/tinybouncer-rules.schema.json"),
+  ], [true, false])
+func schemaPrintsTheCommittedFile(command: ([String], String), terminal: Bool) async throws {
+  let (arguments, path) = command
+  let committed = URL(filePath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .appending(path: path)
+  let outcome = await invoke(arguments, client: noExtension, terminal: terminal)
   #expect(outcome.exitCode == 0)
-  #expect(Data(outcome.stdout.utf8) == (try Data(contentsOf: committedSchema)))
+  #expect(Data(outcome.stdout.utf8) == (try Data(contentsOf: committed)))
   #expect(outcome.stderr.isEmpty)
 }
 
@@ -144,7 +149,8 @@ private let helpCases: [([String], Int32, String)] = [
   (["rules", "--help"], 0, "USAGE: tinybouncer rules"),
   (["rules", "list", "--help"], 0, "--disabled"),
   (["status", "--help"], 0, "--json"),
-  (["schema", "--help"], 0, "USAGE: tinybouncer schema"),
+  (["schema", "--help"], 0, "--rules-file"),
+  (["schema", "--rules"], 2, "Usage: tinybouncer schema"),
   (["mcp", "--help"], 0, "USAGE: tinybouncer mcp"),
   (["help", "status"], 0, "USAGE: tinybouncer status"),
   (["--version"], 0, "Control API 1"),
