@@ -1,6 +1,6 @@
 import Foundation
 
-/// A rules-file value written either as a bare word (`"any"`) or as an object with one key
+/// A value written either as a bare word (`"any"`) or as an object with one key
 /// (`{"domain": "example.com"}`), the shape every multi-form rule criterion uses.
 enum WordOrTagged<Key: CodingKey & CaseIterable> {
   case word(String)
@@ -29,9 +29,9 @@ extension DecodingError {
 }
 
 /// Stores a date as an ISO 8601 UTC string with second precision, whatever the encoder's
-/// date strategy, so the rules file does not depend on who writes it. The date is cut to whole
+/// date strategy, so the JSON does not depend on who writes it. The date is cut to whole
 /// seconds when stored, so a value equals itself after a save and load.
-struct RulesFileDate: Hashable, Sendable, Codable {
+struct WholeSecondDate: Hashable, Sendable, Codable {
   let date: Date
 
   init(_ date: Date) {
@@ -41,7 +41,7 @@ struct RulesFileDate: Hashable, Sendable, Codable {
   init(from decoder: any Decoder) throws {
     let container = try decoder.singleValueContainer()
     let text = try container.decode(String.self)
-    guard let date = Date(rulesFileText: text) else {
+    guard let date = Date(iso8601Text: text) else {
       throw DecodingError.dataCorruptedError(
         in: container, debugDescription: "Not an ISO 8601 date: \(text)")
     }
@@ -50,13 +50,13 @@ struct RulesFileDate: Hashable, Sendable, Codable {
 
   func encode(to encoder: any Encoder) throws {
     var container = encoder.singleValueContainer()
-    try container.encode(date.rulesFileText)
+    try container.encode(date.iso8601Text)
   }
 }
 
 extension Date {
   /// Accepts fractional seconds too, for hand-edited files, and drops them.
-  init?(rulesFileText text: String) {
+  init?(iso8601Text text: String) {
     let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
     guard let date = (try? Date(text, strategy: .iso8601)) ?? (try? fractional.parse(text)) else {
       return nil
@@ -69,5 +69,5 @@ extension Date {
     Date(timeIntervalSinceReferenceDate: timeIntervalSinceReferenceDate.rounded(.down))
   }
 
-  var rulesFileText: String { formatted(.iso8601) }
+  var iso8601Text: String { formatted(.iso8601) }
 }

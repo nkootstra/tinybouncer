@@ -507,11 +507,8 @@
     },
     "Rule": {
       "additionalProperties": false,
-      "description": "A firewall rule, as in the .tinybouncer-rules file format.",
+      "description": "The service's record of a firewall rule: its definition and what is kept about it.",
       "properties": {
-        "action": {
-          "$ref": "#/$defs/RuleAction"
-        },
         "approved": {
           "type": "boolean"
         },
@@ -522,8 +519,8 @@
         "createdBy": {
           "type": "string"
         },
-        "direction": {
-          "$ref": "#/$defs/DirectionMatch"
+        "definition": {
+          "$ref": "#/$defs/RuleDefinition"
         },
         "enabled": {
           "type": "boolean"
@@ -541,41 +538,17 @@
         "origin": {
           "$ref": "#/$defs/RuleOrigin"
         },
-        "owner": {
-          "$ref": "#/$defs/OwnerMatch"
-        },
-        "ports": {
-          "$ref": "#/$defs/PortMatch"
-        },
-        "priority": {
-          "$ref": "#/$defs/RulePriority"
-        },
-        "process": {
-          "$ref": "#/$defs/ProcessMatch"
-        },
         "profile": {
           "type": "string"
         },
-        "protocol": {
-          "$ref": "#/$defs/ProtocolMatch"
-        },
-        "remote": {
-          "$ref": "#/$defs/RemoteMatch"
-        },
-        "via": {
-          "$ref": "#/$defs/ProcessMatch"
+        "revision": {
+          "type": "integer"
         }
       },
       "required": [
         "id",
-        "process",
-        "owner",
-        "remote",
-        "ports",
-        "protocol",
-        "direction",
-        "action",
-        "priority",
+        "revision",
+        "definition",
         "lifetime",
         "enabled",
         "approved",
@@ -594,6 +567,50 @@
         "ask"
       ],
       "type": "string"
+    },
+    "RuleDefinition": {
+      "additionalProperties": false,
+      "description": "Which connections a rule covers and what happens to them.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RuleAction"
+        },
+        "direction": {
+          "$ref": "#/$defs/DirectionMatch"
+        },
+        "owner": {
+          "$ref": "#/$defs/OwnerMatch"
+        },
+        "ports": {
+          "$ref": "#/$defs/PortMatch"
+        },
+        "priority": {
+          "$ref": "#/$defs/RulePriority"
+        },
+        "process": {
+          "$ref": "#/$defs/ProcessMatch"
+        },
+        "protocol": {
+          "$ref": "#/$defs/ProtocolMatch"
+        },
+        "remote": {
+          "$ref": "#/$defs/RemoteMatch"
+        },
+        "via": {
+          "$ref": "#/$defs/ProcessMatch"
+        }
+      },
+      "required": [
+        "process",
+        "owner",
+        "remote",
+        "ports",
+        "protocol",
+        "direction",
+        "action",
+        "priority"
+      ],
+      "type": "object"
     },
     "RuleLifetime": {
       "description": "How long a rule lasts.",

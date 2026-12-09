@@ -50,7 +50,7 @@ public enum Decision: Hashable, Sendable {
     // One pass keeping the best two, so deciding never sorts or allocates.
     var best: Rule?
     var second: Rule?
-    for rule in rules where rule.enabled && rule.approved && rule.matches(connection) {
+    for rule in rules where rule.enabled && rule.approved && rule.definition.matches(connection) {
       guard let leader = best else {
         best = rule
         continue
@@ -91,8 +91,8 @@ extension Rule {
   /// both rules share an id and tie on every other step.
   fileprivate func contest(with other: Rule) -> (step: PrecedenceStep, wins: Bool)? {
     for step in PrecedenceStep.ranked {
-      let mine = strength(at: step)
-      let theirs = other.strength(at: step)
+      let mine = definition.strength(at: step)
+      let theirs = other.definition.strength(at: step)
       if mine != theirs { return (step, mine > theirs) }
     }
     guard id != other.id else { return nil }
@@ -101,9 +101,11 @@ extension Rule {
     }
     return (.ruleID, precedes)
   }
+}
 
-  /// How strongly this rule claims a connection on one step; higher wins.
-  private func strength(at step: PrecedenceStep) -> Int {
+extension RuleDefinition {
+  /// How strongly a rule with this definition claims a connection on one step; higher wins.
+  fileprivate func strength(at step: PrecedenceStep) -> Int {
     switch step {
     case .priority: priority == .high ? 1 : 0
     case .remoteKind: remote.kindRank

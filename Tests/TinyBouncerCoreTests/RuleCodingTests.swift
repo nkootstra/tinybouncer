@@ -2,8 +2,8 @@ import Foundation
 import Testing
 import TinyBouncerCore
 
-/// The options a rules file is written with: stable key order and unescaped paths.
-private func rulesFileEncoder() -> JSONEncoder {
+/// Stable key order and unescaped paths, as the CLI prints JSON.
+private func prettyEncoder() -> JSONEncoder {
   let encoder = JSONEncoder()
   encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
   return encoder
@@ -26,18 +26,21 @@ private func decode<Value: Decodable>(_ type: Value.Type, _ json: String) throws
   try JSONDecoder().decode(type, from: Data(json.utf8))
 }
 
-@Test func fullyPopulatedRuleKeepsItsRulesFileEncoding() throws {
+/// A new rule starts at revision 1, and its criteria sit under `definition`, apart from what the
+/// service keeps about the rule.
+@Test func fullyPopulatedRuleKeepsItsEncoding() throws {
   let rule = Rule(
     id: try #require(UUID(uuidString: "6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B")),
-    process: .codeID("ABCDE12345/com.example.browser"),
-    via: .path("/usr/libexec/example-helper"),
-    owner: .me,
-    remote: .ip(try #require(IPRange("2001:db8::/32"))),
-    ports: .only([PortRange(443), try #require(PortRange(8000, through: 8100))]),
-    protocol: .tcp,
-    direction: .outgoing,
-    action: .allow,
-    priority: .high,
+    definition: RuleDefinition(
+      process: .codeID("ABCDE12345/com.example.browser"),
+      via: .path("/usr/libexec/example-helper"),
+      owner: .me,
+      remote: .ip(try #require(IPRange("2001:db8::/32"))),
+      ports: .only([PortRange(443), try #require(PortRange(8000, through: 8100))]),
+      protocol: .tcp,
+      direction: .outgoing,
+      action: .allow,
+      priority: .high),
     lifetime: .until(Date(timeIntervalSince1970: 1_800_000_000)),
     profile: "Work",
     enabled: true,
@@ -49,11 +52,29 @@ private func decode<Value: Decodable>(_ type: Value.Type, _ json: String) throws
   )
   let golden = """
     {
-      "action" : "allow",
       "approved" : false,
       "createdAt" : "2026-09-21T14:13:20Z",
       "createdBy" : "setup-assistant",
-      "direction" : "outgoing",
+      "definition" : {
+        "action" : "allow",
+        "direction" : "outgoing",
+        "owner" : "me",
+        "ports" : [
+          "443",
+          "8000-8100"
+        ],
+        "priority" : "high",
+        "process" : {
+          "codeID" : "ABCDE12345/com.example.browser"
+        },
+        "protocol" : "tcp",
+        "remote" : {
+          "ip" : "2001:db8::/32"
+        },
+        "via" : {
+          "path" : "/usr/libexec/example-helper"
+        }
+      },
       "enabled" : true,
       "id" : "6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B",
       "lifetime" : {
@@ -61,31 +82,16 @@ private func decode<Value: Decodable>(_ type: Value.Type, _ json: String) throws
       },
       "notes" : "Proposed during setup",
       "origin" : "agent",
-      "owner" : "me",
-      "ports" : [
-        "443",
-        "8000-8100"
-      ],
-      "priority" : "high",
-      "process" : {
-        "codeID" : "ABCDE12345/com.example.browser"
-      },
       "profile" : "Work",
-      "protocol" : "tcp",
-      "remote" : {
-        "ip" : "2001:db8::/32"
-      },
-      "via" : {
-        "path" : "/usr/libexec/example-helper"
-      }
+      "revision" : 1
     }
     """
-  let encoded = String(decoding: try rulesFileEncoder().encode(rule), as: UTF8.self)
+  let encoded = String(decoding: try prettyEncoder().encode(rule), as: UTF8.self)
   #expect(encoded == golden)
   #expect(try decode(Rule.self, golden) == rule)
 }
 
-@Test func everyCriterionKeepsItsRulesFileSpelling() throws {
+@Test func everyCriterionKeepsItsSpelling() throws {
   let address = try #require(IPRange("192.0.2.7"))
   let ports = PortMatch.only([PortRange(22), PortRange(81), PortRange(80), PortRange(80)])
   let lifetimes: [RuleLifetime] = [.once, .untilQuit, .untilLogout, .forever]
@@ -119,7 +125,7 @@ private func expectRoundTrip(_ original: Rule) throws {
   #expect(try JSONDecoder().decode(Rule.self, from: try JSONEncoder().encode(original)) == original)
 }
 
-/// The file keeps whole seconds, so a rule holds whole seconds too: otherwise it would differ from
+/// JSON keeps whole seconds, so a rule holds whole seconds too: otherwise it would differ from
 /// itself after a save and load, and rules made in the same second would not sort by id.
 @Test(arguments: [
   rule(createdAt: Date(timeIntervalSince1970: 1_790_000_000.5)),
@@ -132,7 +138,7 @@ func ruleWithFractionalSecondsSurvivesARoundTrip(original: Rule) throws {
   try expectRoundTrip(original)
 }
 
-/// Hand-edited files may carry fractional seconds; they are dropped on load for the same reason.
+/// Hand-written JSON may carry fractional seconds; they are dropped on load for the same reason.
 @Test(arguments: [("14:13:20Z", "14:13:20.75Z"), ("08:00:00Z", "08:00:00.75Z")])
 func ruleLoadedWithFractionalSecondsSurvivesARoundTrip(original: String, replacement: String)
   throws
@@ -142,8 +148,8 @@ func ruleLoadedWithFractionalSecondsSurvivesARoundTrip(original: String, replace
   try expectRoundTrip(try decode(Rule.self, edited))
 }
 
-/// A rules file comes from imports, agents and blocklists, so malformed values must fail to
-/// decode rather than trap or be read as something else.
+/// Rules come from imports, agents and blocklists, so malformed values must fail to decode rather
+/// than trap or be read as something else.
 @Test(arguments: [
   #"{"lifetime":"someday"}"#,
   #"{"lifetime":{"until":"next week"}}"#,
@@ -169,27 +175,31 @@ func ruleLoadedWithFractionalSecondsSurvivesARoundTrip(original: String, replace
   #"{"remote":{"domain":"\#(String(repeating: "a", count: 64)).com"}}"#,
   #"{"remote":{"host":"\#(longestName)a"}}"#,
 ])
-func rejectsMalformedRulesFileValues(json: String) {
+func rejectsMalformedRuleValues(json: String) {
   #expect(throws: DecodingError.self) { try decode(RuleFields.self, json) }
 }
 
 private let plainRuleJSON = """
-  {"action":"deny","approved":true,"createdAt":"2026-09-21T14:13:20Z","createdBy":"test",\
-  "direction":"both","enabled":true,"id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B",\
-  "lifetime":{"until":"2027-01-15T08:00:00Z"},"notes":"","origin":"user","owner":"anyone",\
-  "ports":"any","priority":"normal","process":{"codeID":"ABCDE12345/com.example.browser"},\
-  "protocol":"any","remote":{"domain":"example.com"}}
+  {"approved":true,"createdAt":"2026-09-21T14:13:20Z","createdBy":"test",\
+  "definition":{"action":"deny","direction":"both","owner":"anyone","ports":"any",\
+  "priority":"normal","process":{"codeID":"ABCDE12345/com.example.browser"},"protocol":"any",\
+  "remote":{"domain":"example.com"}},"enabled":true,"id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B",\
+  "lifetime":{"until":"2027-01-15T08:00:00Z"},"notes":"","origin":"user","revision":1}
   """
 
 /// An unknown key is refused wherever it sits: a misspelled optional key such as `vai` would
-/// otherwise drop the restriction it was meant to add and make the rule broader.
+/// otherwise drop the restriction it was meant to add and make the rule broader. Criteria belong
+/// in the definition and record fields beside it, so either one in the other's place is unknown.
 @Test(arguments: [
   (#""remote":{"domain":"example.com"}"#, #""remote":{"domain":"example.com","evil":1}"#),
-  (#""notes":"""#, #""notes":"","vai":{"codeID":"ABCDE12345/com.example.helper"}"#),
+  (#""protocol":"any""#, #""protocol":"any","vai":{"codeID":"ABCDE12345/com.example.helper"}"#),
   (#""notes":"""#, #""notes":"","profle":"Work""#),
   (#""notes":"""#, #""notes":"","evil":1"#),
+  (#""protocol":"any""#, #""protocol":"any","evil":1"#),
   (#""process":{"codeID""#, #""process":{"evil":1,"codeID""#),
   (#""lifetime":{"until""#, #""lifetime":{"evil":1,"until""#),
+  (#""notes":"""#, #""notes":"","via":{"codeID":"ABCDE12345/com.example.helper"}"#),
+  (#""protocol":"any""#, #""protocol":"any","profile":"Work""#),
 ])
 func rejectsUnknownKeysInARule(original: String, replacement: String) throws {
   _ = try decode(Rule.self, plainRuleJSON)

@@ -24,8 +24,10 @@ func rule(
   createdAt: Date = Date(timeIntervalSince1970: 1_790_000_000)
 ) -> Rule {
   Rule(
-    id: id, process: process, via: via, owner: owner, remote: remote, ports: ports,
-    protocol: `protocol`, direction: direction, action: action, priority: priority,
+    id: id,
+    definition: RuleDefinition(
+      process: process, via: via, owner: owner, remote: remote, ports: ports,
+      protocol: `protocol`, direction: direction, action: action, priority: priority),
     lifetime: lifetime, enabled: enabled, approved: approved, origin: .user, createdBy: "test",
     createdAt: createdAt)
 }
