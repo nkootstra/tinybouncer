@@ -125,7 +125,12 @@ extension exists, from the connecting process; until then only the fake extensio
 come from the caller, so clients escape it before showing it, and the types' descriptions leave
 those strings out.
 
+`tinybouncer audit` keeps the tiers apart too: the claim has its own column, headed `CLAIMS TO
+BE`, and `--verbose` shows each tier under its own heading (`Verified`, `Observed (best effort)`,
+`Claimed`).
+
 Tests: `claimedInfoNeverChangesADecision` in `ClaimedClientTests.swift`;
+`theClaimIsLabelledAsOne` in `AuditTests.swift`;
 `everyWriteOutcomeIsRecordedOnce` in `AuditTests.swift`; `descriptionsWithholdCallerStrings` in
 `EnvelopeTests.swift`; `requestsCarryWhatTheHarnessClaimed` in `MCPContractTests.swift`.
 
@@ -200,6 +205,7 @@ A client finds the calls a service supports with `getCapabilities` instead of co
 | Unknown `effect` of a dry run | Exit 0; the text shows `unknown: <JSON>`, escaped | No tool makes changes yet |
 | Unknown `status` of a proposal | Exit 0; the table shows `unknown: <JSON>`, escaped | No tool reads proposals yet |
 | A change in a proposal it cannot read | Exit 0; shown as `unknown change` with its JSON, escaped, listed first; `proposals approve` refuses the proposal, exit 1, without approving it | No tool reads proposals yet |
+| Unknown `role`, `action` or `result` of an audit entry, or `kind` of its caller | Exit 0; shown as `unknown: <JSON>`, escaped | No tool reads the audit log yet |
 | An answer it cannot read at all | Exit 1, `undecodableAnswer` | Tool error `undecodableAnswer` |
 | A refusal of this API version | Exit 1, `unsupportedVersion` | Tool error `unsupportedVersion` |
 
@@ -210,7 +216,8 @@ that sent `undecodableAnswer` would be read as `unrecognized`.
 Tests: `answersFromANewerServiceAreHandledAsDocumented`, `jsonOutputPassesUnknownValuesOnAsReceived`
 and `controlErrorsMapToExitCodes` in `CLITests.swift`, `writeOutcomesOnATerminal` and
 `writeOutcomesAsJSON` in `RuleWriteTests.swift`, `everyKindOfChangeIsShownInFull`,
-`approveRefusesWhatItCannotShow` and `hostileProposalTextIsEscaped` in `ProposalTests.swift`; `valuesFromANewerServiceAreMarkedUnknown` and
+`approveRefusesWhatItCannotShow` and `hostileProposalTextIsEscaped` in `ProposalTests.swift`,
+`hostileAuditTextIsEscaped` in `AuditTests.swift`; `valuesFromANewerServiceAreMarkedUnknown` and
 `controlErrorsAreToolErrors` in `MCPContractTests.swift`.
 
 ## Keeping the schema honest

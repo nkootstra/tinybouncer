@@ -95,7 +95,8 @@ public enum CommandLineTool: Sendable {
 }
 
 private let commands: [any ParsableCommand.Type] = [
-  StatusCommand.self, RulesCommand.self, ProposalsCommand.self, SchemaCommand.self,
+  StatusCommand.self, RulesCommand.self, ProposalsCommand.self, AuditCommand.self,
+  SchemaCommand.self,
 ]
 
 private let version = "\(ControlClient.toolVersion) (Control API \(apiVersion))"
