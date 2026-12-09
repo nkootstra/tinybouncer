@@ -13,8 +13,8 @@ enum ExitStatus {
     switch error {
     case .notPermitted: 3
     case .unavailable: 5
-    case .notFound, .alreadyExists, .tooManyProposals, .invalidRequest, .unsupportedVersion,
-      .unsupportedCall, .unrecognized, .undecodableAnswer:
+    case .notFound, .alreadyExists, .tooManyProposals, .notPending, .invalidRequest,
+      .unsupportedVersion, .unsupportedCall, .unrecognized, .undecodableAnswer:
       failure
     }
   }

@@ -214,3 +214,15 @@ extension ChangeOutcome: Codable {
     try container.encodeIfPresent(proposal, forKey: .proposal)
   }
 }
+
+/// A proposal after a person approved or rejected it, with the rules approving it added, in the
+/// order of its changes; none when it was rejected. Fields this version does not know are ignored.
+public struct ProposalResolution: Hashable, Sendable, Codable {
+  public var proposal: Proposal
+  public var rules: [Rule]
+
+  public init(proposal: Proposal, rules: [Rule]) {
+    self.proposal = proposal
+    self.rules = rules
+  }
+}

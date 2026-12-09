@@ -17,6 +17,9 @@ public enum ControlError: Error, Hashable, Sendable {
   /// As many proposals as the service keeps are waiting for a person, so no more can be filed
   /// until one is approved, rejected or expires.
   case tooManyProposals
+  /// The proposal is no longer waiting for a person: it was approved, rejected or expired, as
+  /// `status` says. A newer service may name a status this version does not know.
+  case notPending(status: Open<ProposalStatus>)
   /// The request could not be read or its parameters make no sense.
   case invalidRequest(reason: String)
   /// The system extension that serves the Control API is not running.
@@ -40,12 +43,12 @@ extension ControlError: Codable {
   /// The codes a service sends. Visible to the package so the schema module builds one branch per
   /// code.
   package enum Code: String, Codable, CaseIterable {
-    case notPermitted, notFound, alreadyExists, tooManyProposals, invalidRequest, unavailable
-    case unsupportedVersion, unsupportedCall
+    case notPermitted, notFound, alreadyExists, tooManyProposals, notPending, invalidRequest
+    case unavailable, unsupportedVersion, unsupportedCall
   }
 
   private enum CodingKeys: String, CodingKey {
-    case code, requiredRole, ruleID, reason, requested, supported, call
+    case code, requiredRole, ruleID, status, reason, requested, supported, call
   }
 
   // So `--json` can report a client's own failure in the same form; a service that sent it would
@@ -73,6 +76,8 @@ extension ControlError: Codable {
       self = .alreadyExists(ruleID: try container.decode(UUID.self, forKey: .ruleID))
     case .tooManyProposals:
       self = .tooManyProposals
+    case .notPending:
+      self = .notPending(status: try container.decode(Open<ProposalStatus>.self, forKey: .status))
     case .invalidRequest:
       self = .invalidRequest(reason: try container.decode(String.self, forKey: .reason))
     case .unavailable:
@@ -99,6 +104,9 @@ extension ControlError: Codable {
       try container.encode(ruleID, forKey: .ruleID)
     case .tooManyProposals:
       try container.encode(Code.tooManyProposals, forKey: .code)
+    case .notPending(let status):
+      try container.encode(Code.notPending, forKey: .code)
+      try container.encode(status, forKey: .status)
     case .invalidRequest(let reason):
       try container.encode(Code.invalidRequest, forKey: .code)
       try container.encode(reason, forKey: .reason)

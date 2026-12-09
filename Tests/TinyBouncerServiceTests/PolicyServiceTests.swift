@@ -19,6 +19,8 @@ private func sampleRequest(for call: ControlCall) -> ControlRequest {
   case .addRule: .addRule(NewRule(definition: sampleDefinition(action: .deny)))
   case .listProposals: .listProposals(ProposalQuery())
   case .getProposal: .getProposal(id: UUID())
+  case .approveProposal: .approveProposal(id: UUID())
+  case .rejectProposal: .rejectProposal(id: UUID())
   }
 }
 
@@ -43,7 +45,7 @@ private func send(_ request: ControlRequest, as role: CallerRole) async throws -
 }
 
 /// The expectation is computed from each call's minimum role, so a reader is refused `addRule`
-/// here before the service looks at the rule.
+/// and an agent `approveProposal` here before the service looks at what they name.
 @Test(arguments: ControlCall.allCases, CallerRole.allCases)
 func serviceAnswersExactlyTheRolesACallPermits(call: ControlCall, role: CallerRole) async throws {
   let result = try await send(sampleRequest(for: call), as: role)

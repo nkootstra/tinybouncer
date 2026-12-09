@@ -87,6 +87,25 @@ public struct ControlClient: Sendable {
     return proposal
   }
 
+  /// Makes every change of the pending proposal `id`, or none, and returns it with the rules it
+  /// added. Throws `ControlError.notPending` when it was already approved, rejected or expired,
+  /// and the error of a change that cannot be made, such as `alreadyExists`, leaving it pending.
+  public func approveProposal(id: UUID) async throws(ControlError) -> ProposalResolution {
+    guard case .resolution(let resolution) = try await send(.approveProposal(id: id)) else {
+      throw .undecodableAnswer
+    }
+    return resolution
+  }
+
+  /// Closes the pending proposal `id` without changing anything. Throws `ControlError.notPending`
+  /// when it was already approved, rejected or expired.
+  public func rejectProposal(id: UUID) async throws(ControlError) -> ProposalResolution {
+    guard case .resolution(let resolution) = try await send(.rejectProposal(id: id)) else {
+      throw .undecodableAnswer
+    }
+    return resolution
+  }
+
   /// Each call reads its own answer, so an answer one call cannot read, such as a rule with a
   /// criterion from a later release, fails that call and leaves the others working. The client
   /// cannot trust the service more than the service trusts it: an answer that is not an envelope,

@@ -128,6 +128,7 @@ private let golden = URL(filePath: #filePath).deletingLastPathComponent()
     "alreadyExists", "6F0C6E2A-0B1D-4B8E-9C11-000000000042"
   ),
   (.tooManyProposals, "tooManyProposals", "approve or reject some"),
+  (.notPending(status: .known(.approved)), "notPending", "proposal is approved already"),
   (.notFound, "notFound", "nothing has that id"),
   (.invalidRequest(reason: "Unknown field"), "invalidRequest", "Unknown field"),
   (.unsupportedVersion(requested: 2, supported: [1]), "unsupportedVersion", "Control API versions"),
