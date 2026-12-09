@@ -60,6 +60,14 @@ struct JSONSchema: Sendable {
     return schema
   }
 
+  /// An integer from `minimum` to `maximum`, both included.
+  static func integer(from minimum: Int, to maximum: Int) -> JSONSchema {
+    var schema = integer
+    schema.keywords["minimum"] = .integer(minimum)
+    schema.keywords["maximum"] = .integer(maximum)
+    return schema
+  }
+
   static func constant(_ value: String) -> JSONSchema {
     JSONSchema(["const": .string(value)])
   }

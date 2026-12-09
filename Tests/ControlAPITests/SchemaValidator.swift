@@ -92,8 +92,8 @@ struct Validation {
 struct SchemaValidator {
   private static let keywords: Set<String> = [
     "$schema", "$defs", "$ref", "description", "type", "properties", "required",
-    "additionalProperties", "items", "maxItems", "maxLength", "enum", "const", "oneOf", "anyOf",
-    "format",
+    "additionalProperties", "items", "maxItems", "maxLength", "minimum", "maximum", "enum", "const",
+    "oneOf", "anyOf", "format",
   ]
 
   private let root: [String: JSON]
@@ -235,6 +235,14 @@ struct SchemaValidator {
     if case .string(let text) = instance, case .integer(let maximum)? = keywords["maxLength"] {
       guard text.unicodeScalars.count <= maximum else {
         throw fail("expected at most \(maximum) characters")
+      }
+    }
+    if case .integer(let number) = instance {
+      if case .integer(let minimum)? = keywords["minimum"], number < minimum {
+        throw fail("expected at least \(minimum)")
+      }
+      if case .integer(let maximum)? = keywords["maximum"], number > maximum {
+        throw fail("expected at most \(maximum)")
       }
     }
     if case .array(let elements) = instance, case .integer(let maximum)? = keywords["maxItems"] {

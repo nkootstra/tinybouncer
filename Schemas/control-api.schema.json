@@ -1,5 +1,113 @@
 {
   "$defs": {
+    "AuditAction": {
+      "description": "What a recorded write was.",
+      "enum": [
+        "addRule",
+        "removeRule",
+        "updateRule",
+        "approveProposal",
+        "rejectProposal",
+        "expireProposal"
+      ],
+      "type": "string"
+    },
+    "AuditEntry": {
+      "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed. No role for what the service did on its own.",
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuditAction"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "actor": {
+          "type": "string"
+        },
+        "after": {
+          "$ref": "#/$defs/Rule"
+        },
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "before": {
+          "$ref": "#/$defs/Rule"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "proposalID": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuditResult"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "role": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Role"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "ruleID": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "at",
+        "actor",
+        "action",
+        "result"
+      ],
+      "type": "object"
+    },
+    "AuditQuery": {
+      "additionalProperties": false,
+      "description": "Only audit entries at or after since and by actor, newest first, at most limit of them: 100 unless given, from 1 to 1000.",
+      "properties": {
+        "actor": {
+          "type": "string"
+        },
+        "limit": {
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "since": {
+          "format": "date-time",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "AuditResult": {
+      "description": "What came of a recorded write.",
+      "enum": [
+        "applied",
+        "proposed",
+        "refused"
+      ],
+      "type": "string"
+    },
     "Call": {
       "description": "The name of a Control API call.",
       "enum": [
@@ -14,7 +122,8 @@
         "listProposals",
         "getProposal",
         "approveProposal",
-        "rejectProposal"
+        "rejectProposal",
+        "listAudit"
       ],
       "type": "string"
     },
@@ -51,6 +160,10 @@
     "ChangeOutcome": {
       "description": "What the service did with a requested change: the rule when applied, the proposal when proposed, the effect for a dry run.",
       "properties": {
+        "auditID": {
+          "format": "uuid",
+          "type": "string"
+        },
         "effect": {
           "anyOf": [
             {
@@ -544,6 +657,10 @@
     "ProposalResolution": {
       "description": "A proposal after a person approved or rejected it, and the rule each change acted on.",
       "properties": {
+        "auditID": {
+          "format": "uuid",
+          "type": "string"
+        },
         "proposal": {
           "$ref": "#/$defs/Proposal"
         },
@@ -860,6 +977,21 @@
             "id"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "listAudit"
+            },
+            "query": {
+              "$ref": "#/$defs/AuditQuery"
+            }
+          },
+          "required": [
+            "call"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -985,6 +1117,20 @@
           },
           "required": [
             "resolution"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "audit": {
+              "items": {
+                "$ref": "#/$defs/AuditEntry"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "audit"
           ],
           "type": "object"
         }

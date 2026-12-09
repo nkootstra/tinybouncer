@@ -15,11 +15,11 @@ private let closedDefinitions: Set<String> = [
   // A change is closed like a rule definition; where a proposal holds one, any value is kept.
   "PolicyChange", "ChangeStatus", "ChangeEffect", "ProposalStatus", "ProposalQuery",
   // Toward the service in a request, and part of a change in a proposal.
-  "RuleUpdate",
+  "RuleUpdate", "AuditQuery", "AuditAction", "AuditResult",
 ]
 private let openDefinitions: Set<String> = [
   "ResponseEnvelope", "Response", "ControlError", "Status", "Version", "Capabilities", "Rule",
-  "ChangeOutcome", "Proposal", "ProposalResolution",
+  "ChangeOutcome", "Proposal", "ProposalResolution", "AuditEntry",
 ]
 
 private func definitions() throws -> [String: JSON] {
@@ -246,6 +246,10 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
   case .success(.proposals(let proposals)): proposals.contains(where: \.carriesUnknown)
   case .success(.proposal(let proposal)): proposal.carriesUnknown
   case .success(.resolution(let resolution)): resolution.proposal.carriesUnknown
+  case .success(.audit(let entries)):
+    entries.contains {
+      $0.action.isUnknown || $0.result.isUnknown || $0.role?.isUnknown == true
+    }
   case .failure(.notPending(let status)): status.isUnknown
   case .failure(.notPermitted(let role)): role.isUnknown
   case .failure(.unrecognized): true

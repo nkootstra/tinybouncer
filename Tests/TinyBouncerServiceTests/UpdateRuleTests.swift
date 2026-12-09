@@ -30,7 +30,7 @@ func appliedUpdatesRaiseTheRevisionAndKeepTheProvenance(role: CallerRole) async 
     try await service.send(
       .updateRule(id: rule.id, ifRevision: 3, set: RuleUpdate(enabled: false)),
       as: Caller(role: role, name: "caller-\(role)"))
-      == .success(.change(.applied(expected))))
+      == .success(.change(.applied(expected, auditID: TestIDs.id(1)))))
   #expect(try await service.rules() == [expected])
 }
 
@@ -48,7 +48,7 @@ func appliedUpdatesRaiseTheRevisionAndKeepTheProvenance(role: CallerRole) async 
     origin: .user, notes: "Rewritten", createdBy: "person", createdAt: createdAt)
   #expect(
     try await service.send(.updateRule(id: rule.id, ifRevision: 3, set: set), as: .editor)
-      == .success(.change(.applied(expected))))
+      == .success(.change(.applied(expected, auditID: TestIDs.id(1)))))
 }
 
 /// A widening update from an agent is filed as a proposal holding exactly the keys it set, and the
@@ -68,7 +68,7 @@ func appliedUpdatesRaiseTheRevisionAndKeepTheProvenance(role: CallerRole) async 
             Proposal(
               id: TestIDs.id(1), changes: [change], rationale: "Needed",
               requestedBy: "example-agent", status: .pending, createdAt: createdAt,
-              expiresAt: expiresAt)))))
+              expiresAt: expiresAt), auditID: TestIDs.id(2)))))
   #expect(try await service.rules() == [rule])
 
   guard

@@ -58,7 +58,7 @@ public actor PolicyService {
     }
     // One reading of the clock per request, so everything it makes or expires agrees on the time.
     let now = now()
-    state.expireProposals(at: now)
+    state.expireProposals(at: now, newID: newID)
     return answer(request, from: caller, at: now)
   }
 
@@ -108,6 +108,8 @@ public actor PolicyService {
       resolveProposal(id, approve: true, by: caller, at: now).map(ControlResponse.resolution)
     case .rejectProposal(let id):
       resolveProposal(id, approve: false, by: caller, at: now).map(ControlResponse.resolution)
+    case .listAudit(let query):
+      listAudit(query)
     }
   }
 
@@ -119,15 +121,16 @@ public actor PolicyService {
   private func resolveProposal(_ id: UUID, approve: Bool, by caller: Caller, at now: Date)
     -> Result<ProposalResolution, ControlError>
   {
-    guard let index = state.proposals.firstIndex(where: { $0.id == id }) else {
+    guard let record = state.proposals.first(where: { $0.id == id }) else {
       return .failure(.notFound)
     }
-    let record = state.proposals[index]
     guard record.status == .pending else {
       return .failure(.notPending(status: .known(record.status)))
     }
-    var touched: [Rule] = []
-    if approve {
+    do {
+      guard approve else {
+        return .success(try state.reject(id, by: caller, at: now, newID: newID))
+      }
       var authorized: [AuthorizedChange] = []
       for change in record.changes {
         switch authorize(change, authority: caller.role, requester: record.requester, on: state) {
@@ -137,16 +140,11 @@ public actor PolicyService {
         case .refuse(let role): return .failure(.notPermitted(requiredRole: .known(role)))
         }
       }
-      do {
-        touched = try state.apply(authorized, at: now, newID: newID)
-      } catch {
-        return .failure(error)
-      }
+      return .success(
+        try state.approve(id, authorized: authorized, by: caller, at: now, newID: newID))
+    } catch {
+      return .failure(error)
     }
-    state.proposals[index].status = approve ? .approved : .rejected
-    state.proposals[index].resolvedBy = caller.name
-    state.proposals[index].resolvedAt = now.wholeSeconds
-    return .success(ProposalResolution(proposal: state.proposals[index].proposal, rules: touched))
   }
 
   /// Makes the change or files it as a proposal, as the gate decides; a dry run stops short of
@@ -171,15 +169,19 @@ public actor PolicyService {
     }
     switch authorize(change, authority: caller.role, requester: caller, on: state) {
     case .refuse(let role):
+      // Unreachable while every write needs agent and the gate refuses only below it; recorded,
+      // as every refusal of the gate is, should that change.
+      if !dryRun { state.recordRefusal(of: change, by: caller, at: now, newID: newID) }
       return .failure(.notPermitted(requiredRole: .known(role)))
     case .apply(let authorized):
       if dryRun { return .success(.wouldApply(effect(of: change, on: state))) }
       do {
         // One change acts on exactly one rule; answering beats crashing if that ever changes.
-        guard let rule = try state.apply([authorized], at: now, newID: newID).first else {
+        let applied = try state.apply([authorized], by: caller, at: now, newID: newID)
+        guard let rule = applied.rules.first, let auditID = applied.auditIDs.first else {
           return .failure(.unavailable)
         }
-        return .success(.applied(rule))
+        return .success(.applied(rule, auditID: auditID))
       } catch {
         return .failure(error)
       }
@@ -189,12 +191,26 @@ public actor PolicyService {
         return .failure(.tooManyProposals)
       }
       if dryRun { return .success(.wouldPropose(effect(of: change, on: state))) }
-      let record = ProposalRecord(
-        id: newID(), changes: [change], rationale: rationale, requester: caller, createdAt: now,
-        expiresAt: now.wholeSeconds + Proposal.lifetime)
-      state.proposals.append(record)
-      return .success(.proposed(record.proposal))
+      let filed = state.file(change, rationale: rationale, by: caller, at: now, newID: newID)
+      return .success(.proposed(filed.proposal.proposal, auditID: filed.auditID))
     }
+  }
+
+  /// Newest first: the reverse of the order entries were recorded in, which a clock set back cannot
+  /// disturb.
+  private func listAudit(_ query: AuditQuery) -> Result<ControlResponse, ControlError> {
+    let limit = query.limit ?? AuditQuery.defaultLimit
+    guard (1...AuditQuery.maximumLimit).contains(limit) else {
+      return .failure(
+        .invalidRequest(reason: "limit must be from 1 to \(AuditQuery.maximumLimit)"))
+    }
+    return .success(
+      .audit(
+        Array(
+          state.audit.reversed().lazy.filter { entry in
+            (query.since.map { entry.at >= $0 } ?? true)
+              && (query.actor.map { entry.actor == $0 } ?? true)
+          }.prefix(limit))))
   }
 
   /// `invalidRequest` when `text` holds more than `maximum` Unicode scalars, the unit JSON Schema's

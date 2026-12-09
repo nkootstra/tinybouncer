@@ -40,7 +40,10 @@ no system extension, and the parts marked "planned" do not exist.
   and only the `AuthorizedChange` it returns, which nothing else can make, reaches
   `PolicyState.apply`, the only code that changes the rules. `PolicyState` also keeps each
   proposal as a `ProposalRecord` with the caller that asked, whose role decides the provenance of
-  the rules approving it makes. The system extension will wrap it. No OS networking or XPC
+  the rules approving it makes, and the audit log: `apply`, `file`, `approve`, `reject`,
+  `expireProposals` and `recordRefusal` append the entries for what they do in the same step,
+  and nothing else changes the rules or a proposal's status. In memory for now, the newest
+  10,000 entries. The system extension will wrap it. No OS networking or XPC
   imports; builds on macOS and Linux.
 - TinyBouncerClient (`Sources/TinyBouncerClient`): `ControlClient`, the typed client shared by
   the CLI and MCP server, sending envelopes through a `ControlTransport`. `ControlClient.system()`
@@ -159,6 +162,13 @@ no system extension, and the parts marked "planned" do not exist.
   only on a pending proposal, else `notPending`; approval runs every change through the gate
   again on the approver's authority with the requester's provenance and makes all or none, and a
   change that cannot be made leaves the proposal pending: `ProposalResolveTests.swift`
+- Audit log: `AuditEntry` and `AuditQuery` in `Sources/ControlAPI/Audit.swift`; recording in
+  `PolicyState`, `listAudit` (newest first in the order recorded, 100 by default, 1 to 1,000) in
+  `PolicyService.swift`. A change made, filed or refused by the gate, and a proposal approved
+  (one entry per change), rejected or expired (actor `service`, no role) is recorded; dry runs,
+  reads and requests refused before the gate are not. The answers to writes name their entry as
+  `auditID`. Guarded by `AuditTests.swift`, which drives every write call and outcome and counts
+  the entries each adds
 - Client behaviour, that the system client is unavailable, and the caller the fake sees for each
   caller kind: `Sources/TinyBouncerClient` and `Sources/FakeExtension`, guarded by
   `Tests/TinyBouncerClientTests`

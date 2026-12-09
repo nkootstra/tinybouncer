@@ -14,7 +14,8 @@ less than its sender meant.
 - An unknown field, or an unknown value in a known field, is `invalidRequest`. So is an explicit
   `null` for a field that may be left out, such as `query` or a criterion in it: leaving the field
   out is the only way to say it is not set. A `listProposals` query names only statuses this
-  version knows.
+  version knows. A `listAudit` query names only `since`, `actor` and `limit`, and a limit outside
+  1 to 1,000 is `invalidRequest`.
 - An unknown call is `{"code": "unsupportedCall", "call": "…"}`, with the name cut to 64 Unicode
   scalars. The service reads the call name before anything else, so an unknown call is never
   reported as a malformed request.
@@ -31,10 +32,12 @@ less than its sender meant.
   more is `invalidRequest`, checked after the caller's role, and the schema states the same caps
   as `maxLength`.
 
-Tests: `requestsWithUnknownOrMissingFieldsAreRefused`, `unknownCallsAreUnsupported` and
-`addRuleRefusesWhatACallerMayNotSay`, `removeRuleRefusesWhatACallerMayNotSay` and
-`updateRuleRefusesWhatACallerMayNotSay` in `RequestCodingTests.swift`; `longTextIsRefusedAtTheCap`
-in `AddRuleTests.swift` and `schemaCapsWhatTheServiceCaps` in `SchemaTests.swift`;
+Tests: `requestsWithUnknownOrMissingFieldsAreRefused`, `listAuditRefusesWhatItDoesNotKnow`,
+`unknownCallsAreUnsupported`, `addRuleRefusesWhatACallerMayNotSay`,
+`removeRuleRefusesWhatACallerMayNotSay` and `updateRuleRefusesWhatACallerMayNotSay` in
+`RequestCodingTests.swift`; `longTextIsRefusedAtTheCap`
+in `AddRuleTests.swift`, `schemaCapsWhatTheServiceCaps` and `schemaBoundsTheAuditLimit` in
+`SchemaTests.swift`;
 `malformedRequestEnvelopesAreRefused` and `requestForAnotherAPIVersionIsUnsupported` in
 `EnvelopeTests.swift`;
 `hostileRequestsGetAnErrorEnvelope` in `PolicyServiceTests.swift`; `noRequestCarriesARuleRecord`
@@ -45,15 +48,18 @@ in `CompatibilityTests.swift`.
 A client reads an answer from a newer service as far as it can.
 
 - Fields it does not know are ignored: in the response envelope, the response, every error, the
-  status, the version, the capabilities, a rule record, the outcome of a change, a proposal and
-  the resolution of one.
+  status, the version, the capabilities, a rule record, the outcome of a change, a proposal, the
+  resolution of one and an audit entry. The `auditID` of an outcome or a resolution is such a
+  field: a client reads an answer without it, from an older service, as it reads one with it.
 - A status's `filter`, `mode` and `extensionHealth`, the `requiredRole` of `notPermitted`, the
-  `status` of `notPending`, the `status` and `effect` of a change's outcome, and a proposal's
-  `status` and each of its `changes` are `Open` values: a value the client does not know, or a
+  `status` of `notPending`, the `status` and `effect` of a change's outcome, a proposal's
+  `status` and each of its `changes`, and the `role`, `action` and `result` of an audit entry are
+  `Open` values: a value the client does not know, or a
   known kind of value it cannot read, is kept as `unknown` with the JSON as it came, and is
   written back unchanged.
-- A newer service adds values to `mode`, `extensionHealth`, `requiredRole` and the `status` and
-  `effect` of an outcome, a proposal or `notPending`; it does not change their type. An unknown
+- A newer service adds values to `mode`, `extensionHealth`, `requiredRole`, the `status` and
+  `effect` of an outcome, a proposal or `notPending`, and an audit entry's `role`, `action` and
+  `result`; it does not change their type. An unknown
   value there must be a string. A status whose `mode` or `extensionHealth` is a number, object,
   array, boolean or null cannot be read, and the call fails with `undecodableAnswer`; a
   `notPermitted` error whose `requiredRole`, or a `notPending` error whose `status`, is not a
@@ -64,8 +70,8 @@ A client reads an answer from a newer service as far as it can.
   at a string place is `{"type": "string"}`, an unknown `filter` or change is `{}`.
 - An error code the client does not know, or a known one whose details it cannot read, becomes
   `unrecognized` with that code. The codes are `notPermitted`, `notFound`, `alreadyExists`,
-  `revisionConflict`, `tooManyProposals`, `notPending`, `invalidRequest`, `unavailable`, `unsupportedVersion` and
-  `unsupportedCall`. A change that needs a person is not an error: it is an answer whose
+  `revisionConflict`, `tooManyProposals`, `notPending`, `invalidRequest`, `unavailable`,
+  `unsupportedVersion` and `unsupportedCall`. A change that needs a person is not an error: it is an answer whose
   `status` is `proposed`.
 - Call names in `getCapabilities` that the client does not know are skipped.
 - A client reads the error of an envelope before it checks the envelope's version, so a newer

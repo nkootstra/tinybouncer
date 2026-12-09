@@ -16,12 +16,13 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
   case getProposal
   case approveProposal
   case rejectProposal
+  case listAudit
 
   /// The least powerful role allowed to make this call.
   public var minimumRole: CallerRole {
     switch self {
     case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule, .listProposals,
-      .getProposal:
+      .getProposal, .listAudit:
       .reader
     // Whether the change is made or filed as a proposal is the write gate's decision.
     case .addRule, .removeRule, .updateRule: .agent
@@ -71,6 +72,8 @@ public enum ControlRequest: Hashable, Sendable {
   case approveProposal(id: UUID)
   /// Closes a pending proposal without changing anything.
   case rejectProposal(id: UUID)
+  /// The audit entries that pass `query`, newest first.
+  case listAudit(AuditQuery)
 
   public var call: ControlCall {
     switch self {
@@ -86,6 +89,7 @@ public enum ControlRequest: Hashable, Sendable {
     case .getProposal: .getProposal
     case .approveProposal: .approveProposal
     case .rejectProposal: .rejectProposal
+    case .listAudit: .listAudit
     }
   }
 
@@ -173,6 +177,10 @@ extension ControlRequest: Codable {
     case .rejectProposal:
       try decoder.refuseKeys(except: [CodingKeys.call, .id])
       self = .rejectProposal(id: try container.decode(UUID.self, forKey: .id))
+    case .listAudit:
+      try decoder.refuseKeys(except: [CodingKeys.call, .query])
+      self = .listAudit(
+        try container.decodeUnlessAbsent(AuditQuery.self, forKey: .query) ?? .init())
     }
   }
 
@@ -205,6 +213,8 @@ extension ControlRequest: Codable {
       try container.encode(query, forKey: .query)
     case .getProposal(let id), .approveProposal(let id), .rejectProposal(let id):
       try container.encode(id, forKey: .id)
+    case .listAudit(let query):
+      try container.encode(query, forKey: .query)
     }
   }
 }
