@@ -12,6 +12,18 @@ Thanks for helping. Tiny Bouncer is a firewall, so changes are kept small, teste
 
 `make hooks` installs a pre-push hook that runs `make check` for you.
 
+## Documentation
+
+Update the documentation in the same pull request as the change. If a command, module, build step
+or convention changes, `README.md`, `AGENTS.md` and this file change with it.
+
+## AI assistance
+
+AI tools are welcome. You are responsible for every line you submit: read it, test it and be able
+to explain it yourself. Say in the pull request which model and tool you used and what they did.
+Reviewers use that to review with a model from a different family, which catches more than a
+second pass by the same one. Do not add `Co-Authored-By` or "Generated with" lines to commits.
+
 ## Tests
 
 A test should fail if the behaviour it guards breaks. Test through public interfaces (the matcher,
