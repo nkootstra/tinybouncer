@@ -1,3 +1,5 @@
+import TinyBouncerCore
+
 /// The version of the Control API this module speaks, carried in every request and response
 /// envelope.
 ///

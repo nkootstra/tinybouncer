@@ -15,7 +15,7 @@ private struct AnyKey: CodingKey {
 extension Decoder {
   /// Throws when the object being decoded has a key outside `allowed`. Synthesized decoding drops
   /// unknown keys, which would let a caller send fields the service silently ignores.
-  func refuseKeys<Key: CodingKey>(except allowed: [Key]) throws {
+  package func refuseKeys<Key: CodingKey>(except allowed: [Key]) throws {
     let names = Set(allowed.map(\.stringValue))
     let container = try container(keyedBy: AnyKey.self)
     if let unknown = container.allKeys.first(where: { !names.contains($0.stringValue) }) {
