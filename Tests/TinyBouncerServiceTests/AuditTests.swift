@@ -38,6 +38,8 @@ private struct Step: CustomStringConvertible {
   let request: ControlRequest
   let caller: Caller
   let added: Int
+  /// The `result` of the entries it adds.
+  var result: AuditResult = .applied
 }
 
 /// Drives every write call through every outcome and counts the entries each adds. An outcome
@@ -72,7 +74,7 @@ private struct Step: CustomStringConvertible {
       added: 1),
     Step(
       description: "addRule proposed", request: .addRule(newRule(.allow, number: 2)),
-      caller: agent, added: 1),
+      caller: agent, added: 1, result: .proposed),
     Step(
       description: "addRule dry run", request: .addRule(newRule(.deny, number: 3), dryRun: true),
       caller: agent, added: 0),
@@ -92,7 +94,7 @@ private struct Step: CustomStringConvertible {
       caller: agent, added: 1),
     Step(
       description: "removeRule proposed", request: .removeRule(id: deny.id, ifRevision: 1),
-      caller: agent, added: 1),
+      caller: agent, added: 1, result: .proposed),
     Step(
       description: "removeRule dry run",
       request: .removeRule(id: deny.id, ifRevision: 1, dryRun: true), caller: person, added: 0),
@@ -109,7 +111,7 @@ private struct Step: CustomStringConvertible {
     Step(
       description: "updateRule proposed",
       request: .updateRule(id: deny.id, ifRevision: 1, set: RuleUpdate(notes: "Rewritten")),
-      caller: agent, added: 1),
+      caller: agent, added: 1, result: .proposed),
     Step(
       description: "updateRule empty",
       request: .updateRule(id: deny.id, ifRevision: 1, set: RuleUpdate()), caller: person,
@@ -135,7 +137,7 @@ private struct Step: CustomStringConvertible {
       caller: person, added: 0),
     Step(
       description: "rejection", request: .rejectProposal(id: toReject.id), caller: person,
-      added: 1),
+      added: 1, result: .rejected),
     Step(
       description: "rejection again", request: .rejectProposal(id: toReject.id), caller: person,
       added: 0),
@@ -151,6 +153,7 @@ private struct Step: CustomStringConvertible {
     if step.added > 0, let newest = after.first {
       #expect(newest.actor == step.caller.name, "\(step)")
       #expect(newest.role == .known(step.caller.role), "\(step)")
+      #expect(after.prefix(step.added).allSatisfy { $0.result == .known(step.result) }, "\(step)")
       #expect(newest.at == TestClock.start.wholeSeconds, "\(step)")
       switch result {
       case .success(.change(let outcome)): #expect(outcome.auditID == newest.id, "\(step)")
@@ -172,7 +175,7 @@ private struct Step: CustomStringConvertible {
     entry
       == AuditEntry(
         id: entry.id, at: expiring.expiresAt, actor: AuditEntry.serviceActor, role: nil,
-        action: .expireProposal, result: .applied, proposalID: expiring.id))
+        action: .expireProposal, result: .expired, proposalID: expiring.id))
 }
 
 /// Each entry says what was done and to what: the rule before and after where a rule changed,

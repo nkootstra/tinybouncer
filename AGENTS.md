@@ -165,7 +165,8 @@ no system extension, and the parts marked "planned" do not exist.
 - Audit log: `AuditEntry` and `AuditQuery` in `Sources/ControlAPI/Audit.swift`; recording in
   `PolicyState`, `listAudit` (newest first in the order recorded, 100 by default, 1 to 1,000) in
   `PolicyService.swift`. A change made, filed or refused by the gate, and a proposal approved
-  (one entry per change), rejected or expired (actor `service`, no role) is recorded; dry runs,
+  (one entry per change), rejected or expired (actor `service`, no role) is recorded, its
+  `result` saying which: `applied`, `proposed`, `refused`, `rejected` or `expired`; dry runs,
   reads and requests refused before the gate are not. The answers to writes name their entry as
   `auditID`. Guarded by `AuditTests.swift`, which drives every write call and outcome and counts
   the entries each adds
