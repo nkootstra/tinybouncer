@@ -192,6 +192,19 @@ func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
   await #expect(throws: ControlError.unavailable) { try await client.setMode(.silentDeny) }
   await #expect(throws: ControlError.unavailable) { try await client.pauseFilter(minutes: 5) }
   await #expect(throws: ControlError.unavailable) { try await client.resumeFilter() }
+  await #expect(throws: ControlError.unavailable) { try await client.exportRules() }
+}
+
+/// The fake exports the demo rules: every rule a file can hold, and the one of the Work profile
+/// left out by id.
+@Test func fakeExportsTheRules() async throws {
+  let export = try await ControlClient.fake(.cli).exportRules()
+  let demo = PolicyState.demo.rules
+  #expect(export.leftOut == demo.filter { $0.profile != nil }.map(\.id))
+  #expect(export.file.rules.count == demo.count - 1)
+  #expect(
+    Set(export.file.rules.map(\.definition))
+      == Set(demo.filter { $0.profile == nil }.map(\.definition)))
 }
 
 /// The fake serves pauses and resumes through the gate: an agent's pause is proposed and the

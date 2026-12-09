@@ -214,6 +214,15 @@ public struct ControlClient: Sendable {
     return explanation
   }
 
+  /// Every rule a rules file can hold, as one, and the ids of those it cannot: rules of one profile,
+  /// and rules that last until an app quits or the user logs out. The file is read as strictly as
+  /// any rules file, so one this client cannot read fails with `ControlError.undecodableAnswer`.
+  /// Throws `ControlError.invalidRequest` when there are more rules than a file holds.
+  public func exportRules() async throws(ControlError) -> RulesExport {
+    guard case .export(let export) = try await send(.exportRules) else { throw .undecodableAnswer }
+    return export
+  }
+
   /// Each call reads its own answer, so an answer one call cannot read, such as a rule with a
   /// criterion from a later release, fails that call and leaves the others working. The client
   /// cannot trust the service more than the service trusts it: an answer that is not an envelope,

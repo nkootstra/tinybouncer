@@ -27,13 +27,15 @@ public enum ControlResponse: Hashable, Sendable {
   case audit([AuditEntry])
   /// The answer to `explainVerdict`.
   case explanation(VerdictExplanation)
+  /// The answer to `exportRules`.
+  case export(RulesExport)
 }
 
 extension ControlResponse: Codable {
   // Visible to the package so the schema module builds one branch per key.
   package enum CodingKeys: String, CodingKey, CaseIterable {
     case status, version, capabilities, rules, rule, change, proposals, proposal, resolution
-    case audit, explanation
+    case audit, explanation, export
   }
 
   /// Ignores keys it does not know; of those it knows, there must be exactly one.
@@ -58,6 +60,7 @@ extension ControlResponse: Codable {
     case .audit: self = .audit(try container.decode([AuditEntry].self, forKey: key))
     case .explanation:
       self = .explanation(try container.decode(VerdictExplanation.self, forKey: key))
+    case .export: self = .export(try container.decode(RulesExport.self, forKey: key))
     }
   }
 
@@ -75,6 +78,7 @@ extension ControlResponse: Codable {
     case .resolution(let resolution): try container.encode(resolution, forKey: .resolution)
     case .audit(let entries): try container.encode(entries, forKey: .audit)
     case .explanation(let explanation): try container.encode(explanation, forKey: .explanation)
+    case .export(let export): try container.encode(export, forKey: .export)
     }
   }
 }
@@ -191,5 +195,46 @@ extension ServiceCapabilities: Codable {
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(ControlCall.allCases.filter(calls.contains), forKey: .calls)
+  }
+}
+
+/// The rules as a rules file, and the ids of the rules a file cannot hold.
+///
+/// `file` holds every rule it can, enabled or not, in force or expired, sorted by the JSON of each
+/// entry: the order of rules decides nothing, so the same rules always give the same file, however
+/// they were made. A file cannot hold a rule of one profile, which would apply in every profile once
+/// imported, or one that lasts until an app quits or the user logs out, which a file cannot tie to
+/// an app or a login; those are left out, never widened, and listed in `leftOut`, oldest first.
+///
+/// On the wire: `{"file": {…}, "leftOut": ["…"]}`. Fields this version does not know are ignored,
+/// but `file` is read as strictly as any rules file: a file this version cannot read fails the
+/// call, never shown in part.
+public struct RulesExport: Hashable, Sendable {
+  public var file: RulesFile
+  /// The rules `file` cannot hold.
+  public var leftOut: [UUID]
+
+  public init(file: RulesFile, leftOut: [UUID] = []) {
+    self.file = file
+    self.leftOut = leftOut
+  }
+}
+
+extension RulesExport: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case file, leftOut
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      file: try container.decode(RulesFile.self, forKey: .file),
+      leftOut: try container.decode([UUID].self, forKey: .leftOut))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(file, forKey: .file)
+    try container.encode(leftOut, forKey: .leftOut)
   }
 }

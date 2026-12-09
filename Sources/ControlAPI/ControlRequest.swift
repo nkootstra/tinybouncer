@@ -21,12 +21,13 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
   case pauseFilter
   case resumeFilter
   case explainVerdict
+  case exportRules
 
   /// The least powerful role allowed to make this call.
   public var minimumRole: CallerRole {
     switch self {
     case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule, .listProposals,
-      .getProposal, .listAudit, .explainVerdict:
+      .getProposal, .listAudit, .explainVerdict, .exportRules:
       .reader
     // Whether the change is made or filed as a proposal is the write gate's decision.
     case .addRule, .removeRule, .updateRule, .setMode, .pauseFilter, .resumeFilter: .agent
@@ -99,6 +100,9 @@ public enum ControlRequest: Hashable, Sendable {
   /// nothing and records nothing. On the wire the description sits under `connection`, so that a
   /// later version can explain a recorded connection under another key instead.
   case explainVerdict(connection: DescribedConnection)
+  /// The rules as a rules file, to share or keep, with the ids of the rules a file cannot hold.
+  /// See `RulesExport`.
+  case exportRules
 
   public var call: ControlCall {
     switch self {
@@ -119,6 +123,7 @@ public enum ControlRequest: Hashable, Sendable {
     case .pauseFilter: .pauseFilter
     case .resumeFilter: .resumeFilter
     case .explainVerdict: .explainVerdict
+    case .exportRules: .exportRules
     }
   }
 
@@ -232,6 +237,9 @@ extension ControlRequest: Codable {
       try decoder.refuseKeys(except: [CodingKeys.call, .connection])
       self = .explainVerdict(
         connection: try container.decode(DescribedConnection.self, forKey: .connection))
+    case .exportRules:
+      try decoder.refuseKeys(except: [CodingKeys.call])
+      self = .exportRules
     }
   }
 
@@ -239,7 +247,7 @@ extension ControlRequest: Codable {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(call, forKey: .call)
     switch self {
-    case .getStatus, .getVersion, .getCapabilities:
+    case .getStatus, .getVersion, .getCapabilities, .exportRules:
       break
     case .listRules(let query):
       try container.encode(query, forKey: .query)

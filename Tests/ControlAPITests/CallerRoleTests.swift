@@ -23,6 +23,7 @@ private let permitted: [ControlCall: Set<CallerRole>] = [
   .pauseFilter: [.agent, .operator, .editor, .admin],
   .resumeFilter: [.agent, .operator, .editor, .admin],
   .explainVerdict: [.reader, .agent, .operator, .editor, .admin],
+  .exportRules: [.reader, .agent, .operator, .editor, .admin],
 ]
 
 /// One request for each call. The switch has no default, so a new call does not compile until it
@@ -74,6 +75,7 @@ func sampleRequest(for call: ControlCall) -> ControlRequest {
         path: "/Applications/Example.app/Contents/MacOS/Example",
         hostname: "api.example.com", address: InternetAddress("192.0.2.7"), port: 443,
         protocol: .udp, direction: .incoming, owner: .system))
+  case .exportRules: .exportRules
   }
 }
 

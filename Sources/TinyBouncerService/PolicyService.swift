@@ -172,7 +172,7 @@ public actor PolicyService {
   private static func writes(_ request: ControlRequest) -> Bool {
     switch request {
     case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule, .listProposals,
-      .getProposal, .listAudit, .explainVerdict:
+      .getProposal, .listAudit, .explainVerdict, .exportRules:
       false
     case .addRule, .removeRule, .updateRule, .approveProposal, .rejectProposal, .setMode,
       .pauseFilter, .resumeFilter:
@@ -251,6 +251,8 @@ public actor PolicyService {
       ).map(ControlResponse.change)
     case .explainVerdict(let connection):
       explain(connection, on: state, at: now)
+    case .exportRules:
+      exportRules(state.rules)
     }
   }
 
@@ -269,6 +271,21 @@ public actor PolicyService {
         VerdictExplanation(
           snapshot.explain(connection.attempt, at: now), rules: state.rules, mode: state.mode,
           filter: state.filter.asOf(now), storeIssue: storeIssue)))
+  }
+
+  /// Every rule a rules file can hold, as one, and the ids of the rest, oldest first. More rules
+  /// than a file holds, which only a store written by another release could give, is
+  /// `invalidRequest`: a file is never cut short, since leaving out a deny rule would let its
+  /// traffic through wherever the file is imported.
+  private func exportRules(_ rules: [Rule]) -> Result<ControlResponse, ControlError> {
+    let export = RulesExport(exporting: rules.sorted(by: Self.listOrder))
+    guard export.file.rules.count <= RulesFile.maximumRules else {
+      return .failure(
+        .invalidRequest(
+          reason: "\(export.file.rules.count) rules; a rules file holds at most "
+            + "\(RulesFile.maximumRules)"))
+    }
+    return .success(.export(export))
   }
 
   /// Approves or rejects a pending proposal. Approval runs every change through the gate again on

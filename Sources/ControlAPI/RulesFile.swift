@@ -84,6 +84,44 @@ public struct RulesFile: Hashable, Sendable {
   }
 }
 
+extension RulesExport {
+  /// `rules` as `exportRules` answers with them: every rule a file can hold, in the order of
+  /// their entries' JSON, and the ids of the others in the order given.
+  package init(exporting rules: [Rule]) {
+    var entries: [(json: Data, entry: RulesFile.Entry)] = []
+    var leftOut: [UUID] = []
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    for rule in rules {
+      guard let entry = RulesFile.Entry(exporting: rule),
+        let json = try? encoder.encode(entry)
+      else {
+        leftOut.append(rule.id)
+        continue
+      }
+      entries.append((json, entry))
+    }
+    entries.sort { $0.json.lexicographicallyPrecedes($1.json) }
+    self.init(file: RulesFile(rules: entries.map(\.entry)), leftOut: leftOut)
+  }
+}
+
+extension RulesFile.Entry {
+  /// `rule` as a file holds it, or nil when a file cannot: a rule of one profile, or one that
+  /// lasts until an app quits or the user logs out.
+  package init?(exporting rule: Rule) {
+    guard rule.profile == nil else { return nil }
+    let lifetime: RulesFile.Lifetime
+    switch rule.lifetime {
+    case .forever: lifetime = .forever
+    case .until(let date): lifetime = .until(date)
+    case .untilQuit, .untilLogout: return nil
+    }
+    self.init(
+      definition: rule.definition, notes: rule.notes, enabled: rule.enabled, lifetime: lifetime)
+  }
+}
+
 /// Why a rules file was refused, and where in it.
 ///
 /// `path` and `reason` can quote the file, so escape them before they reach a terminal.
