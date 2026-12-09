@@ -2,6 +2,7 @@ import ArgumentParser
 import ControlAPI
 import ControlClient
 import Foundation
+import UntrustedText
 
 struct StatusCommand: ClientCommand {
   static let configuration = CommandConfiguration(

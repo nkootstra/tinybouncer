@@ -2,6 +2,7 @@ import ArgumentParser
 import ControlAPI
 import ControlClient
 import TinyBouncerCore
+import UntrustedText
 
 struct RulesCommand: ParsableCommand {
   static let configuration = CommandConfiguration(

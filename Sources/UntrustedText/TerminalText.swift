@@ -1,13 +1,13 @@
-/// Text for a person's terminal, built from strings that may come from an attacker: a rule's
-/// hostname, process path or notes can hold anything its author wanted.
-enum TerminalText {
+/// Text for a person's terminal or an agent's context, built from strings that may come from an
+/// attacker: a rule's hostname, process path or notes can hold anything its author wanted.
+package enum TerminalText {
   /// Longest cell, in Unicode scalars, before it is cut off with "…".
-  static let cellLimit = 64
+  package static let cellLimit = 64
 
   /// `text` with control, format and line-separator characters spelled out as `\u{…}`, so it
   /// cannot move the cursor, change the terminal, reorder text or start a new line; and cut off
   /// after `limit` scalars.
-  static func sanitized(_ text: String, limit: Int = cellLimit) -> String {
+  package static func sanitized(_ text: String, limit: Int = cellLimit) -> String {
     var result = ""
     var length = 0
     for scalar in text.unicodeScalars {
@@ -25,7 +25,7 @@ enum TerminalText {
   /// decode to the same value. The encoder already escapes C0 controls but passes DEL, C1
   /// controls such as CSI, and bidi and line separators through raw; below DEL, only the JSON's
   /// own whitespace is left.
-  static func escapingJSON(_ json: String) -> String {
+  package static func escapingJSON(_ json: String) -> String {
     var result = ""
     for scalar in json.unicodeScalars {
       if scalar.value < 0x7F || isSafe(scalar) {
@@ -49,7 +49,7 @@ enum TerminalText {
 
   /// Rows of equally many cells, sanitized, with every column padded to its widest cell and two
   /// spaces between columns; one line per row, without trailing spaces.
-  static func table(_ rows: [[String]]) -> String {
+  package static func table(_ rows: [[String]]) -> String {
     let cells = rows.map { $0.map { sanitized($0) } }
     let widths = (cells.first ?? []).indices.map { column in
       cells.map { $0[column].count }.max() ?? 0
