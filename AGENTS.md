@@ -10,8 +10,8 @@ no system extension, and the parts marked "planned" do not exist.
 - TinyBouncerCore (`Sources/TinyBouncerCore`): rule model, matcher and precedence. No OS
   networking imports; builds on macOS and Linux.
 - ControlAPI (`Sources/ControlAPI`): the versioned Control API, the caller roles and the role each
-  call needs, and its JSON Schema export. Foundation and TinyBouncerCore only; builds on macOS and
-  Linux.
+  call needs, and its JSON Schema export. It also holds `Status.rows`, the status table that the
+  CLI and the MCP server both show. Foundation and TinyBouncerCore only; builds on macOS and Linux.
 - PolicyService (`Sources/PolicyService`): turns request envelope bytes into response envelope
   bytes from in-memory policy state. The host passes the caller's role; the request never carries
   it. The system extension will wrap it. No OS networking or XPC imports; builds on macOS and
