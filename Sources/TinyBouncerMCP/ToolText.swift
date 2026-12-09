@@ -150,7 +150,7 @@ enum ToolText {
 
   /// The kind of change a write tool asked for.
   enum Change {
-    case add, remove, update
+    case add, remove, update, setMode, pauseFilter, resumeFilter
   }
 
   /// What came of a change, in one or two sentences. A proposal is said to be a success, as it
@@ -167,6 +167,15 @@ enum ToolText {
         case .update:
           "Applied: updated rule \(rule), now at revision \(outcome.rule?.revision ?? 0). The "
             + "change only takes traffic away."
+        case .setMode:
+          "Applied: the mode is \(outcome.mode.map(shown) ?? "?") now. The change only takes "
+            + "traffic away."
+        case .pauseFilter:
+          "Applied: the filter is \(outcome.filter.map(shown) ?? "?") now; every connection is "
+            + "allowed until the pause ends."
+        case .resumeFilter:
+          "Applied: the filter is \(outcome.filter.map(shown) ?? "?") now. The change only takes "
+            + "traffic away."
         }
       case .known(.proposed):
         "Filed as proposal \(outcome.proposal.map(\.id.uuidString) ?? "?") for a person to "
@@ -183,6 +192,21 @@ enum ToolText {
           + "has its answer. Do not assume the change was made."
       }
     return sentence + "\n"
+  }
+
+  /// A mode, or one this version does not know, escaped.
+  private static func shown(_ mode: Open<OperationMode>) -> String {
+    TerminalText.sanitized(mode.shown(\.rawValue))
+  }
+
+  /// `running`, `paused until <date>`, `off`, or a state this version does not know, escaped.
+  private static func shown(_ filter: Open<FilterState>) -> String {
+    switch filter {
+    case .known(.running): "running"
+    case .known(.paused(let until)): "paused until \(until.formatted(.iso8601))"
+    case .known(.off): "off"
+    case .unknown(let value): TerminalText.sanitized("unknown: \(value)", limit: 300)
+    }
   }
 
   /// Protocol, direction and ports, such as `tcp out 443` or `any in+out any`.
