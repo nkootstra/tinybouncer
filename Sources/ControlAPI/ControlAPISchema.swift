@@ -100,40 +100,53 @@ extension ResponseEnvelope: JSONSchemaDescribing {
 
 extension Response: JSONSchemaDescribing {
   static var jsonSchema: JSONSchema {
-    .oneOf([
-      .object(["status": .ref(Status.self)], required: ["status"]),
-      .object(["version": .ref(Version.self)], required: ["version"]),
-      .object(["capabilities": .ref(Capabilities.self)], required: ["capabilities"]),
-      .object(["rules": .array(of: .ref(Rule.self))], required: ["rules"]),
-      .object(["rule": .ref(Rule.self)], required: ["rule"]),
-    ]).described("The result of a request that succeeded, keyed by its kind.")
+    .oneOf(
+      CodingKeys.allCases.map { key in
+        let value: JSONSchema =
+          switch key {
+          case .status: .ref(Status.self)
+          case .version: .ref(Version.self)
+          case .capabilities: .ref(Capabilities.self)
+          case .rules: .array(of: .ref(Rule.self))
+          case .rule: .ref(Rule.self)
+          }
+        return .object([key.rawValue: value], required: [key.rawValue])
+      }
+    ).described("The result of a request that succeeded, keyed by its kind.")
   }
 }
 
 extension ControlError: JSONSchemaDescribing {
   static var jsonSchema: JSONSchema {
-    .oneOf([
-      .object(
-        ["code": .constant("notPermitted"), "requiredRole": .ref(Role.self)],
-        required: ["code", "requiredRole"]
-      ).described("The caller's role is below the role the call needs."),
-      .object(
-        ["code": .constant("needsApproval"), "proposalID": .uuid],
-        required: ["code", "proposalID"]
-      ).described("The change was filed as a proposal for a person to approve."),
-      .object(["code": .constant("notFound")], required: ["code"])
-        .described("The item the request names does not exist."),
-      .object(
-        ["code": .constant("invalidRequest"), "reason": .string],
-        required: ["code", "reason"]
-      ).described("The request could not be read or its parameters make no sense."),
-      .object(["code": .constant("unavailable")], required: ["code"])
-        .described("The system extension is not running."),
-      .object(
-        ["code": .constant("unsupportedVersion"), "requested": .integer],
-        required: ["code", "requested"]
-      ).described("The request was for an API version this service does not speak."),
-    ]).described("Why a request was not carried out, with a stable machine-readable code.")
+    .oneOf(
+      Code.allCases.map { code in
+        let (details, description): ([String: JSONSchema], String) =
+          switch code {
+          case .notPermitted:
+            (
+              ["requiredRole": .ref(Role.self)],
+              "The caller's role is below the role the call needs."
+            )
+          case .needsApproval:
+            (["proposalID": .uuid], "The change was filed as a proposal for a person to approve.")
+          case .notFound:
+            ([:], "The item the request names does not exist.")
+          case .invalidRequest:
+            (["reason": .string], "The request could not be read or its parameters make no sense.")
+          case .unavailable:
+            ([:], "The system extension is not running.")
+          case .unsupportedVersion:
+            (
+              ["requested": .integer],
+              "The request was for an API version this service does not speak."
+            )
+          }
+        var properties = details
+        properties["code"] = .constant(code.rawValue)
+        return .object(properties, required: ["code"] + details.keys.sorted())
+          .described(description)
+      }
+    ).described("Why a request was not carried out, with a stable machine-readable code.")
   }
 }
 

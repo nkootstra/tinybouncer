@@ -22,7 +22,8 @@ public enum ControlError: Error, Hashable, Sendable {
 }
 
 extension ControlError: Codable {
-  private enum Code: String, Codable {
+  // Internal so the schema builds one branch per code.
+  enum Code: String, Codable, CaseIterable {
     case notPermitted, needsApproval, notFound, invalidRequest, unavailable, unsupportedVersion
   }
 
