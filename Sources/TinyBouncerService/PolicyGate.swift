@@ -109,5 +109,5 @@ package func authorize(
   return .apply(
     AuthorizedChange(
       change: change, origin: requester.role >= .editor ? .user : .agent,
-      createdBy: requester.name))
+      createdBy: requester.identity.name))
 }

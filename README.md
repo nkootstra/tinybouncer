@@ -23,6 +23,13 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   confirms. The Control API can add, update and remove a rule, list, read, approve and reject
   proposals, and list the audit log of every write so far; no command or MCP tool calls those yet.
   The audit log is kept in memory for now and holds the latest 10,000 entries.
+- **The audit log says who, and how sure it is.** Each entry records the caller in three tiers:
+  verified by the host (kind, name, a session per connection, and the user and code signature),
+  observed by the host, best effort (path, process id, the programs that started it, whether it
+  has a controlling terminal), and claimed by the client (the name and version an agent's
+  harness gives the MCP server), which the service records and never acts on. The verified user
+  and signature and everything observed are filled only once the system extension exists; until
+  then only the fake extension behind `tinybouncer-demo` fills them, with fictional values.
 
 Traffic data stays on your devices. Tiny Bouncer does not decrypt TLS and has no cloud service.
 

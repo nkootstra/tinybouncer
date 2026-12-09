@@ -11,9 +11,15 @@ public struct ControlClient: Sendable {
   package static let toolVersion = "0.0.0-dev"
 
   private let transport: any ControlTransport
+  /// What this client says about itself in every request it sends, such as the name and version
+  /// of the agent harness the MCP server is serving; nil sends nothing. The service records it as
+  /// a claim and decides nothing by it. Each of `name` and `version` may hold at most
+  /// `ClaimedClient.maximumLength` Unicode scalars, or every call fails with `invalidRequest`.
+  public var claimedClient: ClaimedClient?
 
-  public init(transport: any ControlTransport) {
+  public init(transport: any ControlTransport, claimedClient: ClaimedClient? = nil) {
     self.transport = transport
+    self.claimedClient = claimedClient
   }
 
   /// A client of the system extension, the one the shipping executables use. Every call fails
@@ -158,7 +164,7 @@ public struct ControlClient: Sendable {
   private func send(_ request: ControlRequest) async throws(ControlError) -> ControlResponse {
     let bytes: Data
     do {
-      bytes = try JSONEncoder().encode(RequestEnvelope(request))
+      bytes = try JSONEncoder().encode(RequestEnvelope(request, client: claimedClient))
     } catch {
       throw .invalidRequest(reason: "The request could not be encoded")
     }
@@ -175,7 +181,8 @@ public struct ControlClient: Sendable {
   }
 }
 
-/// Which executable is calling. The role it gets is the extension's decision, not the client's.
+/// Which executable is calling. The role it gets, and the identity recorded for it, are the
+/// extension's decision, not the client's.
 public enum CallerKind: Hashable, Sendable, CaseIterable {
   /// The `tinybouncer` command-line tool.
   case cli

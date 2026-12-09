@@ -16,10 +16,15 @@ private let closedDefinitions: Set<String> = [
   "PolicyChange", "ChangeStatus", "ChangeEffect", "ProposalStatus", "ProposalQuery",
   // Toward the service in a request, and part of a change in a proposal.
   "RuleUpdate", "AuditQuery", "AuditAction", "AuditResult",
+  // What a client claims in a request envelope; an audit entry keeps the claim in an open object.
+  "ClaimedClient",
+  // A kind of caller; the identity that holds one keeps a value it does not know.
+  "CallerKind",
 ]
 private let openDefinitions: Set<String> = [
   "ResponseEnvelope", "Response", "ControlError", "Status", "Version", "Capabilities", "Rule",
-  "ChangeOutcome", "Proposal", "ProposalResolution", "AuditEntry",
+  "ChangeOutcome", "Proposal", "ProposalResolution", "AuditEntry", "AuditActor",
+  "CallerIdentity", "CallerUser", "CallerCode", "CallerObserved", "CallerExecutable",
 ]
 
 private func definitions() throws -> [String: JSON] {
@@ -248,7 +253,8 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
   case .success(.resolution(let resolution)): resolution.proposal.carriesUnknown
   case .success(.audit(let entries)):
     entries.contains {
-      $0.action.isUnknown || $0.result.isUnknown || $0.role?.isUnknown == true
+      $0.action.isUnknown || $0.result.isUnknown || $0.actor.role?.isUnknown == true
+        || $0.actor.identity.kind.isUnknown
     }
   case .failure(.notPending(let status)): status.isUnknown
   case .failure(.notPermitted(let role)): role.isUnknown
@@ -264,8 +270,8 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
 /// still a string.
 @Test func schemaAndDecoderAgreeOnEveryExtension() throws {
   let validator = try SchemaValidator(schema: JSON(controlAPISchema()))
-  for request in sampleRequests {
-    try expectAgreement(on: RequestEnvelope(request), validator: validator) { _ in false }
+  for envelope in sampleRequestEnvelopes {
+    try expectAgreement(on: envelope, validator: validator) { _ in false }
   }
   var open: Set<String> = []
   for result in sampleResults {

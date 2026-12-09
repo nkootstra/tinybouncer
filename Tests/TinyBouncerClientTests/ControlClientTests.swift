@@ -33,8 +33,12 @@ private let state = PolicyState(
   filter: .paused(until: Date(timeIntervalSince1970: 1_790_003_600)), mode: .silentDeny,
   activeProfile: "Work", extensionHealth: .degraded, productVersion: "1.2.3")
 
+private func caller(_ role: CallerRole, name: String) -> Caller {
+  Caller(role: role, identity: CallerIdentity(kind: .cli, name: name, session: UUID()))
+}
+
 private func client(role: CallerRole = .reader) -> ControlClient {
-  .fake(Caller(role: role, name: "test"), state: state)
+  .fake(caller(role, name: "test"), state: state)
 }
 
 @Test func fakeAnswersFromTheServiceState() async throws {
@@ -122,10 +126,23 @@ func badAnswersSurfaceAsErrors(reply: String, expected: ControlError) async {
 }
 
 /// Neither executable can take a role above `agent` without a person confirming it, and each is
-/// named for what it is, so what it makes says where it came from.
-@Test(arguments: [(CallerKind.cli, "cli"), (.mcp, "mcp")])
-func callersRunAsAgentOnTheFake(caller: CallerKind, name: String) {
-  #expect(caller.fakeCaller == Caller(role: .agent, name: name))
+/// named for what it is, so what it makes says where it came from. What the fake verifies and
+/// observes about each is fictional, and says so by its example names.
+@Test(arguments: [(CallerKind.cli, "cli", true), (.mcp, "mcp", false)])
+func callersRunAsAgentOnTheFake(caller: CallerKind, name: String, terminal: Bool) throws {
+  let session = UUID()
+  let fake = caller.fakeCaller(session: session)
+  #expect(fake.role == .agent)
+  #expect(fake.identity.kind == .known(caller.identityKind))
+  #expect(fake.identity.name == name)
+  #expect(fake.identity.session == session)
+  #expect(fake.identity.code?.teamID == "TEAMID")
+  let observed = try #require(fake.identity.observed)
+  #expect(observed.path == "/usr/local/bin/tinybouncer-demo")
+  #expect(observed.terminal == terminal)
+  let launchers = try #require(observed.launchedBy)
+  #expect(!launchers.isEmpty)
+  #expect(launchers.allSatisfy { $0.path.contains("example") || $0.path.contains("Example") })
 }
 
 @Test(arguments: CallerKind.allCases)
@@ -172,7 +189,7 @@ func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
       try await ControlClient.fake(kind).approveProposal(id: proposal.id)
     }
   }
-  let person = ControlClient.fake(Caller(role: .editor, name: "person"))
+  let person = ControlClient.fake(caller(.editor, name: "person"))
   let resolution = try await person.approveProposal(id: proposal.id)
   #expect(resolution.proposal.status == .known(.approved))
   #expect(resolution.rules.map(\.origin) == [.agent])
@@ -204,14 +221,15 @@ func fakeServesWritesForEachCaller(caller: CallerKind) async throws {
   allow.remote = .host("api.example.com")
   let proposed = try await client.addRule(NewRule(definition: allow), rationale: "Needed")
   #expect(proposed.status == .known(.proposed))
-  #expect(proposed.proposal?.requestedBy == caller.fakeCaller.name)
+  let name = caller.fakeCaller(session: UUID()).name
+  #expect(proposed.proposal?.requestedBy == name)
   #expect(proposed.proposal?.changes == [.known(.addRule(NewRule(definition: allow)))])
 
   var deny = allow
   deny.action = .deny
   let applied = try await client.addRule(NewRule(definition: deny))
   #expect(applied.rule?.origin == .agent)
-  #expect(applied.rule?.createdBy == caller.fakeCaller.name)
+  #expect(applied.rule?.createdBy == name)
   #expect(
     try await client.rules(query: RuleQuery(action: .deny)).contains { $0.definition == deny })
 
@@ -254,5 +272,32 @@ func fakeServesWritesForEachCaller(caller: CallerKind) async throws {
         proposedRemoval.auditID, removed.auditID, disabled.auditID, applied.auditID,
         proposed.auditID,
       ].compactMap { $0 })
-  #expect(audit.allSatisfy { $0.actor == caller.fakeCaller.name })
+  #expect(audit.allSatisfy { $0.actor.identity.name == name })
+  // One client is one session, and the fake records what it verified and observed about it in
+  // every entry.
+  let identity = try #require(audit.first?.actor.identity)
+  #expect(identity.observed?.launchedBy?.isEmpty == false)
+  #expect(audit.allSatisfy { $0.actor.identity == identity })
+  #expect(audit.allSatisfy { $0.actor.claimedClient == nil })
+  #expect(try await client.audit(query: AuditQuery(session: identity.session)) == audit)
+}
+
+/// Each client of the fake is a connection of its own: its writes carry a session no other
+/// client has, and what it claims about itself is recorded beside it, never in place of it.
+@Test func eachFakeClientIsASessionAndItsClaimIsRecordedApart() async throws {
+  var first = ControlClient.fake(.mcp, state: state)
+  first.claimedClient = ClaimedClient(name: "Example Agent", version: "2.0")
+  let second = ControlClient.fake(.mcp, state: state)
+  var deny = oldest.definition
+  deny.action = .deny
+  deny.remote = .host("first.example.com")
+  _ = try await first.addRule(NewRule(definition: deny))
+  let firstEntry = try #require(try await first.audit().first)
+  deny.remote = .host("second.example.com")
+  _ = try await second.addRule(NewRule(definition: deny))
+  let secondEntry = try #require(try await second.audit().first)
+  #expect(firstEntry.actor.identity.session != secondEntry.actor.identity.session)
+  #expect(firstEntry.actor.identity.name == "mcp")
+  #expect(firstEntry.actor.claimedClient == ClaimedClient(name: "Example Agent", version: "2.0"))
+  #expect(secondEntry.actor.claimedClient == nil)
 }

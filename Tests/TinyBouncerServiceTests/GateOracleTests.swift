@@ -205,7 +205,8 @@ private let wideningCases = [
     var after = state
     do {
       _ = try after.apply(
-        [authorized], by: Caller(role: .admin, name: "test"), at: start, newID: { UUID() })
+        [authorized], by: Caller(role: .admin, name: "test"), claiming: nil, at: start,
+        newID: { UUID() })
     } catch {
       // A rule with the same definition is there already, or the update changes nothing, so
       // nothing changes.

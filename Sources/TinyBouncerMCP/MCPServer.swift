@@ -1,3 +1,4 @@
+import ControlAPI
 import Foundation
 import MCP
 import TinyBouncerClient
@@ -51,6 +52,10 @@ package struct MCPServer: Sendable {
   }
 
   /// Starts serving on `transport` and returns the running server.
+  ///
+  /// Once the agent's harness has initialized the connection, every Control API request carries
+  /// the `clientInfo` name and version it sent, cut to `ClaimedClient.maximumLength` scalars each,
+  /// as an untrusted claim the service only records. Requests before that carry none.
   @discardableResult
   package func start(on transport: any Transport) async throws -> Server {
     let server = Server(
@@ -59,8 +64,12 @@ package struct MCPServer: Sendable {
       capabilities: Server.Capabilities(tools: .init(listChanged: false)))
     let tools = try ToolDefinition.all.map(Self.tool(for:))
     let client = client
+    // One per connection: what this connection's harness said it is.
+    let harness = HarnessClaim()
     await server.withMethodHandler(ListTools.self) { _ in ListTools.Result(tools: tools) }
     await server.withMethodHandler(CallTool.self) { parameters in
+      var client = client
+      client.claimedClient = await harness.claim
       let hasArguments = !(parameters.arguments ?? [:]).isEmpty
       guard
         let result = await ToolDefinition.call(
@@ -73,7 +82,11 @@ package struct MCPServer: Sendable {
         structuredContent: try result.structuredContent.map(Self.value(_:)),
         isError: result.isError)
     }
-    try await server.start(transport: transport)
+    // The SDK keeps the client's info private; this hook, awaited before it answers initialize,
+    // is how a server reads it.
+    try await server.start(transport: transport) { info, _ in
+      await harness.set(ClaimedClient(truncatingName: info.name, version: info.version))
+    }
     return server
   }
 
@@ -91,5 +104,14 @@ package struct MCPServer: Sendable {
 
   private static func value(_ json: Data) throws -> Value {
     try JSONDecoder().decode(Value.self, from: json)
+  }
+}
+
+/// What the connected harness claimed to be in `initialize`, once it has.
+private actor HarnessClaim {
+  private(set) var claim: ClaimedClient?
+
+  func set(_ claim: ClaimedClient) {
+    self.claim = claim
   }
 }

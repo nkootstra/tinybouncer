@@ -12,8 +12,46 @@
       ],
       "type": "string"
     },
+    "AuditActor": {
+      "description": "Who made a recorded write: the identity the host verified and observed, the role it decided, and apart from them what the client claimed. No role for what the service did on its own.",
+      "properties": {
+        "claimedClient": {
+          "description": "What the client said it is. Untrusted: nothing checked it.",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "version"
+          ],
+          "type": "object"
+        },
+        "identity": {
+          "$ref": "#/$defs/CallerIdentity"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Role"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "identity"
+      ],
+      "type": "object"
+    },
     "AuditEntry": {
-      "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed. No role for what the service did on its own.",
+      "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed.",
       "properties": {
         "action": {
           "anyOf": [
@@ -26,7 +64,7 @@
           ]
         },
         "actor": {
-          "type": "string"
+          "$ref": "#/$defs/AuditActor"
         },
         "after": {
           "$ref": "#/$defs/Rule"
@@ -56,16 +94,6 @@
             }
           ]
         },
-        "role": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Role"
-            },
-            {
-              "type": "string"
-            }
-          ]
-        },
         "ruleID": {
           "format": "uuid",
           "type": "string"
@@ -82,7 +110,7 @@
     },
     "AuditQuery": {
       "additionalProperties": false,
-      "description": "Only audit entries at or after since and by actor, newest first, at most limit of them: 100 unless given, from 1 to 1000.",
+      "description": "Only audit entries at or after since, by the caller whose verified name is actor and from session, newest first, at most limit of them: 100 unless given, from 1 to 1000.",
       "properties": {
         "actor": {
           "type": "string"
@@ -91,6 +119,10 @@
           "maximum": 1000,
           "minimum": 1,
           "type": "integer"
+        },
+        "session": {
+          "format": "uuid",
+          "type": "string"
         },
         "since": {
           "format": "date-time",
@@ -128,6 +160,123 @@
         "listAudit"
       ],
       "type": "string"
+    },
+    "CallerCode": {
+      "description": "Verified: the code signature of the calling process, as the host validated it.",
+      "properties": {
+        "cdhash": {
+          "type": "string"
+        },
+        "codeID": {
+          "type": "string"
+        },
+        "signingID": {
+          "type": "string"
+        },
+        "teamID": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "CallerExecutable": {
+      "description": "Observed: a program that started the caller, code-signing identity and path.",
+      "properties": {
+        "codeID": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "CallerIdentity": {
+      "description": "The caller as the host saw it, never as the request said. Verified: kind, name, session, and user and code when the host validated them. Observed, best effort and not evidence: everything under observed.",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/CallerCode"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CallerKind"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "observed": {
+          "$ref": "#/$defs/CallerObserved"
+        },
+        "session": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "user": {
+          "$ref": "#/$defs/CallerUser"
+        }
+      },
+      "required": [
+        "kind",
+        "name",
+        "session"
+      ],
+      "type": "object"
+    },
+    "CallerKind": {
+      "description": "Which kind of client called, or the service itself.",
+      "enum": [
+        "cli",
+        "mcp",
+        "app",
+        "service"
+      ],
+      "type": "string"
+    },
+    "CallerObserved": {
+      "description": "Observed, best effort: what the host saw of the calling process and cannot prove. launchedBy is nearest first; terminal means it has a controlling terminal, which does not prove a person is present.",
+      "properties": {
+        "launchedBy": {
+          "items": {
+            "$ref": "#/$defs/CallerExecutable"
+          },
+          "type": "array"
+        },
+        "path": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "integer"
+        },
+        "terminal": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "CallerUser": {
+      "description": "The user account the calling process runs as.",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
     },
     "Capabilities": {
       "description": "The calls this service supports; a client skips names it does not know.",
@@ -207,6 +356,25 @@
         "wouldPropose"
       ],
       "type": "string"
+    },
+    "ClaimedClient": {
+      "additionalProperties": false,
+      "description": "What a client says it is, such as the name and version an agent's harness gave. Untrusted: the service records it and decides nothing by it.",
+      "properties": {
+        "name": {
+          "maxLength": 100,
+          "type": "string"
+        },
+        "version": {
+          "maxLength": 100,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "type": "object"
     },
     "ControlError": {
       "anyOf": [
@@ -999,10 +1167,13 @@
     },
     "RequestEnvelope": {
       "additionalProperties": false,
-      "description": "A request on its way to the service.",
+      "description": "A request on its way to the service, with what the client says it is: a claim the service records and never acts on.",
       "properties": {
         "apiVersion": {
           "const": 1
+        },
+        "client": {
+          "$ref": "#/$defs/ClaimedClient"
         },
         "request": {
           "$ref": "#/$defs/Request"

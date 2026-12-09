@@ -13,20 +13,15 @@ import TinyBouncerCore
 /// `role`, `action` or `result` is kept as unknown. `at` is an ISO 8601 UTC string with second
 /// precision.
 public struct AuditEntry: Identifiable, Hashable, Sendable {
-  /// The `actor` of what the service does on its own, such as expiring a proposal; such an entry
-  /// has no `role`.
-  public static let serviceActor = "service"
-
   public var id: UUID
   /// When it happened. Whole seconds.
   public var at: Date {
     get { storedAt.date }
     set { storedAt = WholeSecondDate(newValue) }
   }
-  /// The name of the caller, as the host named it, or `serviceActor`.
-  public var actor: String
-  /// The caller's role; nil for what the service does on its own.
-  public var role: Open<CallerRole>?
+  /// Who did it: the caller as the host verified and observed it and what it claimed, or the
+  /// service itself.
+  public var actor: AuditActor
   public var action: Open<AuditAction>
   public var result: Open<AuditResult>
   /// The rule the write is about, where there is one.
@@ -40,14 +35,13 @@ public struct AuditEntry: Identifiable, Hashable, Sendable {
   private var storedAt: WholeSecondDate
 
   public init(
-    id: UUID, at: Date, actor: String, role: CallerRole?, action: AuditAction,
+    id: UUID, at: Date, actor: AuditActor, action: AuditAction,
     result: AuditResult, ruleID: UUID? = nil, proposalID: UUID? = nil, before: Rule? = nil,
     after: Rule? = nil
   ) {
     self.id = id
     self.storedAt = WholeSecondDate(at)
     self.actor = actor
-    self.role = role.map(Open.known)
     self.action = .known(action)
     self.result = .known(result)
     self.ruleID = ruleID
@@ -59,7 +53,7 @@ public struct AuditEntry: Identifiable, Hashable, Sendable {
 
 extension AuditEntry: Codable {
   private enum CodingKeys: String, CodingKey {
-    case id, actor, role, action, result, ruleID, proposalID, before, after
+    case id, actor, action, result, ruleID, proposalID, before, after
     case storedAt = "at"
   }
 
@@ -68,8 +62,7 @@ extension AuditEntry: Codable {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     id = try container.decode(UUID.self, forKey: .id)
     storedAt = try container.decode(WholeSecondDate.self, forKey: .storedAt)
-    actor = try container.decode(String.self, forKey: .actor)
-    role = try container.decodeUnlessAbsent(Open<CallerRole>.self, forKey: .role)
+    actor = try container.decode(AuditActor.self, forKey: .actor)
     action = try container.decode(Open<AuditAction>.self, forKey: .action)
     result = try container.decode(Open<AuditResult>.self, forKey: .result)
     ruleID = try container.decodeUnlessAbsent(UUID.self, forKey: .ruleID)
@@ -83,13 +76,71 @@ extension AuditEntry: Codable {
     try container.encode(id, forKey: .id)
     try container.encode(storedAt, forKey: .storedAt)
     try container.encode(actor, forKey: .actor)
-    try container.encodeIfPresent(role, forKey: .role)
     try container.encode(action, forKey: .action)
     try container.encode(result, forKey: .result)
     try container.encodeIfPresent(ruleID, forKey: .ruleID)
     try container.encodeIfPresent(proposalID, forKey: .proposalID)
     try container.encodeIfPresent(before, forKey: .before)
     try container.encodeIfPresent(after, forKey: .after)
+  }
+}
+
+/// Who made a recorded write, in parts kept apart: `identity`, which the host verified and, under
+/// its `observed` key, observed best effort; `role`, which the host decided; and `claimedClient`,
+/// which the client said about itself and nothing checked.
+///
+/// On the wire: `{"identity": {…}, "role": "agent", "claimedClient": {"name": …, "version": …}}`.
+/// The service's own entries have an identity of kind `service`, no role and no claim; an entry
+/// from a caller that claimed nothing has no `claimedClient` key. Read tolerantly, like every
+/// answer.
+public struct AuditActor: Hashable, Sendable {
+  /// The caller as the host verified it, and under `observed`, as it saw it best effort.
+  public var identity: CallerIdentity
+  /// The caller's role, as the host decided it; nil for what the service does on its own.
+  public var role: Open<CallerRole>?
+  /// What the client said about itself. Untrusted: never evidence of who called.
+  public var claimedClient: ClaimedClient?
+
+  public init(identity: CallerIdentity, role: CallerRole?, claimedClient: ClaimedClient? = nil) {
+    self.identity = identity
+    self.role = role.map(Open.known)
+    self.claimedClient = claimedClient
+  }
+
+  /// The service itself, acting on its own in `session`.
+  public static func service(session: UUID) -> AuditActor {
+    AuditActor(identity: .service(session: session), role: nil)
+  }
+}
+
+extension AuditActor: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case identity, role, claimedClient
+  }
+
+  /// Ignores keys it does not know; refuses `null` where a key may be left out, as the schema does.
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    identity = try container.decode(CallerIdentity.self, forKey: .identity)
+    role = try container.decodeUnlessAbsent(Open<CallerRole>.self, forKey: .role)
+    claimedClient = try container.decodeUnlessAbsent(ClaimedClient.self, forKey: .claimedClient)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(identity, forKey: .identity)
+    try container.encodeIfPresent(role, forKey: .role)
+    try container.encodeIfPresent(claimedClient, forKey: .claimedClient)
+  }
+}
+
+extension AuditActor: CustomStringConvertible {
+  /// Leaves out every string a caller could have chosen, as `CallerIdentity` and `ClaimedClient`
+  /// do.
+  public var description: String {
+    let role = role.map { "role: \($0.withheldDescription), " } ?? ""
+    let claim = claimedClient.map { ", claimedClient: \($0)" } ?? ""
+    return "AuditActor(\(role)identity: \(identity)\(claim))"
   }
 }
 
@@ -126,7 +177,8 @@ extension AuditAction: ExtensibleValue {}
 extension AuditResult: ExtensibleValue {}
 
 /// Narrows `listAudit` to the entries that pass every criterion that is set, newest first, at
-/// most `limit` of them: 100 unless set, and never more than 1,000.
+/// most `limit` of them: 100 unless set, and never more than 1,000. Nothing in it matches what a
+/// client claimed about itself.
 public struct AuditQuery: Hashable, Sendable {
   /// How many entries `listAudit` answers with unless `limit` says otherwise.
   public static let defaultLimit = 100
@@ -138,22 +190,25 @@ public struct AuditQuery: Hashable, Sendable {
     get { storedSince?.date }
     set { storedSince = newValue.map(WholeSecondDate.init) }
   }
-  /// Only entries whose `actor` is exactly this.
+  /// Only entries whose actor's verified `identity.name` is exactly this.
   public var actor: String?
+  /// Only entries from this session: one connection's calls.
+  public var session: UUID?
   /// At most this many entries, from 1 to `maximumLimit`.
   public var limit: Int?
   private var storedSince: WholeSecondDate?
 
-  public init(since: Date? = nil, actor: String? = nil, limit: Int? = nil) {
+  public init(since: Date? = nil, actor: String? = nil, session: UUID? = nil, limit: Int? = nil) {
     self.storedSince = since.map(WholeSecondDate.init)
     self.actor = actor
+    self.session = session
     self.limit = limit
   }
 }
 
 extension AuditQuery: Codable {
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case actor, limit
+    case actor, session, limit
     case storedSince = "since"
   }
 
@@ -162,6 +217,7 @@ extension AuditQuery: Codable {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     storedSince = try container.decodeUnlessAbsent(WholeSecondDate.self, forKey: .storedSince)
     actor = try container.decodeUnlessAbsent(String.self, forKey: .actor)
+    session = try container.decodeUnlessAbsent(UUID.self, forKey: .session)
     limit = try container.decodeUnlessAbsent(Int.self, forKey: .limit)
   }
 
@@ -169,6 +225,7 @@ extension AuditQuery: Codable {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encodeIfPresent(storedSince, forKey: .storedSince)
     try container.encodeIfPresent(actor, forKey: .actor)
+    try container.encodeIfPresent(session, forKey: .session)
     try container.encodeIfPresent(limit, forKey: .limit)
   }
 }

@@ -28,7 +28,10 @@ public func controlAPISchema() -> Data {
       RuleLifetime.self, RuleOrigin.self, ChangeOutcome.self, ChangeStatus.self,
       ChangeEffect.self, Proposal.self, ProposalStatus.self, PolicyChange.self,
       ProposalQuery.self, ProposalResolution.self, RuleUpdate.self, AuditQuery.self,
-      AuditEntry.self, AuditAction.self, AuditResult.self,
+      AuditEntry.self, AuditAction.self, AuditResult.self, AuditActor.self,
+      CallerIdentity.self, CallerIdentity.Kind.self, CallerIdentity.User.self,
+      CallerIdentity.Code.self, CallerIdentity.Observed.self, CallerIdentity.Executable.self,
+      ClaimedClient.self,
     ])
     .serialized
 }
@@ -65,9 +68,14 @@ extension RequestEnvelope: JSONSchemaDescribing {
 
   static var jsonSchema: JSONSchema {
     .closedObject(
-      ["apiVersion": .constant(ControlAPI.apiVersion), "request": .ref(ControlRequest.self)],
+      [
+        "apiVersion": .constant(ControlAPI.apiVersion), "request": .ref(ControlRequest.self),
+        "client": .ref(ClaimedClient.self),
+      ],
       required: ["apiVersion", "request"]
-    ).described("A request on its way to the service.")
+    ).described(
+      "A request on its way to the service, with what the client says it is: a claim the "
+        + "service records and never acts on.")
   }
 }
 
@@ -667,11 +675,12 @@ extension AuditQuery: JSONSchemaDescribing {
 
   static var jsonSchema: JSONSchema {
     .closedObject([
-      "since": .dateTime, "actor": .string,
+      "since": .dateTime, "actor": .string, "session": .uuid,
       "limit": .integer(from: 1, to: AuditQuery.maximumLimit),
     ]).described(
-      "Only audit entries at or after since and by actor, newest first, at most limit of them: "
-        + "\(AuditQuery.defaultLimit) unless given, from 1 to \(AuditQuery.maximumLimit).")
+      "Only audit entries at or after since, by the caller whose verified name is actor and from "
+        + "session, newest first, at most limit of them: \(AuditQuery.defaultLimit) unless given, "
+        + "from 1 to \(AuditQuery.maximumLimit).")
   }
 }
 
@@ -683,8 +692,7 @@ extension AuditEntry: JSONSchemaDescribing {
       [
         "id": .uuid,
         "at": .dateTime,
-        "actor": .string,
-        "role": .openEnumeration(CallerRole.self),
+        "actor": .ref(AuditActor.self),
         "action": .openEnumeration(AuditAction.self),
         "result": .openEnumeration(AuditResult.self),
         "ruleID": .uuid,
@@ -695,7 +703,115 @@ extension AuditEntry: JSONSchemaDescribing {
       required: ["id", "at", "actor", "action", "result"]
     ).described(
       "One write the service recorded: who did what and what came of it, with the rule before "
-        + "and after where a rule changed. No role for what the service did on its own.")
+        + "and after where a rule changed.")
+  }
+}
+
+extension AuditActor: JSONSchemaDescribing {
+  static let definitionName = "AuditActor"
+
+  static var jsonSchema: JSONSchema {
+    .openObject(
+      [
+        "identity": .ref(CallerIdentity.self),
+        "role": .openEnumeration(CallerRole.self),
+        "claimedClient": .openObject(
+          ["name": .string, "version": .string], required: ["name", "version"]
+        ).described("What the client said it is. Untrusted: nothing checked it."),
+      ],
+      required: ["identity"]
+    ).described(
+      "Who made a recorded write: the identity the host verified and observed, the role it "
+        + "decided, and apart from them what the client claimed. No role for what the service "
+        + "did on its own.")
+  }
+}
+
+extension CallerIdentity: JSONSchemaDescribing {
+  static let definitionName = "CallerIdentity"
+
+  static var jsonSchema: JSONSchema {
+    .openObject(
+      [
+        "kind": .openEnumeration(CallerIdentity.Kind.self),
+        "name": .string,
+        "session": .uuid,
+        "user": .ref(CallerIdentity.User.self),
+        "code": .ref(CallerIdentity.Code.self),
+        "observed": .ref(CallerIdentity.Observed.self),
+      ],
+      required: ["kind", "name", "session"]
+    ).described(
+      "The caller as the host saw it, never as the request said. Verified: kind, name, session, "
+        + "and user and code when the host validated them. Observed, best effort and not "
+        + "evidence: everything under observed.")
+  }
+}
+
+extension CallerIdentity.Kind: JSONSchemaDescribing {
+  static let definitionName = "CallerKind"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: CallerIdentity.Kind.self).described(
+      "Which kind of client called, or the service itself.")
+  }
+}
+
+extension CallerIdentity.User: JSONSchemaDescribing {
+  static let definitionName = "CallerUser"
+
+  static var jsonSchema: JSONSchema {
+    .openObject(["id": .integer, "name": .string], required: ["id", "name"])
+      .described("The user account the calling process runs as.")
+  }
+}
+
+extension CallerIdentity.Code: JSONSchemaDescribing {
+  static let definitionName = "CallerCode"
+
+  static var jsonSchema: JSONSchema {
+    .openObject([
+      "codeID": .string, "signingID": .string, "teamID": .string, "cdhash": .string,
+    ]).described("Verified: the code signature of the calling process, as the host validated it.")
+  }
+}
+
+extension CallerIdentity.Observed: JSONSchemaDescribing {
+  static let definitionName = "CallerObserved"
+
+  static var jsonSchema: JSONSchema {
+    .openObject([
+      "path": .string, "pid": .integer,
+      "launchedBy": .array(of: .ref(CallerIdentity.Executable.self)), "terminal": .boolean,
+    ]).described(
+      "Observed, best effort: what the host saw of the calling process and cannot prove. "
+        + "launchedBy is nearest first; terminal means it has a controlling terminal, which does "
+        + "not prove a person is present.")
+  }
+}
+
+extension CallerIdentity.Executable: JSONSchemaDescribing {
+  static let definitionName = "CallerExecutable"
+
+  static var jsonSchema: JSONSchema {
+    .openObject(["codeID": .string, "path": .string], required: ["path"])
+      .described("Observed: a program that started the caller, code-signing identity and path.")
+  }
+}
+
+extension ClaimedClient: JSONSchemaDescribing {
+  static let definitionName = "ClaimedClient"
+
+  static var jsonSchema: JSONSchema {
+    .closedObject(
+      [
+        "name": .string(atMost: ClaimedClient.maximumLength),
+        "version": .string(atMost: ClaimedClient.maximumLength),
+      ],
+      required: ["name", "version"]
+    ).described(
+      "What a client says it is, such as the name and version an agent's harness gave. "
+        + "Untrusted: the service records it and decides nothing by it.")
   }
 }
 
