@@ -70,10 +70,10 @@ package struct MCPServer: Sendable {
     await server.withMethodHandler(CallTool.self) { parameters in
       var client = client
       client.claimedClient = await harness.claim
-      let hasArguments = !(parameters.arguments ?? [:]).isEmpty
+      let arguments = try JSONEncoder().encode(parameters.arguments ?? [:])
       guard
         let result = await ToolDefinition.call(
-          parameters.name, hasArguments: hasArguments, client: client)
+          parameters.name, arguments: arguments, client: client)
       else {
         throw MCPError.invalidParams("Unknown tool: \(TerminalText.sanitized(parameters.name))")
       }
