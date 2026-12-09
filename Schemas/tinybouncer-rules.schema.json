@@ -42,7 +42,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "A code-signing identity: TEAMID/com.example.app.",
+          "description": "A code-signing identity: EXAMPLE123/com.example.app.",
           "properties": {
             "codeID": {
               "type": "string"

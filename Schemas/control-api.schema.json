@@ -655,7 +655,7 @@
           "type": "string"
         },
         "codeID": {
-          "description": "The app's code-signing identity, such as TEAMID/com.example.app.",
+          "description": "The app's code-signing identity, such as EXAMPLE123/com.example.app.",
           "maxLength": 1024,
           "type": "string"
         },
@@ -1032,7 +1032,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "A code-signing identity: TEAMID/com.example.app.",
+          "description": "A code-signing identity: EXAMPLE123/com.example.app.",
           "properties": {
             "codeID": {
               "type": "string"

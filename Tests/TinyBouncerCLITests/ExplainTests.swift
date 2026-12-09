@@ -11,7 +11,7 @@ import TinyBouncerCore
 /// is deny and the command still exits 0.
 @Test func explainAgainstTheDemo() async {
   let outcome = await invoke([
-    "rules", "explain", "--app", "TEAMID/com.example.browser", "--host",
+    "rules", "explain", "--app", "EXAMPLE123/com.example.browser", "--host",
     "ads.tracking.example.net", "--port", "443",
   ])
   #expect(outcome.exitCode == 0)
@@ -67,8 +67,8 @@ private let anyExplanation = VerdictExplanation(
       protocol: .udp, direction: .incoming, owner: .system)
   ),
   (
-    ["--app", "TEAMID/com.example.app", "--host", "example.com", "--port", "443"],
-    DescribedConnection(codeID: "TEAMID/com.example.app", hostname: "example.com", port: 443)
+    ["--app", "EXAMPLE123/com.example.app", "--host", "example.com", "--port", "443"],
+    DescribedConnection(codeID: "EXAMPLE123/com.example.app", hostname: "example.com", port: 443)
   ),
   (
     ["--host", "example.com", "--ip", "2001:db8::1", "--port", "443"],
@@ -87,7 +87,7 @@ func explainSendsTheDescribedConnection(arguments: [String], expected: Described
 
 /// A far end, a port and an address that parses are the tool's to ask for; nothing is sent.
 @Test(arguments: [
-  ["--app", "TEAMID/com.example.app", "--port", "443"],
+  ["--app", "EXAMPLE123/com.example.app", "--port", "443"],
   ["--host", "example.com"],
   ["--ip", "example.com", "--port", "443"],
   ["--host", "example.com", "--port", "443", "--protocol", "icmp"],
@@ -150,7 +150,7 @@ func explainRefusesAnIncompleteConnection(arguments: [String]) async throws {
 /// `--json` prints the answer as the service sent it.
 @Test func explainAsJSON() async throws {
   let outcome = await invoke([
-    "rules", "explain", "--app", "TEAMID/com.example.browser", "--host",
+    "rules", "explain", "--app", "EXAMPLE123/com.example.browser", "--host",
     "ads.tracking.example.net", "--port", "443", "--json",
   ])
   #expect(outcome.exitCode == 0)

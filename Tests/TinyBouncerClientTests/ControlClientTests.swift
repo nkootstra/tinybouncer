@@ -17,7 +17,7 @@ private func rule(
   Rule(
     id: id,
     definition: RuleDefinition(
-      process: .codeID("TEAMID/com.example.app"), owner: .me, remote: .domain("example.com"),
+      process: .codeID("EXAMPLE123/com.example.app"), owner: .me, remote: .domain("example.com"),
       ports: .any, protocol: .tcp, direction: .outgoing, action: action, priority: .normal),
     lifetime: .forever, enabled: enabled, origin: origin, createdBy: "test",
     createdAt: Date(timeIntervalSince1970: seconds))
@@ -58,7 +58,7 @@ private func client(role: CallerRole = .reader) -> ControlClient {
 @Test func fakeExplainsAVerdict() async throws {
   #expect(
     try await client().explainVerdict(
-      DescribedConnection(codeID: "TEAMID/com.example.app", hostname: "example.com", port: 443))
+      DescribedConnection(codeID: "EXAMPLE123/com.example.app", hostname: "example.com", port: 443))
       == VerdictExplanation(
         verdict: .known(.allow), decidedBy: .known(.filter), mode: .known(.silentDeny),
         filter: .known(state.filter)))
@@ -147,7 +147,7 @@ func callersRunAsAgentOnTheFake(caller: CallerKind, name: String, terminal: Bool
   #expect(fake.identity.kind == .known(caller.identityKind))
   #expect(fake.identity.name == name)
   #expect(fake.identity.session == session)
-  #expect(fake.identity.code?.teamID == "TEAMID")
+  #expect(fake.identity.code?.teamID == "EXAMPLE123")
   let observed = try #require(fake.identity.observed)
   #expect(observed.path == "/usr/local/bin/tinybouncer-demo")
   #expect(observed.terminal == terminal)

@@ -28,7 +28,7 @@
         ],
         "priority" : "normal",
         "process" : {
-          "codeID" : "TEAMID/com.example.updater"
+          "codeID" : "EXAMPLE123/com.example.updater"
         },
         "protocol" : "tcp",
         "remote" : {

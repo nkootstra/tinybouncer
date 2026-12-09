@@ -51,7 +51,7 @@ let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] 
   (
     "explain_verdict",
     [
-      "codeID": "TEAMID/com.example.browser", "path": "/Applications/Example Browser.app",
+      "codeID": "EXAMPLE123/com.example.browser", "path": "/Applications/Example Browser.app",
       "hostname": "www.example.com", "address": "192.0.2.7", "port": 53, "protocol": "udp",
       "direction": "incoming", "owner": "system",
     ],
@@ -357,12 +357,12 @@ func serviceErrorsAreToolErrors(tool name: String, arguments: [String: Value], e
   #expect(try structured([String: [Rule]].self, in: result) == ["rules": try await demo.rules()])
   #expect(
     text(of: result) == """
-      ID                                    REV  ACTION  PRIORITY  STATE     PROCESS                      REMOTE                       TRAFFIC         ORIGIN     NOTES
-      6F0C6E2A-0B1D-4B8E-9C11-000000000001  1    allow   normal    enabled   TEAMID/com.example.browser   anywhere                     tcp out 80,443  user       Web browsing
-      6F0C6E2A-0B1D-4B8E-9C11-000000000002  1    deny    high      enabled   any process                  domain tracking.example.net  any in+out any  blocklist
-      6F0C6E2A-0B1D-4B8E-9C11-000000000003  1    allow   normal    enabled   TEAMID/com.example.app       192.0.2.0/24                 tcp out 8443    alert
-      6F0C6E2A-0B1D-4B8E-9C11-000000000004  1    allow   normal    enabled   /usr/local/bin/example-sync  api.example.org              tcp out 443     agent      Suggested by an agent
-      6F0C6E2A-0B1D-4B8E-9C11-000000000005  1    deny    normal    disabled  any process                  2001:db8::/32                udp in any      import
+      ID                                    REV  ACTION  PRIORITY  STATE     PROCESS                         REMOTE                       TRAFFIC         ORIGIN     NOTES
+      6F0C6E2A-0B1D-4B8E-9C11-000000000001  1    allow   normal    enabled   EXAMPLE123/com.example.browser  anywhere                     tcp out 80,443  user       Web browsing
+      6F0C6E2A-0B1D-4B8E-9C11-000000000002  1    deny    high      enabled   any process                     domain tracking.example.net  any in+out any  blocklist
+      6F0C6E2A-0B1D-4B8E-9C11-000000000003  1    allow   normal    enabled   EXAMPLE123/com.example.app      192.0.2.0/24                 tcp out 8443    alert
+      6F0C6E2A-0B1D-4B8E-9C11-000000000004  1    allow   normal    enabled   /usr/local/bin/example-sync     api.example.org              tcp out 443     agent      Suggested by an agent
+      6F0C6E2A-0B1D-4B8E-9C11-000000000005  1    deny    normal    disabled  any process                     2001:db8::/32                udp in any      import
 
       """)
 
@@ -382,7 +382,7 @@ func serviceErrorsAreToolErrors(tool name: String, arguments: [String: Value], e
       Action      allow
       Priority    normal
       State       enabled
-      Process     TEAMID/com.example.browser
+      Process     EXAMPLE123/com.example.browser
       Owner       me
       Remote      anywhere
       Traffic     tcp out 80,443

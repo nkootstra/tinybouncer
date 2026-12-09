@@ -69,8 +69,8 @@ extension CallerKind {
   public func fakeCaller(session: UUID) -> Caller {
     let user = CallerIdentity.User(id: 501, name: "demo")
     let code = CallerIdentity.Code(
-      codeID: "TEAMID/org.example.tinybouncer-demo", signingID: "org.example.tinybouncer-demo",
-      teamID: "TEAMID", cdhash: "0123456789abcdef0123456789abcdef01234567")
+      codeID: "EXAMPLE123/org.example.tinybouncer-demo", signingID: "org.example.tinybouncer-demo",
+      teamID: "EXAMPLE123", cdhash: "0123456789abcdef0123456789abcdef01234567")
     let path = "/usr/local/bin/tinybouncer-demo"
     let identity =
       switch self {
@@ -82,7 +82,7 @@ extension CallerKind {
             launchedBy: [
               CallerIdentity.Executable(path: "/usr/local/bin/example-shell"),
               CallerIdentity.Executable(
-                codeID: "TEAMID/com.example.terminal",
+                codeID: "EXAMPLE123/com.example.terminal",
                 path: "/Applications/Example Terminal.app/Contents/MacOS/Example Terminal"),
             ],
             terminal: true))
@@ -93,7 +93,7 @@ extension CallerKind {
             path: path, pid: 4243,
             launchedBy: [
               CallerIdentity.Executable(
-                codeID: "TEAMID/com.example.agent",
+                codeID: "EXAMPLE123/com.example.agent",
                 path: "/Applications/Example Agent.app/Contents/MacOS/Example Agent")
             ],
             terminal: false))
