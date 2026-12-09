@@ -23,7 +23,8 @@ private typealias UnqualifiedNames = (
   ExtensionHealth, ServiceVersion, ServiceCapabilities,
   // TinyBouncerCore
   Rule, RuleAction, RulePriority, RuleLifetime, RuleOrigin, ProcessMatch, OwnerMatch,
-  RemoteMatch, PortMatch, PortRange, ProtocolMatch, DirectionMatch, InternetAddress, IPRange,
+  RemoteMatch, DNSName, PortMatch, PortRange, ProtocolMatch, DirectionMatch, InternetAddress,
+  IPRange,
   ConnectionAttempt, ProcessIdentity, ProcessOwner, NetworkProtocol, Direction, Decision,
   PrecedenceStep
 )

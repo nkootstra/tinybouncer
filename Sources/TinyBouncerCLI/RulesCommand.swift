@@ -106,8 +106,8 @@ struct ListRulesCommand: ClientCommand {
     switch remote {
     case .any: "any"
     case .localNetwork: "local network"
-    case .host(let host): host
-    case .domain(let domain): "domain \(domain)"
+    case .host(let host): host.text
+    case .domain(let domain): "domain \(domain.text)"
     case .ip(let range): range.description
     }
   }
