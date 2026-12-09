@@ -46,6 +46,8 @@ TinyBouncerService or TinyBouncerStore; `make shipping` enforces it.
 - MCP golden: after changing a tool, `TINYBOUNCER_WRITE_GOLDEN=1 swift test --filter
   toolListMatchesTheGolden` rewrites `Tests/MCPContractTests/Golden/tools-list.json`; review the
   diff.
+- `TINYBOUNCER_BENCHMARK=1 swift test -c release --filter blocklistAtOneMillionEntries`: prints
+  the one-million-entry blocklist benchmark's times; opt-in, asserts no time.
 - Linux needs `libsqlite3-dev` (not in the official Swift images).
 - `swift run --quiet tinybouncer-demo status`: the CLI against the fake extension.
 - `swift run --quiet tinybouncer-demo mcp`: the MCP server against the fake, JSON-RPC lines on
