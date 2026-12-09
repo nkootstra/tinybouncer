@@ -142,6 +142,43 @@ enum ToolText {
     }
   }
 
+  /// The kind of change a write tool asked for.
+  enum Change {
+    case add, remove, update
+  }
+
+  /// What came of a change, in one or two sentences. A proposal is said to be a success, as it
+  /// is, so an agent does not retry it or look for another way.
+  static func text(of outcome: ChangeOutcome, for change: Change) -> String {
+    let rule = outcome.rule.map(\.id.uuidString) ?? "?"
+    let effect = outcome.effect.map { TerminalText.sanitized($0.shown(\.rawValue)) } ?? "unknown"
+    let sentence =
+      switch outcome.status {
+      case .known(.applied):
+        switch change {
+        case .add: "Applied: added rule \(rule). The change only takes traffic away."
+        case .remove: "Applied: removed rule \(rule). The change only takes traffic away."
+        case .update:
+          "Applied: updated rule \(rule), now at revision \(outcome.rule?.revision ?? 0). The "
+            + "change only takes traffic away."
+        }
+      case .known(.proposed):
+        "Filed as proposal \(outcome.proposal.map(\.id.uuidString) ?? "?") for a person to "
+          + "approve in Tiny Bouncer; nothing has changed yet. This is a success, not an error: "
+          + "tell the user to review the proposal, and do not retry or try another way."
+      case .known(.wouldApply):
+        "Dry run, nothing changed: the change is \(effect), so it would be applied at once."
+      case .known(.wouldPropose):
+        "Dry run, nothing changed: the change is \(effect), so it would be filed as a proposal "
+          + "for a person to approve."
+      case .unknown:
+        "The Tiny Bouncer extension answered with a status this server does not know "
+          + "(\(TerminalText.sanitized(outcome.status.shown(\.rawValue)))); the structured content "
+          + "has its answer. Do not assume the change was made."
+      }
+    return sentence + "\n"
+  }
+
   /// Protocol, direction and ports, such as `tcp out 443` or `any in+out any`.
   static func traffic(of definition: RuleDefinition) -> String {
     let direction =

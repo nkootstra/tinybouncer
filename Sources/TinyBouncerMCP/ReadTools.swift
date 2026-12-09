@@ -9,8 +9,9 @@ extension ToolDefinition {
     name: "list_rules", call: .listRules,
     description: """
       List the firewall's rules, oldest first: which connections each one covers, whether it \
-      allows, denies or asks about them, and its id and revision. Give action, origin or \
-      enabled to list only the rules that have it. Read-only; calls the Control API's listRules.
+      allows, denies or asks about them, and its id and revision, which update_rule and \
+      remove_rule need. Give action, origin or enabled to list only the rules that have it. \
+      Read-only; calls the Control API's listRules.
       """,
     annotations: .readOnly,
     parameters: [
@@ -73,7 +74,9 @@ extension ToolDefinition {
       getProposal.
       """,
     annotations: .readOnly,
-    parameters: ["id": "The proposal's id, as list_proposals shows it."]
+    parameters: [
+      "id": "The proposal's id, as list_proposals or the result of a write tool shows it."
+    ]
   ) { arguments, client throws(ControlError) in
     guard case .getProposal(let id) = try arguments.request(.getProposal) else {
       throw ToolArguments.notThisCall

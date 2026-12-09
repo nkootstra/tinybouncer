@@ -353,10 +353,9 @@ rule is skipped, since skipping a deny rule would let its traffic through. A fil
 
 `tinybouncer mcp` runs an [MCP](https://modelcontextprotocol.io) server over standard input and
 output; the `tinybouncer-mcp` executable is the same server on its own. It is a client of the
-Control API like the command-line tool and always runs with the `agent` role. For now it is
-read-only: its tools report the firewall's state and change nothing. The `agent` role is meant to
-let an agent tighten policy later, with anything that would allow more traffic waiting for a
-person's approval; no tool does that yet.
+Control API like the command-line tool and always runs with the `agent` role: an agent can read
+everything and tighten policy on its own, and anything that may let more traffic through waits for
+a person's approval.
 
 Until the system extension exists, every tool call returns an `unavailable` error. To try the
 server, use `tinybouncer-demo mcp`: the same server, answering from the fictional demo policy, with
@@ -391,12 +390,31 @@ Each tool makes exactly one Control API call, and its arguments are that call's 
 | `list_proposals` | `listProposals` | Proposals waiting for a person or resolved, optionally only those with a given `status` | Yes |
 | `get_proposal` | `getProposal` | One proposal by `id`, with its changes and rationale | Yes |
 | `list_audit` | `listAudit` | The audit log, newest first, optionally `since` a moment, by one `actor` or `session`, at most `limit` entries | Yes |
+| `add_rule` | `addRule` | Adds a rule, or files it as a proposal | No |
+| `update_rule` | `updateRule` | Replaces what `set` names on rule `id` at revision `ifRevision`, or files the update as a proposal | No (destructive) |
+| `remove_rule` | `removeRule` | Removes rule `id` at revision `ifRevision`, or files the removal as a proposal | No (destructive) |
+
+The three write tools go through the service's write gate. A change that can only take traffic
+away (adding a deny rule, removing an allow rule, or an update that only disables an allow rule,
+enables a deny rule or turns a rule into a deny rule) is applied at once. Anything else is filed
+as a proposal that a person approves or rejects in Tiny Bouncer; the tool returns it with status
+`proposed`, as a success rather than an error, and its text tells the agent to have the user
+review it rather than retry. Each takes a
+`rationale`, shown to that person as the agent's own words, and `dryRun`, which says which of the
+two would happen without changing anything. There is no tool to approve or reject a proposal: that
+decision is the person's. For example, `add_rule` with an allow rule against `tinybouncer-demo`
+answers:
+
+```text
+Filed as proposal 3A1F5C2E-8B7D-4E60-9F12-6C4B2A8D0E19 for a person to approve in Tiny Bouncer; nothing has changed yet. This is a success, not an error: tell the user to review the proposal, and do not retry or try another way.
+```
 
 A result carries the Control API's answer as structured data, described by the tool's output
 schema: the object itself, such as a `Rule`, or for a list an object with the list under the
-answer's key, such as `{"rules": […]}`. For clients that only read text it also has a short table,
-showing at most 50 items of a list and saying how many there are. Arguments the call does not take
-are refused with an `invalidRequest` error naming the argument.
+answer's key, such as `{"rules": […]}`; for a write tool it is the change's outcome. For clients
+that only read text it also has a short table or sentence, showing at most 50 items of a list and
+saying how many there are. Arguments the call does not take are refused with an `invalidRequest`
+error naming the argument.
 
 A Control API error comes back as a tool result marked as an error, with the error code and what to
 do about it, for example:
