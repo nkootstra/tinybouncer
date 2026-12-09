@@ -73,7 +73,10 @@ no system extension, and the parts marked "planned" do not exist.
 - TinyBouncerCLI (`Sources/TinyBouncerCLI`): the `tinybouncer` commands, built on
   swift-argument-parser, and `run(arguments:console:client:serveMCP:)`, which parses, runs a
   command and returns the exit code. Each command maps onto one Control API call, except `mcp`,
-  which serves the MCP server in-process. `run` asks for a client per caller kind: `.cli` for the
+  which serves the MCP server in-process. A write (`rules add`, `update`, `remove`) exits 0 when
+  the change was made or for a dry run, 4 when it was filed as a proposal, 1 for an outcome it
+  does not know; its `--file` is read with the Control API's own decoders (`RuleFile.swift`), so a
+  file is refused, naming the place, before anything is sent. `run` asks for a client per caller kind: `.cli` for the
   commands, `.mcp` for `mcp`, so the server never gets the CLI's role. The `tinybouncer`
   executable (`Sources/tinybouncer`) only calls `run` with the process's console and
   `ControlClient.system()`. The `tinybouncer-demo` executable (`Sources/tinybouncer-demo`, not a
@@ -218,8 +221,9 @@ no system extension, and the parts marked "planned" do not exist.
   newer service (`answersFromANewerServiceAreHandledAsDocumented`); that `tinybouncer mcp` gets a
   client for the `.mcp` caller kind, and the demo tool's help, are guarded there too. The same
   tests run every `tinybouncer` and `tinybouncer-demo` line in the README's `sh` blocks, by path or
-  through `swift run`: `tinybouncer-demo` lines must exit 0 against the fake extension,
-  `tinybouncer` lines must exit 5 as the extension is not running
+  through `swift run`, from the repository root (`ReadmeTests.swift`): `tinybouncer-demo` lines
+  must exit 0 against a fresh fake extension each, or the code a trailing `# exits N` gives, such
+  as 4 for a proposal; `tinybouncer` lines must exit 5 as the extension is not running
 - MCP tools (names, descriptions, annotations, input and output schemas), the server's name,
   version and instructions, tool results (structured data plus escaped text) and how Control API
   errors become tool errors: `Sources/TinyBouncerMCP`, guarded by `Tests/MCPContractTests`, which

@@ -196,6 +196,8 @@ A client finds the calls a service supports with `getCapabilities` instead of co
 | Unknown fields | Ignored | Ignored |
 | Unknown error code | Exit 1, naming the code, escaped | Tool error `unrecognized`, naming the code, escaped |
 | A rule with an unknown criterion or value | That call fails: exit 1, `undecodableAnswer` | No tool returns rules yet |
+| Unknown `status` of a change's outcome | Exit 1, naming the status, escaped, and saying it cannot tell whether anything changed; `--json` prints the answer as received on standard output | No tool makes changes yet |
+| Unknown `effect` of a dry run | Exit 0; the text shows `unknown: <JSON>`, escaped | No tool makes changes yet |
 | An answer it cannot read at all | Exit 1, `undecodableAnswer` | Tool error `undecodableAnswer` |
 | A refusal of this API version | Exit 1, `unsupportedVersion` | Tool error `unsupportedVersion` |
 
@@ -204,7 +206,8 @@ output they are written as `{"code": "undecodableAnswer"}` and `{"code": "<the c
 that sent `undecodableAnswer` would be read as `unrecognized`.
 
 Tests: `answersFromANewerServiceAreHandledAsDocumented`, `jsonOutputPassesUnknownValuesOnAsReceived`
-and `controlErrorsMapToExitCodes` in `CLITests.swift`; `valuesFromANewerServiceAreMarkedUnknown` and
+and `controlErrorsMapToExitCodes` in `CLITests.swift`, `writeOutcomesOnATerminal` and
+`writeOutcomesAsJSON` in `RuleWriteTests.swift`; `valuesFromANewerServiceAreMarkedUnknown` and
 `controlErrorsAreToolErrors` in `MCPContractTests.swift`.
 
 ## Keeping the schema honest

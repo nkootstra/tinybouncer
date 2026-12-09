@@ -1,0 +1,22 @@
+{
+  "definition" : {
+    "action" : "allow",
+    "direction" : "outgoing",
+    "owner" : "me",
+    "ports" : [
+      "443"
+    ],
+    "priority" : "normal",
+    "process" : {
+      "path" : "/usr/local/bin/example-updater"
+    },
+    "protocol" : "tcp",
+    "remote" : {
+      "host" : "updates.example.com"
+    }
+  },
+  "lifetime" : {
+    "until" : "2027-01-15T08:00:00Z"
+  },
+  "notes" : "Fictional updater"
+}
