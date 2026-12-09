@@ -134,7 +134,7 @@ func helpAndUsageErrors(arguments: [String], exitCode: Int32, expected: String) 
 /// The demo tool names itself and says its data is fictional, so its output is never taken for a
 /// real firewall's; the shipping tool says nothing about demo data.
 @Test(arguments: [
-  (["--help"], "USAGE: tinybouncer-demo <subcommand>"),
+  (["--help"], "USAGE: tinybouncer-demo [--as <role>] <subcommand>"),
   (["rules", "list", "--help"], "USAGE: tinybouncer-demo rules list"),
   ([], "Usage: tinybouncer-demo"),
 ])
@@ -185,24 +185,27 @@ private func client(for kind: CallerKind) -> ControlClient {
 }
 
 /// `tinybouncer mcp` serves with a client made for the MCP server and never touches the CLI's,
-/// which may one day get a role above agent. The other commands get the CLI's.
+/// which may one day get a role above agent. The other commands get the CLI's, with the role
+/// `--as` asked for in the demo tool only.
 @Test(arguments: [
-  (["mcp"], CommandLineTool.tinybouncer, [CallerKind.mcp], "mcp" as String?),
-  (["mcp"], .demo, [.mcp], "mcp"),
-  (["status"], .tinybouncer, [.cli], nil),
-  (["status"], .demo, [.cli], nil),
+  (["mcp"], CommandLineTool.tinybouncer, [ClientNeed(kind: .mcp)], "mcp" as String?),
+  (["mcp"], .demo, [ClientNeed(kind: .mcp)], "mcp"),
+  (["status"], .tinybouncer, [ClientNeed(kind: .cli)], nil),
+  (["status"], .demo, [ClientNeed(kind: .cli)], nil),
+  (["--as", "editor", "status"], .demo, [ClientNeed(kind: .cli, demoRole: .editor)], nil),
+  (["--as=reader", "status"], .demo, [ClientNeed(kind: .cli, demoRole: .reader)], nil),
 ])
 func eachCommandGetsTheClientOfItsCallerKind(
-  arguments: [String], tool: CommandLineTool, requested: [CallerKind], served: String?
+  arguments: [String], tool: CommandLineTool, requested: [ClientNeed], served: String?
 ) async {
-  let kinds = Mutex<[CallerKind]>([])
+  let needs = Mutex<[ClientNeed]>([])
   let servedWith = Mutex<String?>(nil)
   let console = Console(isTerminal: false, standardOutput: { _ in }, standardError: { _ in })
   let code = await run(
     arguments: arguments, console: console, tool: tool,
-    client: { kind in
-      kinds.withLock { $0.append(kind) }
-      return client(for: kind)
+    client: { need in
+      needs.withLock { $0.append(need) }
+      return client(for: need.kind)
     },
     serveMCP: { client in
       let version = try? await client.status().productVersion
@@ -210,7 +213,7 @@ func eachCommandGetsTheClientOfItsCallerKind(
       return 0
     })
   #expect(code == 0)
-  #expect(kinds.withLock { $0 } == requested)
+  #expect(needs.withLock { $0 } == requested)
   #expect(servedWith.withLock { $0 } == served)
 }
 

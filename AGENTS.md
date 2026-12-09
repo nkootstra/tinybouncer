@@ -65,7 +65,8 @@ no system extension, and the parts marked "planned" do not exist.
   same process behind `InProcessTransport`, with the fictional demo policy `PolicyState.demo`.
   The demo holds one pending, fictional proposal that expires in 2099.
   `ControlClient.fake(_:state:)` makes a client of it for a `CallerKind`, in a session of its
-  own, or for a `Caller`; `CallerKind.fakeCaller(session:)` is the caller it sees for each
+  own, or for a `Caller`, and `ControlClient.fake(_:role:state:)` for a `CallerKind` with another
+  role, for `tinybouncer-demo --as`; `CallerKind.fakeCaller(session:)` is the caller it sees for each
   executable: role `agent` for both, as the MCP server is always an agent and the CLI is capped at
   agent, named `cli` or `mcp`, with fictional verified and observed values (team `TEAMID`,
   `/usr/local/bin/tinybouncer-demo`, started by an `Example Agent` or `Example Terminal` app).
@@ -84,7 +85,10 @@ no system extension, and the parts marked "planned" do not exist.
   `tinybouncer` executable (`Sources/tinybouncer`) only calls `run` with the process's console
   and `ControlClient.system()`. The `tinybouncer-demo` executable (`Sources/tinybouncer-demo`, not
   a product, never packaged) calls `run` with the `.demo` tool, which names itself in help and
-  usage and says its data is fictional, and with fake clients from FakeExtension.
+  usage and says its data is fictional, and with fake clients from FakeExtension. Only the demo
+  tool takes `--as <role>` before the command: `run` passes it as `ClientNeed.demoRole` and the
+  demo makes `ControlClient.fake(_:role:)` with it; `tinybouncer` refuses `--as` as a usage error,
+  and so does the demo with `mcp` (`DemoRoleTests.swift`).
 - UntrustedText (`Sources/UntrustedText`): `TerminalText`, which escapes and length-caps
   attacker-controlled strings (hostnames, process paths, notes) before the clients show them as
   text. Swift standard library only.
