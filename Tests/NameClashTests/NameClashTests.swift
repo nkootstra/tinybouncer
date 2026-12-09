@@ -25,6 +25,7 @@ private typealias UnqualifiedNames = (
   ServiceVersion, ServiceCapabilities, Open<OperationMode>, any ExtensibleValue, JSONValue,
   RulesFile, RulesFileError, NewRule, PolicyChange, Proposal, ProposalStatus, ChangeEffect,
   ChangeStatus, ChangeOutcome, ProposalQuery, ProposalResolution, RuleUpdate,
+  AuditEntry, AuditAction, AuditResult, AuditQuery,
   // TinyBouncerCore
   Rule, RuleDefinition, RuleAction, RulePriority, RuleLifetime, RuleOrigin, ProcessMatch,
   OwnerMatch,

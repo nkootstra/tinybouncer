@@ -37,7 +37,7 @@ func changesTheCallerMayMakeAreApplied(role: CallerRole, action: RuleAction, ori
     createdAt: createdAt)
   #expect(
     try await service.send(.addRule(rule, rationale: "Ignored when applied"), as: caller)
-      == .success(.change(.applied(expected))))
+      == .success(.change(.applied(expected, auditID: TestIDs.id(2)))))
   #expect(try await service.rules() == [expected])
 }
 
@@ -58,7 +58,8 @@ func wideningChangesBelowEditorAreProposed(role: CallerRole) async throws {
             Proposal(
               id: TestIDs.id(1), changes: [.addRule(rule)],
               rationale: "Syncs with the example service", requestedBy: "example-agent",
-              status: .pending, createdAt: createdAt, expiresAt: expiresAt)))))
+              status: .pending, createdAt: createdAt, expiresAt: expiresAt),
+            auditID: TestIDs.id(2)))))
   #expect(try await service.rules() == [])
 }
 

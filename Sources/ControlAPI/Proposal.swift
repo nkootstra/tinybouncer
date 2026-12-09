@@ -146,20 +146,23 @@ extension ChangeStatus: ExtensibleValue {}
 ///
 /// On the wire: `{"status": "applied", "rule": {…}}`, `{"status": "proposed", "proposal": {…}}`,
 /// or for a dry run `{"status": "wouldApply" | "wouldPropose", "effect": "tightening" |
-/// "widening"}`. A newer `status` or `effect` is kept as unknown, and fields this version does
+/// "widening"}`. A change that was made or filed also names the `auditID` of the audit entry
+/// that records it. A newer `status` or `effect` is kept as unknown, and fields this version does
 /// not know are ignored; a known status without the field it names cannot be read.
 public struct ChangeOutcome: Hashable, Sendable {
   public var status: Open<ChangeStatus>
   public var effect: Open<ChangeEffect>?
   public var rule: Rule?
   public var proposal: Proposal?
+  /// The audit entry that records the change; nil for a dry run, which is not recorded.
+  public var auditID: UUID?
 
-  public static func applied(_ rule: Rule) -> ChangeOutcome {
-    ChangeOutcome(status: .known(.applied), rule: rule)
+  public static func applied(_ rule: Rule, auditID: UUID? = nil) -> ChangeOutcome {
+    ChangeOutcome(status: .known(.applied), rule: rule, auditID: auditID)
   }
 
-  public static func proposed(_ proposal: Proposal) -> ChangeOutcome {
-    ChangeOutcome(status: .known(.proposed), proposal: proposal)
+  public static func proposed(_ proposal: Proposal, auditID: UUID? = nil) -> ChangeOutcome {
+    ChangeOutcome(status: .known(.proposed), proposal: proposal, auditID: auditID)
   }
 
   public static func wouldApply(_ effect: ChangeEffect) -> ChangeOutcome {
@@ -172,18 +175,19 @@ public struct ChangeOutcome: Hashable, Sendable {
 
   public init(
     status: Open<ChangeStatus>, effect: Open<ChangeEffect>? = nil, rule: Rule? = nil,
-    proposal: Proposal? = nil
+    proposal: Proposal? = nil, auditID: UUID? = nil
   ) {
     self.status = status
     self.effect = effect
     self.rule = rule
     self.proposal = proposal
+    self.auditID = auditID
   }
 }
 
 extension ChangeOutcome: Codable {
   private enum CodingKeys: String, CodingKey {
-    case status, effect, rule, proposal
+    case status, effect, rule, proposal, auditID
   }
 
   public init(from decoder: any Decoder) throws {
@@ -192,7 +196,8 @@ extension ChangeOutcome: Codable {
       status: try container.decode(Open<ChangeStatus>.self, forKey: .status),
       effect: try container.decodeUnlessAbsent(Open<ChangeEffect>.self, forKey: .effect),
       rule: try container.decodeUnlessAbsent(Rule.self, forKey: .rule),
-      proposal: try container.decodeUnlessAbsent(Proposal.self, forKey: .proposal))
+      proposal: try container.decodeUnlessAbsent(Proposal.self, forKey: .proposal),
+      auditID: try container.decodeUnlessAbsent(UUID.self, forKey: .auditID))
     let named: CodingKeys? =
       switch status {
       case .known(.applied): rule == nil ? .rule : nil
@@ -212,19 +217,46 @@ extension ChangeOutcome: Codable {
     try container.encodeIfPresent(effect, forKey: .effect)
     try container.encodeIfPresent(rule, forKey: .rule)
     try container.encodeIfPresent(proposal, forKey: .proposal)
+    try container.encodeIfPresent(auditID, forKey: .auditID)
   }
 }
 
 /// A proposal after a person approved or rejected it, with the rule each of its changes acted on,
 /// in the order of its changes: the rule a change added or updated, or the rule as a change removed
 /// it. None
-/// when it was rejected. Fields this version does not know are ignored.
-public struct ProposalResolution: Hashable, Sendable, Codable {
+/// when it was rejected. `auditID` names the audit entry that records the resolution: for an
+/// approval, the entry for its first change, the others following it. Fields this version does
+/// not know are ignored.
+public struct ProposalResolution: Hashable, Sendable {
   public var proposal: Proposal
   public var rules: [Rule]
+  public var auditID: UUID?
 
-  public init(proposal: Proposal, rules: [Rule]) {
+  public init(proposal: Proposal, rules: [Rule], auditID: UUID? = nil) {
     self.proposal = proposal
     self.rules = rules
+    self.auditID = auditID
+  }
+}
+
+extension ProposalResolution: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case proposal, rules, auditID
+  }
+
+  /// Refuses `null` for `auditID`, as the schema does; an older service leaves it out.
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      proposal: try container.decode(Proposal.self, forKey: .proposal),
+      rules: try container.decode([Rule].self, forKey: .rules),
+      auditID: try container.decodeUnlessAbsent(UUID.self, forKey: .auditID))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(proposal, forKey: .proposal)
+    try container.encode(rules, forKey: .rules)
+    try container.encodeIfPresent(auditID, forKey: .auditID)
   }
 }

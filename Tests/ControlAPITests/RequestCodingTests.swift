@@ -13,6 +13,32 @@ private func spelling(_ request: ControlRequest) throws -> String {
   return String(decoding: data, as: UTF8.self)
 }
 
+/// A query names only what narrows the audit log; leaving it out lists the newest entries.
+@Test func listAuditKeepsItsWireSpelling() throws {
+  #expect(try spelling(.listAudit(AuditQuery())) == #"{"call":"listAudit","query":{}}"#)
+  #expect(
+    try spelling(
+      .listAudit(
+        AuditQuery(since: Date(timeIntervalSince1970: 1_790_000_000.5), actor: "cli", limit: 5)))
+      == #"{"call":"listAudit","query":{"actor":"cli","limit":5,"since":"2026-09-21T14:13:20Z"}}"#
+  )
+  #expect(
+    try JSONDecoder().decode(ControlRequest.self, from: Data(#"{"call":"listAudit"}"#.utf8))
+      == .listAudit(AuditQuery()))
+}
+
+@Test(arguments: [
+  #"{"call":"listAudit","query":{"limit":null}}"#,
+  #"{"call":"listAudit","query":{"role":"admin"}}"#,
+  #"{"call":"listAudit","query":{"since":"yesterday"}}"#,
+  #"{"call":"listAudit","query":{"limit":"10"}}"#, #"{"call":"listAudit","actor":"cli"}"#,
+])
+func listAuditRefusesWhatItDoesNotKnow(json: String) {
+  #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
+  }
+}
+
 @Test func requestsKeepTheirWireSpelling() throws {
   #expect(try spelling(.getStatus) == #"{"call":"getStatus"}"#)
   #expect(try spelling(.getVersion) == #"{"call":"getVersion"}"#)

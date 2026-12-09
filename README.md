@@ -20,8 +20,9 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   with no network or disk access, and never waits on an agent or a cloud service.
 - **Agents propose, people approve what widens access.** An agent can read everything and tighten
   policy on its own, and anything that allows more traffic becomes a proposal that a person
-  confirms. The Control API can add, update and remove a rule and list, read, approve and reject
-  proposals so far; no command or MCP tool calls those yet.
+  confirms. The Control API can add, update and remove a rule, list, read, approve and reject
+  proposals, and list the audit log of every write so far; no command or MCP tool calls those yet.
+  The audit log is kept in memory for now and holds the latest 10,000 entries.
 
 Traffic data stays on your devices. Tiny Bouncer does not decrypt TLS and has no cloud service.
 

@@ -85,7 +85,8 @@ let newerProposal: Proposal = {
 }()
 
 let sampleOutcomes: [ChangeOutcome] = [
-  .applied(sampleRules[1]), .proposed(sampleProposal), .wouldApply(.tightening),
+  .applied(sampleRules[1], auditID: UUID()), .proposed(sampleProposal, auditID: UUID()),
+  .applied(sampleRules[2]), .wouldApply(.tightening),
   .wouldPropose(.widening),
   ChangeOutcome(
     status: .unknown(.string("queued")), effect: .unknown(.string("neutral")),
@@ -100,7 +101,11 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
     .success(.rule(sampleRules[1])),
     .success(.proposals([sampleProposal, newerProposal])),
     .success(.proposal(sampleProposal)),
-    .success(.resolution(ProposalResolution(proposal: sampleProposal, rules: sampleRules))),
+    .success(
+      .resolution(ProposalResolution(proposal: sampleProposal, rules: sampleRules, auditID: UUID()))
+    ),
+    .success(.audit(sampleAuditEntries)),
+    .success(.audit([])),
     .success(.resolution(ProposalResolution(proposal: newerProposal, rules: []))),
     .failure(.notPermitted(requiredRole: .known(.admin))),
     .failure(.notPermitted(requiredRole: .unknown(.string("auditor")))),
@@ -117,10 +122,33 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
     .failure(.unrecognized(code: "quotaExceeded")),
   ]
 
+/// Audit entries that between them fill every field: a change by a person with the rule before
+/// and after, the service's own expiry without a role, and, as a client reads a newer service's
+/// entry, a role, action and result it does not know.
+let sampleAuditEntries: [AuditEntry] = [
+  AuditEntry(
+    id: UUID(), at: createdAt, actor: "person", role: .editor, action: .approveProposal,
+    result: .applied, ruleID: sampleRules[1].id, proposalID: sampleProposal.id,
+    before: sampleRules[1], after: sampleRules[2]),
+  AuditEntry(
+    id: UUID(), at: createdAt, actor: AuditEntry.serviceActor, role: nil, action: .expireProposal,
+    result: .applied, proposalID: sampleProposal.id),
+  {
+    var entry = AuditEntry(
+      id: UUID(), at: createdAt, actor: "example-agent", role: .agent, action: .addRule,
+      result: .refused)
+    entry.role = .unknown(.string("auditor"))
+    entry.action = .unknown(.string("importRules"))
+    entry.result = .unknown(.string("deferred"))
+    return entry
+  }(),
+]
+
 let sampleRequests: [ControlRequest] =
   ControlCall.allCases.map(sampleRequest(for:)) + [
     .listRules(RuleQuery(action: .allow, origin: .user, enabled: false)),
     .listProposals(ProposalQuery(status: .pending)),
+    .listAudit(AuditQuery()),
   ]
 
 /// Every sample as it goes over the wire, encoded by the real Codable implementations.
@@ -181,6 +209,15 @@ func schemaCapsWhatTheServiceCaps(call: ControlCall, field: [String], maximum: I
   let atCap = String(repeating: "e\u{301}", count: maximum / 2)
   #expect(throws: Never.self) { try validator.validate(with(atCap)) }
   #expect(throws: SchemaViolation.self) { try validator.validate(with(atCap + "x")) }
+}
+
+/// The schema bounds an audit query's limit as the service does: 1 to 1,000.
+@Test(arguments: [(0, false), (1, true), (1000, true), (1001, false), (-5, false)])
+func schemaBoundsTheAuditLimit(limit: Int, accepted: Bool) throws {
+  let validator = try SchemaValidator(schema: JSON(controlAPISchema()))
+  let request = #"{"apiVersion":1,"request":{"call":"listAudit","query":{"limit":\#(limit)}}}"#
+  let valid = (try? validator.validate(JSON(Data(request.utf8)))) != nil
+  #expect(valid == accepted)
 }
 
 @Test func schemaRefusesAStatedRole() throws {

@@ -142,6 +142,15 @@ public struct ControlClient: Sendable {
     return resolution
   }
 
+  /// The audit entries that pass `query`, newest first: 100 unless `query.limit` says otherwise.
+  /// Throws `ControlError.invalidRequest` for a limit below 1 or above 1,000.
+  public func audit(query: AuditQuery = AuditQuery()) async throws(ControlError) -> [AuditEntry] {
+    guard case .audit(let entries) = try await send(.listAudit(query)) else {
+      throw .undecodableAnswer
+    }
+    return entries
+  }
+
   /// Each call reads its own answer, so an answer one call cannot read, such as a rule with a
   /// criterion from a later release, fails that call and leaves the others working. The client
   /// cannot trust the service more than the service trusts it: an answer that is not an envelope,
