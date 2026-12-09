@@ -581,7 +581,8 @@ public actor PolicyService {
   /// Newest first, read from the store: the reverse of the order entries were recorded in, which a
   /// clock set back cannot disturb. Entries the store cannot read are counted in the answer, never
   /// left out silently, and from then on `getStatus` reports them. A degraded service has no audit
-  /// log to read; a store that cannot be read at all is `storeUnavailable`.
+  /// log to read; a store that cannot be read at all is `storeUnavailable`, and a `before` naming
+  /// no entry it holds is `notFound`.
   private func listAudit(_ query: AuditQuery) -> Result<ControlResponse, ControlError> {
     let limit = query.limit ?? AuditQuery.defaultLimit
     guard (1...AuditQuery.maximumLimit).contains(limit) else {
@@ -590,10 +591,15 @@ public actor PolicyService {
     }
     guard storeIssue == nil else { return .success(.audit([])) }
     do {
-      let page = try store.audit(matching: query, limit: limit)
-      guard page.unreadable > 0 else { return .success(.audit(page.entries)) }
-      auditIsDamaged = true
-      return .success(.audit(page.entries, page: AuditPage(unreadable: page.unreadable)))
+      guard let page = try store.audit(matching: query, limit: limit) else {
+        return .failure(.notFound)
+      }
+      if page.unreadable > 0 { auditIsDamaged = true }
+      return .success(
+        .audit(
+          page.entries,
+          page: AuditPage(
+            nextBefore: page.nextBefore, unreadable: page.unreadable > 0 ? page.unreadable : nil)))
     } catch {
       return .failure(.storeUnavailable)
     }

@@ -1844,6 +1844,11 @@
             "description": "Only entries by the caller whose verified name is exactly this.",
             "type": "string"
           },
+          "before": {
+            "description": "Only entries older than this entry id: the nextBefore of an earlier answer.",
+            "format": "uuid",
+            "type": "string"
+          },
           "limit": {
             "description": "At most this many entries, from 1 to 1000; 100 unless given.",
             "maximum": 1000,
@@ -2053,6 +2058,11 @@
           "AuditPage": {
             "description": "What listAudit says about the part of the log its entries come from.",
             "properties": {
+              "nextBefore": {
+                "description": "The id to send as before to read older entries; left out when there are none.",
+                "format": "uuid",
+                "type": "string"
+              },
               "unreadable": {
                 "description": "How many entries in the part of the log the answer covers cannot be read; left out when none.",
                 "type": "integer"

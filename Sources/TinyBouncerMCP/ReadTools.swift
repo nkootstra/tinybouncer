@@ -118,6 +118,7 @@ extension ToolDefinition {
       "actor": "Only entries by the caller whose verified name is exactly this.",
       "session": "Only entries from this session: one connection's calls.",
       "limit": "At most this many entries, from 1 to 1000; 100 unless given.",
+      "before": "Only entries older than this entry id: the nextBefore of an earlier answer.",
     ]
   ) { arguments, client throws(ControlError) in
     let (entries, page) = try await client.audit(query: arguments.decode(AuditQuery.self))

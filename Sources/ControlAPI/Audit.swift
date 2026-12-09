@@ -237,41 +237,50 @@ extension AuditAction: ExtensibleValue {}
 extension AuditResult: ExtensibleValue {}
 
 /// What `listAudit` says about the part of the log its entries come from, under the key
-/// `auditPage` beside them: `{"audit": […], "auditPage": {"unreadable": 2}}`. Left out when it has
-/// nothing to say; a client that does not know the key reads the entries alone. Read tolerantly,
-/// like every answer.
+/// `auditPage` beside them: `{"audit": […], "auditPage": {"nextBefore": "…", "unreadable": 2}}`.
+/// Left out when it has nothing to say; a client that does not know the key reads the entries
+/// alone. Read tolerantly, like every answer.
 public struct AuditPage: Hashable, Sendable {
+  /// Set when older entries may pass the query: the id of the oldest entry in the answer, to send
+  /// as the query's `before` to read on. Nil when the answer reaches back to the oldest entry the
+  /// service keeps.
+  public var nextBefore: UUID?
   /// How many stored entries in the part of the log the answer covers cannot be read: from the
-  /// newest entry to the oldest one in the answer, or to the oldest one kept when no more entries
-  /// pass the query. They are not in the answer and could not be checked against the query, so
-  /// any of them may have passed it. Nil when every one could be read; never 0.
+  /// query's `before`, or the newest entry, to the oldest one in the answer, or to the oldest one
+  /// kept when no more entries pass the query. They are not in the answer and could not be checked
+  /// against the query, so any of them may have passed it. Nil when every one could be read;
+  /// never 0.
   public var unreadable: Int?
 
-  public init(unreadable: Int? = nil) {
+  public init(nextBefore: UUID? = nil, unreadable: Int? = nil) {
+    self.nextBefore = nextBefore
     self.unreadable = unreadable
   }
 }
 
 extension AuditPage: Codable {
   private enum CodingKeys: String, CodingKey {
-    case unreadable
+    case nextBefore, unreadable
   }
 
   /// Ignores keys it does not know; refuses `null` where a key may be left out, as the schema does.
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
+    nextBefore = try container.decodeUnlessAbsent(UUID.self, forKey: .nextBefore)
     unreadable = try container.decodeUnlessAbsent(Int.self, forKey: .unreadable)
   }
 
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encodeIfPresent(nextBefore, forKey: .nextBefore)
     try container.encodeIfPresent(unreadable, forKey: .unreadable)
   }
 }
 
 /// Narrows `listAudit` to the entries that pass every criterion that is set, newest first, at
 /// most `limit` of them: 100 unless set, and never more than 1,000. Nothing in it matches what a
-/// client claimed about itself.
+/// client claimed about itself. To read further back, send the `nextBefore` of an answer as
+/// `before`, with the same criteria.
 public struct AuditQuery: Hashable, Sendable {
   /// How many entries `listAudit` answers with unless `limit` says otherwise.
   public static let defaultLimit = 100
@@ -289,19 +298,27 @@ public struct AuditQuery: Hashable, Sendable {
   public var session: UUID?
   /// At most this many entries, from 1 to `maximumLimit`.
   public var limit: Int?
+  /// Only entries recorded before the entry with this id, as an answer's `nextBefore` names it. An
+  /// id the log does not hold, never or no longer, is `notFound`. An entry id, not a position, so
+  /// it neither moves as entries are added or dropped nor says how many there are.
+  public var before: UUID?
   private var storedSince: WholeSecondDate?
 
-  public init(since: Date? = nil, actor: String? = nil, session: UUID? = nil, limit: Int? = nil) {
+  public init(
+    since: Date? = nil, actor: String? = nil, session: UUID? = nil, limit: Int? = nil,
+    before: UUID? = nil
+  ) {
     self.storedSince = since.map(WholeSecondDate.init)
     self.actor = actor
     self.session = session
     self.limit = limit
+    self.before = before
   }
 }
 
 extension AuditQuery: Codable {
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case actor, session, limit
+    case actor, session, limit, before
     case storedSince = "since"
   }
 
@@ -312,6 +329,7 @@ extension AuditQuery: Codable {
     actor = try container.decodeUnlessAbsent(String.self, forKey: .actor)
     session = try container.decodeUnlessAbsent(UUID.self, forKey: .session)
     limit = try container.decodeUnlessAbsent(Int.self, forKey: .limit)
+    before = try container.decodeUnlessAbsent(UUID.self, forKey: .before)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -320,5 +338,6 @@ extension AuditQuery: Codable {
     try container.encodeIfPresent(actor, forKey: .actor)
     try container.encodeIfPresent(session, forKey: .session)
     try container.encodeIfPresent(limit, forKey: .limit)
+    try container.encodeIfPresent(before, forKey: .before)
   }
 }

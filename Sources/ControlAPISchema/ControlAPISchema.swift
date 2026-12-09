@@ -848,9 +848,11 @@ extension AuditPage: JSONSchemaDescribing {
   static var jsonSchema: JSONSchema {
     .openObject(
       [
+        "nextBefore": .uuid.described(
+          "The id to send as before to read older entries; left out when there are none."),
         "unreadable": .integer.described(
           "How many entries in the part of the log the answer covers cannot be read; left out "
-            + "when none.")
+            + "when none."),
       ]
     ).described("What listAudit says about the part of the log its entries come from.")
   }
@@ -862,14 +864,14 @@ extension AuditQuery: JSONSchemaDescribing {
   /// Every criterion, each of which may be left out.
   static let properties: [String: JSONSchema] = [
     "since": .dateTime, "actor": .string, "session": .uuid,
-    "limit": .integer(from: 1, to: AuditQuery.maximumLimit),
+    "limit": .integer(from: 1, to: AuditQuery.maximumLimit), "before": .uuid,
   ]
 
   static var jsonSchema: JSONSchema {
     .closedObject(properties).described(
       "Only audit entries at or after since, by the caller whose verified name is actor and from "
-        + "session, newest first, at most limit of them: \(AuditQuery.defaultLimit) unless given, "
-        + "from 1 to \(AuditQuery.maximumLimit).")
+        + "session, recorded before the entry before, newest first, at most limit of them: "
+        + "\(AuditQuery.defaultLimit) unless given, from 1 to \(AuditQuery.maximumLimit).")
   }
 }
 

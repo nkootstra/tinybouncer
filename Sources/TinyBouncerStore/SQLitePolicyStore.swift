@@ -196,9 +196,10 @@ public final class SQLitePolicyStore: PolicyStore {
   /// row that cannot be read is counted where it is met; one the migration that added the columns
   /// could not read has neither, so the criteria never meet it, and it is counted on its own.
   public func audit(matching query: AuditQuery, limit: Int) throws(PolicyStoreIssue)
-    -> StoredAuditPage
+    -> StoredAuditPage?
   {
     let database = try ready()
+    var newest = Int64.max
     var criteria: [String] = []
     var values: [StoreValue] = []
     if let since = query.since {
@@ -213,10 +214,17 @@ public final class SQLitePolicyStore: PolicyStore {
       criteria.append("session = ?")
       values.append(.text(session.uuidString))
     }
+    let byCaller = query.actor != nil || query.session != nil
     var page = StoredAuditPage()
-    // The oldest row the answer covers: the last one read, or none past the oldest kept.
-    var oldest = Int64.max
     do {
+      if let before = query.before {
+        let found = try database.query(
+          "SELECT sequence FROM audit WHERE id = ?", [.text(before.uuidString)])
+        guard case .integer(let sequence) = found.first?.first else { return nil }
+        newest = sequence
+      }
+      // The oldest row the answer covers: the last one read, or none past the oldest kept.
+      var oldest = newest
       scan: while true {
         let rows = try Self.auditRows(
           database, where: ["sequence < ?"] + criteria, [.integer(oldest)] + values, .down)
@@ -233,14 +241,26 @@ public final class SQLitePolicyStore: PolicyStore {
           if page.entries.count == limit { break scan }
         }
       }
-      if query.actor != nil || query.session != nil {
-        let since = query.since.map { [StoreValue.integer(Self.seconds($0))] } ?? []
+      let since = query.since.map { [StoreValue.integer(Self.seconds($0))] } ?? []
+      let sinceCriterion = since.isEmpty ? "" : "AND at >= ?"
+      if byCaller {
         let unindexed = try database.query(
           """
-          SELECT count(*) FROM audit WHERE actor IS NULL AND sequence > ?
-          \(since.isEmpty ? "" : "AND at >= ?")
-          """, [.integer(oldest)] + since)
+          SELECT count(*) FROM audit WHERE actor IS NULL AND sequence > ? AND sequence < ?
+          \(sinceCriterion)
+          """, [.integer(oldest), .integer(newest)] + since)
         if case .integer(let count) = unindexed.first?.first { page.unreadable += Int(count) }
+      }
+      if page.entries.count == limit, oldest > 0 {
+        // Older rows a read on would meet: those that pass the criteria, or have no columns.
+        let older = try database.query(
+          """
+          SELECT 1 FROM audit WHERE sequence < ?
+          AND (\(criteria.isEmpty ? "1" : criteria.joined(separator: " AND "))
+            \(byCaller ? "OR (actor IS NULL \(sinceCriterion))" : ""))
+          LIMIT 1
+          """, [.integer(oldest)] + values + (byCaller ? since : []))
+        if !older.isEmpty { page.nextBefore = page.entries.last?.id }
       }
     } catch {
       throw .unreadable(reason: "\(error)")
