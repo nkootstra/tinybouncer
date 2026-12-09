@@ -12,8 +12,8 @@ no system extension, and the parts marked "planned" do not exist.
   protocol, direction, action, priority) and is what matching and precedence look at; a `Rule` is
   the service's record around it (id, revision, lifetime, profile, enabled, origin, notes, who
   made it and when), with the criteria under `"definition"` in JSON. New criteria go in the
-  definition. A rule has no approval flag: a change waiting for a person will be a proposal of its
-  own (planned). A `PolicySnapshot` is everything a verdict needs, as one immutable value: the
+  definition. A rule has no approval flag: a change waiting for a person is a `Proposal` of its
+  own (ControlAPI). A `PolicySnapshot` is everything a verdict needs, as one immutable value: the
   enabled rules of every profile and the active one, each with the date its `until` lifetime ends,
   plus the `OperationMode` and `FilterState`, which live here so the verdict path needs only this
   module. `evaluate(_:at:)` decides a connection at a time the caller passes, returning an
@@ -21,7 +21,8 @@ no system extension, and the parts marked "planned" do not exist.
   the snapshot's entries and is the only implementation of precedence. No OS networking imports;
   builds on macOS and Linux.
 - ControlAPI (`Sources/ControlAPI`): the versioned Control API's wire types, the caller roles and
-  the role each call needs, and `RulesFile`, the `.tinybouncer-rules` format: bytes in, a
+  the role each call needs, the writes (`PolicyChange`, a `NewRule` to add, and the `Proposal`
+  that holds changes waiting for a person), and `RulesFile`, the `.tinybouncer-rules` format: bytes in, a
   `RulesFile` or a `RulesFileError` naming the path out, and back to canonical bytes. It reads and
   writes no files; importing a file will be a Control API write. Foundation and TinyBouncerCore
   only; builds on macOS and Linux.
@@ -32,8 +33,14 @@ no system extension, and the parts marked "planned" do not exist.
 - TinyBouncerService (`Sources/TinyBouncerService`): `PolicyService`, which turns request
   envelope bytes into response envelope bytes from in-memory policy state. The host passes a
   `Caller` (role and name); the request never carries either. The service takes its clock and its
-  source of ids as arguments, so tests are deterministic. The system extension will wrap it. No
-  OS networking or XPC imports; builds on macOS and Linux.
+  source of ids as arguments, so tests are deterministic. Every write goes through the gate in
+  `PolicyGate.swift`: `effect(of:on:)` calls a change tightening or widening (widening unless
+  shown otherwise), `authorize` turns that and the caller's role into apply, propose or refuse,
+  and only the `AuthorizedChange` it returns, which nothing else can make, reaches
+  `PolicyState.apply`, the only code that changes the rules. `PolicyState` also keeps each
+  proposal as a `ProposalRecord` with the caller that asked, whose role decides the provenance of
+  the rules approving it makes. The system extension will wrap it. No OS networking or XPC
+  imports; builds on macOS and Linux.
 - TinyBouncerClient (`Sources/TinyBouncerClient`): `ControlClient`, the typed client shared by
   the CLI and MCP server, sending envelopes through a `ControlTransport`. `ControlClient.system()`
   is the client of the system extension; every call fails with `unavailable` until the extension
@@ -115,7 +122,13 @@ no system extension, and the parts marked "planned" do not exist.
 - Request handling (size cap, version, unknown calls, role check before anything else,
   `listRules` order):
   `Sources/TinyBouncerService/PolicyService.swift`, guarded by `Tests/TinyBouncerServiceTests`
-- Client behaviour, that the system client is unavailable, and the roles the fake gives each
+- The write gate (which changes tighten, what each role may do with them, provenance from the
+  caller that asked): `Sources/TinyBouncerService/PolicyGate.swift`, guarded by `GateTests.swift`
+  (every role against tightening and widening) and `GateOracleTests.swift`, which checks against
+  random snapshots that no change called tightening lets a connection further up deny < ask <
+  allow. `addRule` (dry runs, `alreadyExists`, the caps on notes, rationale and pending proposals,
+  expiry at `expiresAt`): `PolicyService.swift`, guarded by `AddRuleTests.swift`
+- Client behaviour, that the system client is unavailable, and the caller the fake sees for each
   caller kind: `Sources/TinyBouncerClient` and `Sources/FakeExtension`, guarded by
   `Tests/TinyBouncerClientTests`
 - Control API JSON Schema: hand-written in `Sources/ControlAPISchema/ControlAPISchema.swift`,

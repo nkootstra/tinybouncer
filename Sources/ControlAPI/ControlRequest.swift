@@ -9,11 +9,14 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
   case getCapabilities
   case listRules
   case getRule
+  case addRule
 
   /// The least powerful role allowed to make this call.
   public var minimumRole: CallerRole {
     switch self {
     case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule: .reader
+    // Whether the change is made or filed as a proposal is the write gate's decision.
+    case .addRule: .agent
     }
   }
 }
@@ -32,6 +35,14 @@ public enum ControlRequest: Hashable, Sendable {
   /// id, so the same rules always list in the same order.
   case listRules(RuleQuery)
   case getRule(id: UUID)
+  /// Adds `rule`, or files it as a proposal for a person when it would widen access and the
+  /// caller may not do that on its own. `rationale` says why, for the person who reads the
+  /// proposal. With `dryRun` the service only says what it would do and changes nothing.
+  ///
+  /// On the wire the rule's keys sit next to `call`; `lifetime`, `enabled`, `notes`,
+  /// `rationale` and `dryRun` may be left out and default to `forever`, `true`, empty, empty and
+  /// `false`.
+  case addRule(NewRule, rationale: String = "", dryRun: Bool = false)
 
   public var call: ControlCall {
     switch self {
@@ -40,6 +51,7 @@ public enum ControlRequest: Hashable, Sendable {
     case .getCapabilities: .getCapabilities
     case .listRules: .listRules
     case .getRule: .getRule
+    case .addRule: .addRule
     }
   }
 
@@ -53,7 +65,16 @@ public enum ControlRequest: Hashable, Sendable {
 
 extension ControlRequest: Codable {
   private enum CodingKeys: String, CodingKey {
-    case call, query, id
+    case call, query, id, definition, lifetime, enabled, notes, rationale, dryRun
+  }
+
+  private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
+    switch key {
+    case .definition: .definition
+    case .lifetime: .lifetime
+    case .enabled: .enabled
+    case .notes: .notes
+    }
   }
 
   /// Throws `ControlError.unsupportedCall` for a call this version does not know before reading
@@ -82,6 +103,13 @@ extension ControlRequest: Codable {
     case .getRule:
       try decoder.refuseKeys(except: [CodingKeys.call, .id])
       self = .getRule(id: try container.decode(UUID.self, forKey: .id))
+    case .addRule:
+      try decoder.refuseKeys(
+        except: [CodingKeys.call, .rationale, .dryRun] + NewRule.CodingKeys.allCases.map(Self.key))
+      self = .addRule(
+        try NewRule(from: container, keys: Self.key),
+        rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
+        dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
     }
   }
 
@@ -95,6 +123,10 @@ extension ControlRequest: Codable {
       try container.encode(query, forKey: .query)
     case .getRule(let id):
       try container.encode(id, forKey: .id)
+    case .addRule(let rule, let rationale, let dryRun):
+      try rule.encode(to: &container, keys: Self.key)
+      try container.encode(rationale, forKey: .rationale)
+      try container.encode(dryRun, forKey: .dryRun)
     }
   }
 }

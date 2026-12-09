@@ -5,14 +5,16 @@ enum ExitStatus {
   static let success: Int32 = 0
   static let failure: Int32 = 1
   static let usage: Int32 = 2
+  /// The change was filed as a proposal for a person to approve. Kept for the commands that will
+  /// make changes; no command returns it yet.
+  static let proposed: Int32 = 4
 
   static func of(_ error: ControlError) -> Int32 {
     switch error {
     case .notPermitted: 3
-    case .needsApproval: 4
     case .unavailable: 5
-    case .notFound, .invalidRequest, .unsupportedVersion, .unsupportedCall, .unrecognized,
-      .undecodableAnswer:
+    case .notFound, .alreadyExists, .tooManyProposals, .invalidRequest, .unsupportedVersion,
+      .unsupportedCall, .unrecognized, .undecodableAnswer:
       failure
     }
   }

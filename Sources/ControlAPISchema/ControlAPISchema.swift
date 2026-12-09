@@ -25,7 +25,8 @@ public func controlAPISchema() -> Data {
       Rule.self, RuleDefinition.self, ProcessMatch.self, OwnerMatch.self, RemoteMatch.self,
       PortMatch.self,
       ProtocolMatch.self, DirectionMatch.self, RuleAction.self, RulePriority.self,
-      RuleLifetime.self, RuleOrigin.self,
+      RuleLifetime.self, RuleOrigin.self, ChangeOutcome.self, ChangeStatus.self,
+      ChangeEffect.self, Proposal.self, ProposalStatus.self, PolicyChange.self,
     ])
     .serialized
 }
@@ -84,6 +85,13 @@ extension ControlRequest: JSONSchemaDescribing {
         case .getRule:
           properties["id"] = .uuid
           required.append("id")
+        case .addRule:
+          properties.merge(
+            NewRule.schemaProperties(notes: .string(atMost: NewRule.maximumNotesLength))
+          ) { $1 }
+          properties["rationale"] = .string(atMost: Proposal.maximumRationaleLength)
+          properties["dryRun"] = .boolean
+          required.append("definition")
         }
         return .closedObject(properties, required: required)
       }
@@ -148,6 +156,7 @@ extension ControlResponse: JSONSchemaDescribing {
           case .capabilities: .ref(ServiceCapabilities.self)
           case .rules: .array(of: .ref(Rule.self))
           case .rule: .ref(Rule.self)
+          case .change: .ref(ChangeOutcome.self)
           }
         return .openObject([key.rawValue: value], required: [key.rawValue])
       }
@@ -168,10 +177,12 @@ extension ControlError: JSONSchemaDescribing {
               ["requiredRole": .openEnumeration(CallerRole.self)],
               "The caller's role is below the role the call needs."
             )
-          case .needsApproval:
-            (["proposalID": .uuid], "The change was filed as a proposal for a person to approve.")
           case .notFound:
             ([:], "The item the request names does not exist.")
+          case .alreadyExists:
+            (["ruleID": .uuid], "A rule with the same definition already exists.")
+          case .tooManyProposals:
+            ([:], "As many proposals as the service keeps are waiting for a person.")
           case .invalidRequest:
             (["reason": .string], "The request could not be read or its parameters make no sense.")
           case .unavailable:
@@ -462,5 +473,109 @@ extension RuleOrigin: JSONSchemaDescribing {
 
   static var jsonSchema: JSONSchema {
     .enumeration(of: RuleOrigin.self).described("Where a rule came from.")
+  }
+}
+
+extension NewRule {
+  /// The keys of a new rule, as a request and a change both carry them.
+  static func schemaProperties(notes: JSONSchema) -> [String: JSONSchema] {
+    Dictionary(
+      uniqueKeysWithValues: CodingKeys.allCases.map { key in
+        let value: JSONSchema =
+          switch key {
+          case .definition: .ref(RuleDefinition.self)
+          case .lifetime: .ref(RuleLifetime.self)
+          case .enabled: .boolean
+          case .notes: notes
+          }
+        return (key.rawValue, value)
+      })
+  }
+}
+
+extension PolicyChange: JSONSchemaDescribing {
+  static let definitionName = "PolicyChange"
+
+  static var jsonSchema: JSONSchema {
+    .oneOf(
+      Kind.allCases.map { kind in
+        var properties: [String: JSONSchema] = ["kind": .constant(kind.rawValue)]
+        switch kind {
+        case .addRule:
+          properties.merge(NewRule.schemaProperties(notes: .string)) { $1 }
+        }
+        return .closedObject(properties, required: properties.keys.sorted())
+      }
+    ).described(
+      "One change to the policy, every key written. Closed like a rule definition: a client reads "
+        + "a change with a key or value it does not know as unknown, whole.")
+  }
+}
+
+extension ChangeOutcome: JSONSchemaDescribing {
+  static let definitionName = "ChangeOutcome"
+
+  static var jsonSchema: JSONSchema {
+    .openObject(
+      [
+        "status": .openEnumeration(ChangeStatus.self),
+        "effect": .openEnumeration(ChangeEffect.self),
+        "rule": .ref(Rule.self),
+        "proposal": .ref(Proposal.self),
+      ],
+      required: ["status"]
+    ).described(
+      "What the service did with a requested change: the rule when applied, the proposal when "
+        + "proposed, the effect for a dry run.")
+  }
+}
+
+extension ChangeStatus: JSONSchemaDescribing {
+  static let definitionName = "ChangeStatus"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: ChangeStatus.self)
+      .described("Whether a change was made or filed as a proposal, or would be in a dry run.")
+  }
+}
+
+extension ChangeEffect: JSONSchemaDescribing {
+  static let definitionName = "ChangeEffect"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: ChangeEffect.self).described(
+      "Whether a change can only take traffic away or may let more through.")
+  }
+}
+
+extension Proposal: JSONSchemaDescribing {
+  static let definitionName = "Proposal"
+
+  static var jsonSchema: JSONSchema {
+    .openObject(
+      [
+        "id": .uuid,
+        "changes": .array(of: .openUnion(PolicyChange.self)),
+        "rationale": .string,
+        "requestedBy": .string,
+        "status": .openEnumeration(ProposalStatus.self),
+        "createdAt": .dateTime,
+        "expiresAt": .dateTime,
+        "resolvedBy": .string,
+        "resolvedAt": .dateTime,
+      ],
+      required: [
+        "id", "changes", "rationale", "requestedBy", "status", "createdAt", "expiresAt",
+      ]
+    ).described(
+      "Changes that widen access, waiting for a person to approve or reject them, all together.")
+  }
+}
+
+extension ProposalStatus: JSONSchemaDescribing {
+  static let definitionName = "ProposalStatus"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: ProposalStatus.self).described("Where a proposal stands.")
   }
 }

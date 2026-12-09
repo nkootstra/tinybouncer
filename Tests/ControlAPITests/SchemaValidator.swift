@@ -92,7 +92,8 @@ struct Validation {
 struct SchemaValidator {
   private static let keywords: Set<String> = [
     "$schema", "$defs", "$ref", "description", "type", "properties", "required",
-    "additionalProperties", "items", "maxItems", "enum", "const", "oneOf", "anyOf", "format",
+    "additionalProperties", "items", "maxItems", "maxLength", "enum", "const", "oneOf", "anyOf",
+    "format",
   ]
 
   private let root: [String: JSON]
@@ -228,6 +229,12 @@ struct SchemaValidator {
         } else if keywords["additionalProperties"] == .bool(false) {
           throw fail("unexpected property \(name)")
         }
+      }
+    }
+    // JSON Schema counts a string's length in Unicode scalars.
+    if case .string(let text) = instance, case .integer(let maximum)? = keywords["maxLength"] {
+      guard text.unicodeScalars.count <= maximum else {
+        throw fail("expected at most \(maximum) characters")
       }
     }
     if case .array(let elements) = instance, case .integer(let maximum)? = keywords["maxItems"] {

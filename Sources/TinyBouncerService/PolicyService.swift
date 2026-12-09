@@ -35,10 +35,10 @@ public actor PolicyService {
   /// and a request above the caller's role becomes `notPermitted` before the service looks at its
   /// parameters.
   public func handle(_ bytes: Data, caller: Caller) -> Data {
-    encode(ResponseEnvelope(answer(bytes, role: caller.role)))
+    encode(ResponseEnvelope(answer(bytes, caller: caller)))
   }
 
-  private func answer(_ bytes: Data, role: CallerRole) -> Result<ControlResponse, ControlError> {
+  private func answer(_ bytes: Data, caller: Caller) -> Result<ControlResponse, ControlError> {
     guard bytes.count <= Self.maximumRequestSize else {
       return .failure(
         .invalidRequest(reason: "The request is larger than \(Self.maximumRequestSize) bytes"))
@@ -53,15 +53,20 @@ public actor PolicyService {
       return .failure(
         .invalidRequest(reason: "The request is not a valid Control API request envelope"))
     }
-    guard request.isPermitted(role: role) else {
+    guard request.isPermitted(role: caller.role) else {
       return .failure(.notPermitted(requiredRole: .known(request.minimumRole)))
     }
-    return answer(request)
+    // One reading of the clock per request, so everything it makes or expires agrees on the time.
+    let now = now()
+    state.expireProposals(at: now)
+    return answer(request, from: caller, at: now)
   }
 
   // No default case: a new call does not compile until it is answered here, which is what keeps
   // `getCapabilities` truthful.
-  private func answer(_ request: ControlRequest) -> Result<ControlResponse, ControlError> {
+  private func answer(_ request: ControlRequest, from caller: Caller, at now: Date) -> Result<
+    ControlResponse, ControlError
+  > {
     switch request {
     case .getStatus:
       .success(
@@ -77,7 +82,63 @@ public actor PolicyService {
       .success(.rules(state.rules.filter(query.passes).sorted(by: Self.listOrder)))
     case .getRule(let id):
       state.rules.first { $0.id == id }.map { .success(.rule($0)) } ?? .failure(.notFound)
+    case .addRule(let rule, let rationale, let dryRun):
+      addRule(rule, rationale: rationale, dryRun: dryRun, from: caller, at: now).map(
+        ControlResponse.change)
     }
+  }
+
+  /// Adds the rule or files it as a proposal, as the gate decides; a dry run stops short of
+  /// either. Checks run in the same order with or without `dryRun`, so a dry run fails exactly
+  /// when the real call would.
+  private func addRule(
+    _ rule: NewRule, rationale: String, dryRun: Bool, from caller: Caller, at now: Date
+  ) -> Result<ChangeOutcome, ControlError> {
+    if let refusal = Self.refusal(ofLength: rule.notes, "notes", atMost: NewRule.maximumNotesLength)
+      ?? Self.refusal(
+        ofLength: rationale, "rationale", atMost: Proposal.maximumRationaleLength)
+    {
+      return .failure(refusal)
+    }
+    let change = PolicyChange.addRule(rule)
+    if let existing = state.existingRule(for: change) {
+      return .failure(.alreadyExists(ruleID: existing.id))
+    }
+    switch authorize(change, authority: caller.role, requester: caller, on: state) {
+    case .refuse(let role):
+      return .failure(.notPermitted(requiredRole: .known(role)))
+    case .apply(let authorized):
+      if dryRun { return .success(.wouldApply(effect(of: change, on: state))) }
+      do {
+        // Adding a rule adds exactly one; answering beats crashing if that ever changes.
+        guard let added = try state.apply([authorized], at: now, newID: newID).first else {
+          return .failure(.unavailable)
+        }
+        return .success(.applied(added))
+      } catch {
+        return .failure(error)
+      }
+    case .propose:
+      guard state.proposals.count(where: { $0.status == .pending }) < Proposal.maximumPending
+      else {
+        return .failure(.tooManyProposals)
+      }
+      if dryRun { return .success(.wouldPropose(effect(of: change, on: state))) }
+      let record = ProposalRecord(
+        id: newID(), changes: [change], rationale: rationale, requester: caller, createdAt: now,
+        expiresAt: now.wholeSeconds + Proposal.lifetime)
+      state.proposals.append(record)
+      return .success(.proposed(record.proposal))
+    }
+  }
+
+  /// `invalidRequest` when `text` holds more than `maximum` Unicode scalars, the unit JSON Schema's
+  /// `maxLength` counts.
+  private static func refusal(ofLength text: String, _ field: String, atMost maximum: Int)
+    -> ControlError?
+  {
+    guard text.unicodeScalars.count > maximum else { return nil }
+    return .invalidRequest(reason: "\(field) may hold at most \(maximum) characters")
   }
 
   /// `listRules` answers oldest rule first; rules created in the same second go by id, so the same

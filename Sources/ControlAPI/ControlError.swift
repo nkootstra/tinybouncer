@@ -10,10 +10,13 @@ import TinyBouncerCore
 public enum ControlError: Error, Hashable, Sendable {
   /// The caller's role is below the role the call needs.
   case notPermitted(requiredRole: Open<CallerRole>)
-  /// The change would widen access, so it was filed as a proposal for a person to approve.
-  case needsApproval(proposalID: UUID)
   /// The rule or other item the request names does not exist.
   case notFound
+  /// A rule with the same definition already exists, as `ruleID`, so there is nothing to add.
+  case alreadyExists(ruleID: UUID)
+  /// As many proposals as the service keeps are waiting for a person, so no more can be filed
+  /// until one is approved, rejected or expires.
+  case tooManyProposals
   /// The request could not be read or its parameters make no sense.
   case invalidRequest(reason: String)
   /// The system extension that serves the Control API is not running.
@@ -37,12 +40,12 @@ extension ControlError: Codable {
   /// The codes a service sends. Visible to the package so the schema module builds one branch per
   /// code.
   package enum Code: String, Codable, CaseIterable {
-    case notPermitted, needsApproval, notFound, invalidRequest, unavailable, unsupportedVersion
-    case unsupportedCall
+    case notPermitted, notFound, alreadyExists, tooManyProposals, invalidRequest, unavailable
+    case unsupportedVersion, unsupportedCall
   }
 
   private enum CodingKeys: String, CodingKey {
-    case code, requiredRole, proposalID, reason, requested, supported, call
+    case code, requiredRole, ruleID, reason, requested, supported, call
   }
 
   // So `--json` can report a client's own failure in the same form; a service that sent it would
@@ -64,10 +67,12 @@ extension ControlError: Codable {
     case .notPermitted:
       self = .notPermitted(
         requiredRole: try container.decode(Open<CallerRole>.self, forKey: .requiredRole))
-    case .needsApproval:
-      self = .needsApproval(proposalID: try container.decode(UUID.self, forKey: .proposalID))
     case .notFound:
       self = .notFound
+    case .alreadyExists:
+      self = .alreadyExists(ruleID: try container.decode(UUID.self, forKey: .ruleID))
+    case .tooManyProposals:
+      self = .tooManyProposals
     case .invalidRequest:
       self = .invalidRequest(reason: try container.decode(String.self, forKey: .reason))
     case .unavailable:
@@ -87,11 +92,13 @@ extension ControlError: Codable {
     case .notPermitted(let role):
       try container.encode(Code.notPermitted, forKey: .code)
       try container.encode(role, forKey: .requiredRole)
-    case .needsApproval(let proposalID):
-      try container.encode(Code.needsApproval, forKey: .code)
-      try container.encode(proposalID, forKey: .proposalID)
     case .notFound:
       try container.encode(Code.notFound, forKey: .code)
+    case .alreadyExists(let ruleID):
+      try container.encode(Code.alreadyExists, forKey: .code)
+      try container.encode(ruleID, forKey: .ruleID)
+    case .tooManyProposals:
+      try container.encode(Code.tooManyProposals, forKey: .code)
     case .invalidRequest(let reason):
       try container.encode(Code.invalidRequest, forKey: .code)
       try container.encode(reason, forKey: .reason)

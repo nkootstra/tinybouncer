@@ -147,4 +147,33 @@ func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
   await #expect(throws: ControlError.unavailable) { try await client.capabilities() }
   await #expect(throws: ControlError.unavailable) { try await client.rules(query: RuleQuery()) }
   await #expect(throws: ControlError.unavailable) { try await client.rule(id: id(1)) }
+  await #expect(throws: ControlError.unavailable) {
+    try await client.addRule(NewRule(definition: oldest.definition))
+  }
+}
+
+/// The fake serves writes through the same gate, and the service records which executable asked:
+/// an agent's widening change becomes a proposal by `cli` or `mcp`, a tightening one a rule.
+@Test(arguments: CallerKind.allCases)
+func fakeServesWritesForEachCaller(caller: CallerKind) async throws {
+  let client = ControlClient.fake(caller, state: state)
+  var allow = oldest.definition
+  allow.action = .allow
+  allow.remote = .host("api.example.com")
+  let proposed = try await client.addRule(NewRule(definition: allow), rationale: "Needed")
+  #expect(proposed.status == .known(.proposed))
+  #expect(proposed.proposal?.requestedBy == caller.fakeCaller.name)
+  #expect(proposed.proposal?.changes == [.known(.addRule(NewRule(definition: allow)))])
+
+  var deny = allow
+  deny.action = .deny
+  let applied = try await client.addRule(NewRule(definition: deny))
+  #expect(applied.rule?.origin == .agent)
+  #expect(applied.rule?.createdBy == caller.fakeCaller.name)
+  #expect(
+    try await client.rules(query: RuleQuery(action: .deny)).contains { $0.definition == deny })
+
+  await #expect(throws: ControlError.alreadyExists(ruleID: oldest.id)) {
+    try await client.addRule(NewRule(definition: oldest.definition), dryRun: true)
+  }
 }

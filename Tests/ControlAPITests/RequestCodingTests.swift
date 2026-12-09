@@ -1,6 +1,7 @@
 import ControlAPI
 import Foundation
 import Testing
+import TinyBouncerCore
 
 private let ruleID = UUID(uuidString: "6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B")!
 
@@ -25,6 +26,63 @@ private func spelling(_ request: ControlRequest) throws -> String {
   #expect(
     try spelling(.getRule(id: ruleID))
       == #"{"call":"getRule","id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B"}"#)
+}
+
+private let definitionJSON =
+  #"{"action":"deny","direction":"outgoing","owner":"me","ports":"any","priority":"high","#
+  + #""process":"any","protocol":"tcp","remote":{"domain":"example.com"}}"#
+private let definition = RuleDefinition(
+  process: .any, owner: .me, remote: .domain("example.com"), ports: .any, protocol: .tcp,
+  direction: .outgoing, action: .deny, priority: .high)
+
+/// A write is spelled with every key; what a caller leaves out takes its default.
+@Test func addRuleKeepsItsWireSpelling() throws {
+  #expect(
+    try spelling(
+      .addRule(
+        NewRule(
+          definition: definition, lifetime: .until(Date(timeIntervalSince1970: 1_790_000_000)),
+          enabled: false, notes: "Blocks trackers"),
+        rationale: "Seen in the logs", dryRun: true))
+      == #"{"call":"addRule","definition":"# + definitionJSON
+      + #","dryRun":true,"enabled":false,"lifetime":{"until":"2026-09-21T14:13:20Z"},"#
+      + #""notes":"Blocks trackers","rationale":"Seen in the logs"}"#)
+  let minimal = try JSONDecoder().decode(
+    ControlRequest.self,
+    from: Data((#"{"call":"addRule","definition":"# + definitionJSON + "}").utf8))
+  #expect(
+    minimal
+      == .addRule(
+        NewRule(definition: definition, lifetime: .forever, enabled: true, notes: ""),
+        rationale: "", dryRun: false))
+}
+
+/// A write names only what a caller may decide; everything the service decides about a rule, and
+/// anything misspelled, is refused, as is `null` for a key that may be left out.
+@Test(arguments: [
+  "", #","profile":"Work""#, #","origin":"user""#, #","createdBy":"admin""#, #","id":"x""#,
+  #","approved":true""#, #","role":"admin""#, #","rationale":null"#, #","notes":null"#,
+  #","dryRun":null"#, #","lifetime":null"#, #","enabled":"yes""#, #","lifetime":"once""#,
+])
+func addRuleRefusesWhatACallerMayNotSay(extra: String) {
+  let json =
+    extra.isEmpty
+    ? #"{"call":"addRule"}"#
+    : #"{"call":"addRule","definition":"# + definitionJSON + extra + "}"
+  #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
+  }
+}
+
+/// A definition in a write is as strict as anywhere: a criterion this version does not know would
+/// make the rule broader than its writer meant.
+@Test func addRuleRefusesAnUnknownCriterion() {
+  let json =
+    #"{"call":"addRule","definition":"# + definitionJSON.dropLast()
+    + #","domainFronting":false}}"#
+  #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
+  }
 }
 
 @Test func listRulesWithoutAFilterListsEverything() throws {

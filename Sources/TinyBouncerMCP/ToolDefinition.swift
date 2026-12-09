@@ -63,14 +63,19 @@ struct ToolResult: Hashable, Sendable {
         "this needs the \(TerminalText.sanitized(role.shown(\.rawValue))) role and this server "
           + "runs as an agent, so ask a person to make the change in Tiny Bouncer."
       )
-    case .needsApproval(let proposalID):
-      (
-        "needsApproval",
-        "filed as proposal \(proposalID.uuidString); a person must approve it in Tiny Bouncer "
-          + "before it takes effect."
-      )
     case .notFound:
       ("notFound", "nothing has that id.")
+    case .alreadyExists(let ruleID):
+      (
+        "alreadyExists",
+        "rule \(ruleID.uuidString) already has this definition, so nothing was added."
+      )
+    case .tooManyProposals:
+      (
+        "tooManyProposals",
+        "too many proposals are waiting for a person; a person must approve or reject some in "
+          + "Tiny Bouncer before more can be filed."
+      )
     case .invalidRequest(let reason):
       ("invalidRequest", "the request was refused: \(TerminalText.sanitized(reason)).")
     case .unavailable:

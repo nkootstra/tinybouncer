@@ -1,0 +1,129 @@
+import Foundation
+import TinyBouncerCore
+
+/// A rule a caller asks the service to add: its definition and what the caller may choose about
+/// it. The service decides the rest of the record: id, revision, origin, author and date.
+public struct NewRule: Hashable, Sendable {
+  /// The most Unicode scalars `notes` may hold in a request.
+  public static let maximumNotesLength = 1000
+
+  public var definition: RuleDefinition
+  /// An `until` date is cut to whole seconds, as JSON stores it.
+  public var lifetime: RuleLifetime {
+    didSet { lifetime = lifetime.wholeSeconds }
+  }
+  public var enabled: Bool
+  public var notes: String
+
+  public init(
+    definition: RuleDefinition, lifetime: RuleLifetime = .forever, enabled: Bool = true,
+    notes: String = ""
+  ) {
+    self.definition = definition
+    self.lifetime = lifetime.wholeSeconds
+    self.enabled = enabled
+    self.notes = notes
+  }
+}
+
+extension NewRule {
+  /// The keys of a new rule, which sit next to the `call` of a request and the `kind` of a change.
+  package enum CodingKeys: String, CodingKey, CaseIterable {
+    case definition, lifetime, enabled, notes
+  }
+
+  /// Reads a new rule from the keys of `container`; a key left out takes its default, an explicit
+  /// `null` is refused.
+  init<Key: CodingKey>(from container: KeyedDecodingContainer<Key>, keys: (CodingKeys) -> Key)
+    throws
+  {
+    self.init(
+      definition: try container.decode(RuleDefinition.self, forKey: keys(.definition)),
+      lifetime: try container.decodeUnlessAbsent(RuleLifetime.self, forKey: keys(.lifetime))
+        ?? .forever,
+      enabled: try container.decodeUnlessAbsent(Bool.self, forKey: keys(.enabled)) ?? true,
+      notes: try container.decodeUnlessAbsent(String.self, forKey: keys(.notes)) ?? "")
+  }
+
+  /// Writes every key, defaults included.
+  func encode<Key: CodingKey>(
+    to container: inout KeyedEncodingContainer<Key>, keys: (CodingKeys) -> Key
+  )
+    throws
+  {
+    try container.encode(definition, forKey: keys(.definition))
+    try container.encode(lifetime, forKey: keys(.lifetime))
+    try container.encode(enabled, forKey: keys(.enabled))
+    try container.encode(notes, forKey: keys(.notes))
+  }
+}
+
+/// One change to the policy, as a request asks for it and as a proposal holds it.
+///
+/// On the wire: an object whose `kind` names the change, next to its parameters, such as
+/// `{"kind": "addRule", "definition": {…}, "lifetime": "forever", "enabled": true, "notes": ""}`.
+/// Every key is written. Closed like a rule definition: a change with a key or value a client
+/// does not know is read as unknown as a whole, never as a smaller change than the one proposed.
+public enum PolicyChange: Hashable, Sendable {
+  case addRule(NewRule)
+
+  /// The name of each kind of change. Visible to the package so the schema module builds one
+  /// branch per kind.
+  package enum Kind: String, CaseIterable, Sendable {
+    case addRule
+  }
+
+  package var kind: Kind {
+    switch self {
+    case .addRule: .addRule
+    }
+  }
+}
+
+extension PolicyChange: ExtensibleValue {
+  /// Every value: a newer service may propose kinds of change of any shape, and a change this
+  /// version cannot read is kept whole rather than shown in part.
+  public static func allowsUnknown(_ value: JSONValue) -> Bool { true }
+}
+
+extension PolicyChange: Codable {
+  private enum CodingKeys: String, CodingKey, CaseIterable {
+    case kind, definition, lifetime, enabled, notes
+  }
+
+  private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
+    switch key {
+    case .definition: .definition
+    case .lifetime: .lifetime
+    case .enabled: .enabled
+    case .notes: .notes
+    }
+  }
+
+  public init(from decoder: any Decoder) throws {
+    try decoder.refuseKeys(except: CodingKeys.allCases)
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    let name = try container.decode(String.self, forKey: .kind)
+    guard let kind = Kind(rawValue: name) else {
+      throw DecodingError.dataCorruptedError(
+        forKey: .kind, in: container, debugDescription: "Unknown kind of change: \(name)")
+    }
+    switch kind {
+    case .addRule:
+      // The service writes every key, so a change that lacks one is not one it wrote.
+      for key in NewRule.CodingKeys.allCases where !container.contains(Self.key(key)) {
+        throw DecodingError.keyNotFound(
+          Self.key(key), .init(codingPath: decoder.codingPath, debugDescription: "Missing"))
+      }
+      self = .addRule(try NewRule(from: container, keys: Self.key))
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(kind.rawValue, forKey: .kind)
+    switch self {
+    case .addRule(let rule): try rule.encode(to: &container, keys: Self.key)
+    }
+  }
+}

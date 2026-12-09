@@ -2,7 +2,7 @@ import ControlAPI
 import Foundation
 import Testing
 
-private let proposalID = UUID(uuidString: "0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9")!
+private let ruleID = UUID(uuidString: "0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9")!
 
 private func compactJSON<Value: Encodable>(_ value: Value) throws -> String {
   let encoder = JSONEncoder()
@@ -49,11 +49,12 @@ func malformedRequestEnvelopesAreRefused(json: String) {
     ControlError.notPermitted(requiredRole: .known(.editor)),
     #"{"code":"notPermitted","requiredRole":"editor"}"#
   ),
-  (
-    .needsApproval(proposalID: proposalID),
-    #"{"code":"needsApproval","proposalID":"0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9"}"#
-  ),
   (.notFound, #"{"code":"notFound"}"#),
+  (
+    .alreadyExists(ruleID: ruleID),
+    #"{"code":"alreadyExists","ruleID":"0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9"}"#
+  ),
+  (.tooManyProposals, #"{"code":"tooManyProposals"}"#),
   (
     .invalidRequest(reason: "Unknown field"), #"{"code":"invalidRequest","reason":"Unknown field"}"#
   ),
@@ -84,6 +85,12 @@ func errorsKeepTheirCodes(error: ControlError, json: String) throws {
   (#"{"code":"invalidRequest"}"#, .unrecognized(code: "invalidRequest")),
   (#"{"code":"unsupportedVersion","requested":1}"#, .unrecognized(code: "unsupportedVersion")),
   (#"{"code":"notFound","hint":"check the id"}"#, .notFound),
+  // Removed before the first release: a change that needs a person is an answer, not an error.
+  (
+    #"{"code":"needsApproval","proposalID":"0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9"}"#,
+    .unrecognized(code: "needsApproval")
+  ),
+  (#"{"code":"alreadyExists","ruleID":"not-a-uuid"}"#, .unrecognized(code: "alreadyExists")),
   (
     #"{"code":"notPermitted","requiredRole":"auditor"}"#,
     .notPermitted(requiredRole: .unknown(.string("auditor")))
@@ -164,4 +171,19 @@ func statusValuesOfAnotherTypeAreRefused(fields: String) {
   #expect(throws: DecodingError.self) {
     try decode(FirewallStatus.self, json)
   }
+}
+
+/// A known change status names the field that carries its result; an answer without it cannot be
+/// read, so a client never reports a change as made without the rule it made. An unknown status
+/// needs no field.
+@Test(arguments: [
+  (#"{"status":"applied"}"#, false),
+  (#"{"status":"proposed","effect":"widening"}"#, false),
+  (#"{"status":"wouldApply"}"#, false),
+  (#"{"status":"wouldPropose","rule":null}"#, false),
+  (#"{"status":"wouldPropose","effect":"widening"}"#, true),
+  (#"{"status":"queued"}"#, true),
+])
+func changeOutcomesCarryWhatTheirStatusNames(json: String, readable: Bool) {
+  #expect(((try? decode(ChangeOutcome.self, json)) != nil) == readable)
 }

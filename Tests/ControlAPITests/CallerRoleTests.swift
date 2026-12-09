@@ -1,6 +1,7 @@
 import ControlAPI
 import Foundation
 import Testing
+import TinyBouncerCore
 
 /// Which roles may make each call. Written out cell by cell so that a change to a call's minimum
 /// role, or to the role order, shows up here as a deliberate edit.
@@ -10,6 +11,7 @@ private let permitted: [ControlCall: Set<CallerRole>] = [
   .getCapabilities: [.reader, .agent, .operator, .editor, .admin],
   .listRules: [.reader, .agent, .operator, .editor, .admin],
   .getRule: [.reader, .agent, .operator, .editor, .admin],
+  .addRule: [.agent, .operator, .editor, .admin],
 ]
 
 /// One request for each call. The switch has no default, so a new call does not compile until it
@@ -21,6 +23,16 @@ func sampleRequest(for call: ControlCall) -> ControlRequest {
   case .getCapabilities: .getCapabilities
   case .listRules: .listRules(RuleQuery())
   case .getRule: .getRule(id: UUID())
+  case .addRule:
+    .addRule(
+      NewRule(
+        definition: RuleDefinition(
+          process: .codeID("ABCDE12345/com.example.app"), owner: .me,
+          remote: .domain("example.com"), ports: .only([PortRange(443)]), protocol: .tcp,
+          direction: .outgoing, action: .allow, priority: .normal),
+        lifetime: .until(Date(timeIntervalSince1970: 1_790_000_000)), enabled: false,
+        notes: "Sample"),
+      rationale: "Needed for the sample", dryRun: true)
   }
 }
 
