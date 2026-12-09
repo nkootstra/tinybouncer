@@ -22,7 +22,10 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
   public var direction: DirectionMatch
   public var action: RuleAction
   public var priority: RulePriority
-  public var lifetime: RuleLifetime
+  /// An `until` date is cut to whole seconds, as the rules file stores it.
+  public var lifetime: RuleLifetime {
+    didSet { lifetime = lifetime.wholeSeconds }
+  }
   /// The profile the rule belongs to; nil for rules that apply in every profile.
   public var profile: String?
   /// Switched off by the user; kept but ignored.
@@ -33,9 +36,10 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
   public var notes: String
   /// Who or what created the rule, such as a user name or an agent's name.
   public var createdBy: String
+  /// Cut to whole seconds, as the rules file stores it.
   public var createdAt: Date {
     get { storedCreatedAt.date }
-    set { storedCreatedAt.date = newValue }
+    set { storedCreatedAt = RulesFileDate(newValue) }
   }
   private var storedCreatedAt: RulesFileDate
 
@@ -75,7 +79,7 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
     self.direction = direction
     self.action = action
     self.priority = priority
-    self.lifetime = lifetime
+    self.lifetime = lifetime.wholeSeconds
     self.profile = profile
     self.enabled = enabled
     self.approved = approved
@@ -127,8 +131,17 @@ public enum RuleLifetime: Hashable, Sendable {
   case once
   case untilQuit
   case untilLogout
+  /// The rules file keeps whole seconds. A `Rule` drops the fraction when it stores the lifetime;
+  /// a value held on its own keeps it until then.
   case until(Date)
   case forever
+}
+
+extension RuleLifetime {
+  var wholeSeconds: RuleLifetime {
+    guard case .until(let date) = self else { return self }
+    return .until(date.wholeSeconds)
+  }
 }
 
 extension RuleLifetime: Codable {

@@ -18,14 +18,16 @@ func rule(
   direction: DirectionMatch = .both,
   action: RuleAction = .allow,
   priority: RulePriority = .normal,
+  lifetime: RuleLifetime = .forever,
   enabled: Bool = true,
-  approved: Bool = true
+  approved: Bool = true,
+  createdAt: Date = Date(timeIntervalSince1970: 1_790_000_000)
 ) -> Rule {
   Rule(
     id: id, process: process, via: via, owner: owner, remote: remote, ports: ports,
     protocol: `protocol`, direction: direction, action: action, priority: priority,
-    lifetime: .forever, enabled: enabled, approved: approved, origin: .user, createdBy: "test",
-    createdAt: Date(timeIntervalSince1970: 1_790_000_000))
+    lifetime: lifetime, enabled: enabled, approved: approved, origin: .user, createdBy: "test",
+    createdAt: createdAt)
 }
 
 /// The example browser, run by the logged-in user, opening a TCP connection to port 443.
