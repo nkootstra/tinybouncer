@@ -1,3 +1,4 @@
+import AppLogic
 import ArgumentParser
 import ControlAPI
 import ExtensionLogic
@@ -62,4 +63,9 @@ private typealias UnqualifiedIdentityNames = (
 // NetworkExtension.
 private typealias UnqualifiedExtensionNames = (
   DevelopmentFilter
+)
+
+// Every public type of AppLogic, which the app imports alongside SwiftUI and SystemExtensions.
+private typealias UnqualifiedAppNames = (
+  KeepFilterCountdown<ContinuousClock.Instant>, StatusText
 )
