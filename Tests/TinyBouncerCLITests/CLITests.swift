@@ -1,9 +1,9 @@
 import ControlAPI
-import ControlClient
 import Foundation
 import Synchronization
 import Testing
 import TinyBouncerCLI
+import TinyBouncerClient
 import TinyBouncerCore
 
 /// Collects what the CLI writes to one stream.

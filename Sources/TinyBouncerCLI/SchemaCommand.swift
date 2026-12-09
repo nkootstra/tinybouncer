@@ -1,7 +1,7 @@
 import ArgumentParser
 import ControlAPI
-import ControlClient
 import Foundation
+import TinyBouncerClient
 
 struct SchemaCommand: ClientCommand {
   static let configuration = CommandConfiguration(

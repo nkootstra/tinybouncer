@@ -1,9 +1,9 @@
 import ControlAPI
-import ControlClient
 import Foundation
-import PolicyService
 import Testing
+import TinyBouncerClient
 import TinyBouncerCore
+import TinyBouncerService
 
 private func id(_ last: Int) -> UUID {
   UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", last))!

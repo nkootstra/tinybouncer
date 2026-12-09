@@ -1,6 +1,6 @@
 import ControlAPI
-import ControlClient
 import Foundation
+import TinyBouncerClient
 import UntrustedText
 
 extension ToolDefinition {

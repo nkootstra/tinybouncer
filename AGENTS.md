@@ -13,15 +13,16 @@ no system extension, and the parts marked "planned" do not exist.
   call needs, and its JSON Schema export. It also holds `FirewallStatus.rows`, the status table
   that the CLI and the MCP server both show. Foundation and TinyBouncerCore only; builds on macOS
   and Linux.
-- PolicyService (`Sources/PolicyService`): turns request envelope bytes into response envelope
-  bytes from in-memory policy state. The host passes the caller's role; the request never carries
-  it. The system extension will wrap it. No OS networking or XPC imports; builds on macOS and
-  Linux.
-- ControlClient (`Sources/ControlClient`): the typed client shared by the CLI and MCP server,
-  sending envelopes through a `ControlTransport`. `ControlClient(environment:caller:)` picks the
-  transport: with `TINYBOUNCER_FAKE=1` an in-process fake extension serving a fixed demo policy,
-  otherwise every call fails with `unavailable` until the extension transport exists. The CLI and
-  the MCP server both run as `agent`.
+- TinyBouncerService (`Sources/TinyBouncerService`): `PolicyService`, which turns request
+  envelope bytes into response envelope bytes from in-memory policy state. The host passes the
+  caller's role; the request never carries it. The system extension will wrap it. No OS
+  networking or XPC imports; builds on macOS and Linux.
+- TinyBouncerClient (`Sources/TinyBouncerClient`): `ControlClient`, the typed client shared by
+  the CLI and MCP server, sending envelopes through a `ControlTransport`.
+  `ControlClient(environment:caller:)` picks the transport: with `TINYBOUNCER_FAKE=1` an
+  in-process fake extension serving a fixed demo policy, otherwise every call fails with
+  `unavailable` until the extension transport exists. The CLI and the MCP server both run as
+  `agent`.
 - TinyBouncerCLI (`Sources/TinyBouncerCLI`): the `tinybouncer` commands, built on
   swift-argument-parser, and `run(arguments:console:client:serveMCP:)`, which parses, runs a
   command and returns the exit code. Each command maps onto one Control API call, except `mcp`,
@@ -66,9 +67,9 @@ no system extension, and the parts marked "planned" do not exist.
   ArgumentParser, Network or SwiftUI, guarded by `Tests/NameClashTests`, which does not compile
   when one does; a new public type goes on its list
 - Request handling (size cap, version, role check before anything else, `listRules` order):
-  `Sources/PolicyService/PolicyService.swift`, guarded by `Tests/PolicyServiceTests`
-- Client behaviour, caller roles and the `TINYBOUNCER_FAKE` switch: `Sources/ControlClient`,
-  guarded by `Tests/ControlClientTests`
+  `Sources/TinyBouncerService/PolicyService.swift`, guarded by `Tests/TinyBouncerServiceTests`
+- Client behaviour, caller roles and the `TINYBOUNCER_FAKE` switch: `Sources/TinyBouncerClient`,
+  guarded by `Tests/TinyBouncerClientTests`
 - Control API JSON Schema: hand-written in `Sources/ControlAPI/ControlAPISchema.swift`, committed
   as `Schemas/control-api.schema.json`. Each `$defs` name is spelled out in its type's
   `definitionName`, so it can differ from the Swift name (`FirewallStatus` is `Status`). The

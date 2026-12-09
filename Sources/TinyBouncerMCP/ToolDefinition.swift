@@ -1,6 +1,6 @@
 import ControlAPI
-import ControlClient
 import Foundation
+import TinyBouncerClient
 import UntrustedText
 
 /// A tool the MCP server offers, as plain values: the MCP SDK stays inside `MCPServer`.
