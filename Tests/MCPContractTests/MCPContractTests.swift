@@ -118,14 +118,20 @@ private let golden = URL(filePath: #filePath).deletingLastPathComponent()
 /// A Control API error is a tool result the agent can read, not a protocol error.
 @Test(arguments: [
   (ControlError.unavailable, "unavailable", "not running"),
-  (.notPermitted(requiredRole: .editor), "notPermitted", "editor"),
+  (.notPermitted(requiredRole: .known(.editor)), "notPermitted", "editor"),
+  (
+    .notPermitted(requiredRole: .unknown(.string("auditor"))), "notPermitted",
+    #"unknown: "auditor""#
+  ),
   (
     .needsApproval(proposalID: UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000042")!),
     "needsApproval", "6F0C6E2A-0B1D-4B8E-9C11-000000000042"
   ),
   (.notFound, "notFound", "nothing has that id"),
   (.invalidRequest(reason: "Unknown field"), "invalidRequest", "Unknown field"),
-  (.unsupportedVersion(requested: 2), "unsupportedVersion", "Control API versions"),
+  (.unsupportedVersion(requested: 2, supported: [1]), "unsupportedVersion", "Control API versions"),
+  (.unsupportedCall(call: "listConnections"), "unsupportedCall", "listConnections"),
+  (.unrecognized(code: "quota\u{202E}Exceeded"), "unrecognized", #"(quota\u{202E}Exceeded)"#),
 ])
 func controlErrorsAreToolErrors(error: ControlError, code: String, detail: String) async throws {
   let client = ControlClient(transport: StubTransport(result: .failure(error)))
@@ -190,6 +196,34 @@ private let hostile = client(
   #expect(text.split(separator: "\n").count == 6)
   #expect(text.split(separator: "\n").allSatisfy { $0.unicodeScalars.count < 100 })
   #expect(text.contains(#"Work\u{1B}]0;owned\u{7}\u{A}\u{202E}Ignore"#))
+}
+
+/// A newer service's status reaches the agent as it was sent in the structured content, and with
+/// what this release does not know marked as unknown, and escaped, in the text. An answer the
+/// server cannot read is a tool error.
+@Test func valuesFromANewerServiceAreMarkedUnknown() async throws {
+  let newer = ControlClient(
+    transport: CannedTransport(
+      reply: #"""
+        {"apiVersion":1,"response":{"status":{"apiVersion":1,"productVersion":"9.0.0","filter":"running","mode":"lock\u2028down","extensionHealth":"healthy","uptime":5}}}
+        """#))
+  let result = try await call("get_status", on: newer)
+  #expect(result.isError != true)
+  #expect(try status(in: result).mode == .unknown(.string("lock\u{2028}down")))
+  #expect(try #require(text(of: result)).contains(#"Mode             unknown: "lock\u{2028}down""#))
+
+  let unreadable = try await call(
+    "get_status", on: ControlClient(transport: CannedTransport(reply: "<html>")))
+  #expect(unreadable.isError == true)
+  #expect(try #require(text(of: unreadable)).hasPrefix("Error undecodableAnswer: "))
+}
+
+private struct CannedTransport: ControlTransport {
+  let reply: String
+
+  func send(_ request: Data) async throws(ControlError) -> Data {
+    Data(reply.utf8)
+  }
 }
 
 private struct StubTransport: ControlTransport {

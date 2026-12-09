@@ -21,8 +21,9 @@ public actor PolicyService {
   /// Answers one encoded `RequestEnvelope` with an encoded `ResponseEnvelope`.
   ///
   /// Never throws: oversized or unreadable input becomes `invalidRequest`, another API version
-  /// becomes `unsupportedVersion`, and a request above `role` becomes `notPermitted` before the
-  /// service looks at its parameters.
+  /// becomes `unsupportedVersion`, a call this version does not know becomes `unsupportedCall`,
+  /// and a request above `role` becomes `notPermitted` before the service looks at its
+  /// parameters.
   public func handle(_ bytes: Data, role: CallerRole) -> Data {
     encode(ResponseEnvelope(answer(bytes, role: role)))
   }
@@ -43,7 +44,7 @@ public actor PolicyService {
         .invalidRequest(reason: "The request is not a valid Control API request envelope"))
     }
     guard request.isPermitted(role: role) else {
-      return .failure(.notPermitted(requiredRole: request.minimumRole))
+      return .failure(.notPermitted(requiredRole: .known(request.minimumRole)))
     }
     return answer(request)
   }

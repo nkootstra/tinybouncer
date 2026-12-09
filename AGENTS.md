@@ -77,16 +77,24 @@ no system extension, and the parts marked "planned" do not exist.
 ## Where behaviour is defined
 
 - Rule precedence and matching: `Tests/TinyBouncerCoreTests`; how a rule and its definition
-  encode, and that unknown keys are refused at every level: `RuleCodingTests.swift` there
+  encode, that unknown keys are refused at every level of the definition and lifetime and ignored
+  in the record around them: `RuleCodingTests.swift` there
+- Compatibility policy (requests strict, answers tolerant, rule definitions strict both ways, and
+  what changes the API version): [docs/compatibility.md](docs/compatibility.md), which names the
+  tests that enforce it. A new `$defs` entry fails `CompatibilityTests.swift` until it is put in
+  the closed or the open list there
 - Roles and the minimum role of each call: `Sources/ControlAPI/CallerRole.swift`,
   `Sources/ControlAPI/ControlRequest.swift`, guarded by
   `Tests/ControlAPITests/CallerRoleTests.swift`
 - Control API wire format, API version and error codes: `Sources/ControlAPI`, guarded by
-  `Tests/ControlAPITests/RequestCodingTests.swift` and `Tests/ControlAPITests/EnvelopeTests.swift`
+  `Tests/ControlAPITests/RequestCodingTests.swift` and `Tests/ControlAPITests/EnvelopeTests.swift`.
+  A value a newer service may extend is an `Open<Known>` (`known` or `unknown` with the raw JSON);
+  `unrecognized` and `undecodableAnswer` are errors only a client makes
 - Public type names of ControlAPI and TinyBouncerCore: none may also exist in Foundation, MCP,
   ArgumentParser, Network or SwiftUI, guarded by `Tests/NameClashTests`, which does not compile
   when one does; a new public type goes on its list
-- Request handling (size cap, version, role check before anything else, `listRules` order):
+- Request handling (size cap, version, unknown calls, role check before anything else,
+  `listRules` order):
   `Sources/TinyBouncerService/PolicyService.swift`, guarded by `Tests/TinyBouncerServiceTests`
 - Client behaviour, that the system client is unavailable, and the roles the fake gives each
   caller kind: `Sources/TinyBouncerClient` and `Sources/FakeExtension`, guarded by
@@ -97,10 +105,13 @@ no system extension, and the parts marked "planned" do not exist.
   `ControlRequest`, `ControlResponse` and `ControlError` branches come from exhaustive switches
   over their calls, coding keys and error codes, so a new case does not compile without one;
   `Tests/ControlAPITests/SchemaTests.swift` validates every encoded variant against it and fails
-  when a branch has no sample
+  when a branch has no sample. Objects are `closedObject` (toward the service, rule definitions)
+  or `openObject` (answers); `CompatibilityTests.swift` checks the schema and the decoders agree on
+  every unknown key and value a newer version could add
 - CLI commands, flags, output formats (table on a terminal, JSON otherwise), escaping of rule text
   on a terminal, and exit codes: `Sources/TinyBouncerCLI`, with the exit codes in
-  `ExitStatus.swift`, guarded by `Tests/TinyBouncerCLITests`; that `tinybouncer mcp` gets a
+  `ExitStatus.swift`, guarded by `Tests/TinyBouncerCLITests`, which also replay answers from a
+  newer service (`answersFromANewerServiceAreHandledAsDocumented`); that `tinybouncer mcp` gets a
   client for the `.mcp` caller kind, and the demo tool's help, are guarded there too. The same
   tests run every `tinybouncer` and `tinybouncer-demo` line in the README's `sh` blocks, by path or
   through `swift run`: `tinybouncer-demo` lines must exit 0 against the fake extension,

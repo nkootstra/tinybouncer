@@ -60,8 +60,8 @@ struct ToolResult: Hashable, Sendable {
     case .notPermitted(let role):
       (
         "notPermitted",
-        "this needs the \(role.rawValue) role and this server runs as an agent, so ask a person "
-          + "to make the change in Tiny Bouncer."
+        "this needs the \(TerminalText.sanitized(role.shown(\.rawValue))) role and this server "
+          + "runs as an agent, so ask a person to make the change in Tiny Bouncer."
       )
     case .needsApproval(let proposalID):
       (
@@ -84,6 +84,25 @@ struct ToolResult: Hashable, Sendable {
         "unsupportedVersion",
         "this server and the Tiny Bouncer extension speak different Control API versions; a "
           + "person must install matching releases."
+      )
+    case .unsupportedCall(let call):
+      (
+        "unsupportedCall",
+        "the Tiny Bouncer extension does not know the call \(TerminalText.sanitized(call)); a "
+          + "person must install matching releases."
+      )
+    case .unrecognized(let code):
+      // The code comes from the service unchecked, so it is shown escaped, never as the code.
+      (
+        "unrecognized",
+        "the Tiny Bouncer extension answered with an error this server does not know "
+          + "(\(TerminalText.sanitized(code))); a person must install matching releases."
+      )
+    case .undecodableAnswer:
+      (
+        "undecodableAnswer",
+        "this server could not read the Tiny Bouncer extension's answer, which may come from a "
+          + "newer release; a person must install matching releases."
       )
     }
   }

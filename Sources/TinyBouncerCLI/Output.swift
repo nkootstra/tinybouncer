@@ -1,5 +1,6 @@
 import ControlAPI
 import Foundation
+import TinyBouncerClient
 import UntrustedText
 
 /// Writes a command's answer and errors in the format the caller asked for: JSON for scripts and
@@ -46,8 +47,8 @@ struct Output {
   private static func sentence(for error: ControlError) -> String {
     switch error {
     case .notPermitted(let role):
-      "Not permitted: this needs the \(role.rawValue) role and tinybouncer runs as an agent, "
-        + "so ask a person to make the change in Tiny Bouncer."
+      "Not permitted: this needs the \(TerminalText.sanitized(role.shown(\.rawValue))) role and "
+        + "tinybouncer runs as an agent, so ask a person to make the change in Tiny Bouncer."
     case .needsApproval(let proposalID):
       "Filed as proposal \(proposalID.uuidString): a person must approve it in Tiny Bouncer "
         + "before it takes effect."
@@ -60,6 +61,15 @@ struct Output {
     case .unsupportedVersion:
       "This tool and the Tiny Bouncer extension speak different Control API versions: "
         + "install matching releases."
+    case .unsupportedCall(let call):
+      "The Tiny Bouncer extension does not know the call \(TerminalText.sanitized(call)): "
+        + "install matching releases."
+    case .unrecognized(let code):
+      "The Tiny Bouncer extension answered with an error this tool does not know "
+        + "(\(TerminalText.sanitized(code))): install matching releases."
+    case .undecodableAnswer:
+      "This tool could not read the Tiny Bouncer extension's answer, which may come from a newer "
+        + "release: install matching releases."
     }
   }
 }

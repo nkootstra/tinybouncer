@@ -12,12 +12,18 @@
       "type": "string"
     },
     "Capabilities": {
-      "additionalProperties": false,
-      "description": "The calls this service supports.",
+      "description": "The calls this service supports; a client skips names it does not know.",
       "properties": {
         "calls": {
           "items": {
-            "$ref": "#/$defs/Call"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Call"
+              },
+              {
+                "type": "string"
+              }
+            ]
           },
           "type": "array"
         }
@@ -28,17 +34,22 @@
       "type": "object"
     },
     "ControlError": {
-      "description": "Why a request was not carried out, with a stable machine-readable code.",
-      "oneOf": [
+      "anyOf": [
         {
-          "additionalProperties": false,
           "description": "The caller's role is below the role the call needs.",
           "properties": {
             "code": {
               "const": "notPermitted"
             },
             "requiredRole": {
-              "$ref": "#/$defs/Role"
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Role"
+                },
+                {
+                  "type": "string"
+                }
+              ]
             }
           },
           "required": [
@@ -48,7 +59,6 @@
           "type": "object"
         },
         {
-          "additionalProperties": false,
           "description": "The change was filed as a proposal for a person to approve.",
           "properties": {
             "code": {
@@ -66,7 +76,6 @@
           "type": "object"
         },
         {
-          "additionalProperties": false,
           "description": "The item the request names does not exist.",
           "properties": {
             "code": {
@@ -79,7 +88,6 @@
           "type": "object"
         },
         {
-          "additionalProperties": false,
           "description": "The request could not be read or its parameters make no sense.",
           "properties": {
             "code": {
@@ -96,7 +104,6 @@
           "type": "object"
         },
         {
-          "additionalProperties": false,
           "description": "The system extension is not running.",
           "properties": {
             "code": {
@@ -109,7 +116,6 @@
           "type": "object"
         },
         {
-          "additionalProperties": false,
           "description": "The request was for an API version this service does not speak.",
           "properties": {
             "code": {
@@ -117,15 +123,51 @@
             },
             "requested": {
               "type": "integer"
+            },
+            "supported": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
             }
           },
           "required": [
             "code",
-            "requested"
+            "requested",
+            "supported"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The request names a call this service does not know, cut to 64 characters.",
+          "properties": {
+            "call": {
+              "type": "string"
+            },
+            "code": {
+              "const": "unsupportedCall"
+            }
+          },
+          "required": [
+            "code",
+            "call"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "An error a newer service may send, or one whose details a client cannot read; a client reports it by its code.",
+          "properties": {
+            "code": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
           ],
           "type": "object"
         }
-      ]
+      ],
+      "description": "Why a request was not carried out, with a stable machine-readable code."
     },
     "DirectionMatch": {
       "description": "Which way a rule applies.",
@@ -393,7 +435,6 @@
       "description": "The result of a request that succeeded, keyed by its kind.",
       "oneOf": [
         {
-          "additionalProperties": false,
           "properties": {
             "status": {
               "$ref": "#/$defs/Status"
@@ -405,7 +446,6 @@
           "type": "object"
         },
         {
-          "additionalProperties": false,
           "properties": {
             "version": {
               "$ref": "#/$defs/Version"
@@ -417,7 +457,6 @@
           "type": "object"
         },
         {
-          "additionalProperties": false,
           "properties": {
             "capabilities": {
               "$ref": "#/$defs/Capabilities"
@@ -429,7 +468,6 @@
           "type": "object"
         },
         {
-          "additionalProperties": false,
           "properties": {
             "rules": {
               "items": {
@@ -444,7 +482,6 @@
           "type": "object"
         },
         {
-          "additionalProperties": false,
           "properties": {
             "rule": {
               "$ref": "#/$defs/Rule"
@@ -461,7 +498,6 @@
       "description": "The service's answer: a response or an error.",
       "oneOf": [
         {
-          "additionalProperties": false,
           "properties": {
             "apiVersion": {
               "const": 1
@@ -477,7 +513,6 @@
           "type": "object"
         },
         {
-          "additionalProperties": false,
           "properties": {
             "apiVersion": {
               "const": 1
@@ -506,8 +541,7 @@
       "type": "string"
     },
     "Rule": {
-      "additionalProperties": false,
-      "description": "The service's record of a firewall rule: its definition and what is kept about it.",
+      "description": "The service's record of a firewall rule: its definition and what is kept about it. A client ignores fields it does not know here, but not in the definition or lifetime.",
       "properties": {
         "createdAt": {
           "format": "date-time",
@@ -566,7 +600,7 @@
     },
     "RuleDefinition": {
       "additionalProperties": false,
-      "description": "Which connections a rule covers and what happens to them.",
+      "description": "Which connections a rule covers and what happens to them. Closed in both directions: a criterion or value a reader does not know makes the whole rule unreadable.",
       "properties": {
         "action": {
           "$ref": "#/$defs/RuleAction"
@@ -671,23 +705,41 @@
       "type": "object"
     },
     "Status": {
-      "additionalProperties": false,
       "description": "What the firewall is doing right now.",
       "properties": {
         "activeProfile": {
           "type": "string"
         },
         "apiVersion": {
-          "const": 1
+          "type": "integer"
         },
         "extensionHealth": {
-          "$ref": "#/$defs/ExtensionHealth"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExtensionHealth"
+            },
+            {
+              "type": "string"
+            }
+          ]
         },
         "filter": {
-          "$ref": "#/$defs/FilterState"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FilterState"
+            },
+            {}
+          ]
         },
         "mode": {
-          "$ref": "#/$defs/OperationMode"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OperationMode"
+            },
+            {
+              "type": "string"
+            }
+          ]
         },
         "productVersion": {
           "type": "string"
@@ -703,11 +755,10 @@
       "type": "object"
     },
     "Version": {
-      "additionalProperties": false,
       "description": "Which release of Tiny Bouncer and of the Control API the service is.",
       "properties": {
         "apiVersion": {
-          "const": 1
+          "type": "integer"
         },
         "productVersion": {
           "type": "string"

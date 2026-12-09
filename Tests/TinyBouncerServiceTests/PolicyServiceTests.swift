@@ -48,7 +48,7 @@ func serviceAnswersExactlyTheRolesACallPermits(call: ControlCall, role: CallerRo
       Issue.record("\(role) was refused \(call)")
     }
   } else {
-    #expect(result == .failure(.notPermitted(requiredRole: call.minimumRole)))
+    #expect(result == .failure(.notPermitted(requiredRole: .known(call.minimumRole))))
   }
 }
 
@@ -71,8 +71,15 @@ private let notAnEnvelope = ControlError.invalidRequest(
   ("", notAnEnvelope),
   ("not json", notAnEnvelope),
   ("[]", notAnEnvelope),
-  (#"{"apiVersion":2,"request":{"call":"getStatus"}}"#, .unsupportedVersion(requested: 2)),
-  (#"{"apiVersion":1,"request":{"call":"removeAllRules"}}"#, notAnEnvelope),
+  (
+    #"{"apiVersion":2,"request":{"call":"getStatus"}}"#,
+    .unsupportedVersion(requested: 2, supported: [1])
+  ),
+  (
+    #"{"apiVersion":1,"request":{"call":"removeAllRules","everything":true}}"#,
+    .unsupportedCall(call: "removeAllRules")
+  ),
+  (#"{"apiVersion":1,"request":{"call":5}}"#, notAnEnvelope),
   (#"{"apiVersion":1,"request":{"call":"getStatus"},"role":"admin"}"#, notAnEnvelope),
   (#"{"apiVersion":1,"request":{"call":"getStatus","role":"admin"}}"#, notAnEnvelope),
   (#"{"apiVersion":1,"request":{"call":"getRule","id":"not-a-uuid"}}"#, notAnEnvelope),

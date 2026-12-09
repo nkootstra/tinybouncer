@@ -41,23 +41,35 @@ private let sampleStatuses: [FirewallStatus] = [
     extensionHealth: .needsUserApproval, productVersion: "0.1.0"),
   FirewallStatus(
     filter: .off, mode: .silentDeny, extensionHealth: .degraded, productVersion: "0.1.0"),
+  {
+    // As a client reads a newer service's status.
+    var status = FirewallStatus(
+      filter: .running, mode: .alert, extensionHealth: .healthy, productVersion: "9.0.0")
+    status.filter = .unknown(.object(["drainingUntil": .string("2027-01-01T00:00:00Z")]))
+    status.mode = .unknown(.string("lockdown"))
+    status.extensionHealth = .unknown(.string("updating"))
+    return status
+  }(),
 ]
 
-private let sampleResults: [Result<ControlResponse, ControlError>] =
+let sampleResults: [Result<ControlResponse, ControlError>] =
   sampleStatuses.map { .success(.status($0)) } + [
     .success(.version(ServiceVersion(productVersion: "0.1.0"))),
     .success(.capabilities(ServiceCapabilities(calls: Set(ControlCall.allCases)))),
     .success(.rules(sampleRules)),
     .success(.rule(sampleRules[1])),
-    .failure(.notPermitted(requiredRole: .admin)),
+    .failure(.notPermitted(requiredRole: .known(.admin))),
+    .failure(.notPermitted(requiredRole: .unknown(.string("auditor")))),
     .failure(.needsApproval(proposalID: UUID())),
     .failure(.notFound),
     .failure(.invalidRequest(reason: "Unknown field")),
     .failure(.unavailable),
-    .failure(.unsupportedVersion(requested: 2)),
+    .failure(.unsupportedVersion(requested: 2, supported: [1])),
+    .failure(.unsupportedCall(call: "listConnections")),
+    .failure(.unrecognized(code: "quotaExceeded")),
   ]
 
-private let sampleRequests: [ControlRequest] =
+let sampleRequests: [ControlRequest] =
   ControlCall.allCases.map(sampleRequest(for:)) + [
     .listRules(RuleQuery(action: .allow, origin: .user, enabled: false))
   ]
@@ -70,14 +82,14 @@ private func sampleEnvelopes() throws -> [Data] {
 }
 
 /// Guards the hand-written schema against drifting from the Codable types: every sample must
-/// validate, and between them the samples must take every `oneOf` branch and fill every declared
+/// validate, and between them the samples must take every `oneOf` and `anyOf` branch and fill every declared
 /// property, so a variant or field cannot be added to or left on one side only unnoticed.
 @Test func everyEncodedVariantMatchesTheSchema() throws {
   let validator = try SchemaValidator(schema: JSON(controlAPISchema()))
   var taken: Set<String> = []
   for envelope in try sampleEnvelopes() {
     do {
-      taken.formUnion(try validator.validate(JSON(envelope)))
+      taken.formUnion(try validator.validate(JSON(envelope)).taken)
     } catch {
       Issue.record("\(error) in \(String(decoding: envelope, as: UTF8.self))")
     }
@@ -91,7 +103,7 @@ private func sampleEnvelopes() throws -> [Data] {
   let validator = try SchemaValidator(schema: JSON(statusSchema()))
   var taken: Set<String> = []
   for status in sampleStatuses {
-    taken.formUnion(try validator.validate(JSON(JSONEncoder().encode(status))))
+    taken.formUnion(try validator.validate(JSON(JSONEncoder().encode(status))).taken)
   }
   #expect(validator.alternatives.subtracting(taken).sorted() == [])
 }

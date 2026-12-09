@@ -266,12 +266,16 @@ func eachCommandGetsTheClientOfItsCallerKind(
 
 /// The exit codes are a contract with scripts: one per kind of failure.
 @Test(arguments: [
-  (ControlError.notPermitted(requiredRole: .editor), Int32(3), "editor"),
+  (ControlError.notPermitted(requiredRole: .known(.editor)), Int32(3), "editor"),
+  (.notPermitted(requiredRole: .unknown(.string("auditor\n"))), 3, #"unknown: "auditor\n""#),
   (.needsApproval(proposalID: demoRuleID(42)), 4, "6F0C6E2A-0B1D-4B8E-9C11-000000000042"),
   (.unavailable, 5, "extension is not running"),
   (.notFound, 1, "Not found"),
   (.invalidRequest(reason: "Unknown field"), 1, "Unknown field"),
-  (.unsupportedVersion(requested: 2), 1, "Control API version"),
+  (.unsupportedVersion(requested: 2, supported: [1]), 1, "Control API version"),
+  (.unsupportedCall(call: "listConnections"), 1, "listConnections"),
+  (.unrecognized(code: "quotaExceeded"), 1, "(quotaExceeded)"),
+  (.unrecognized(code: "quota\u{1B}[2J\nExceeded"), 1, #"(quota\u{1B}[2J\u{A}Exceeded)"#),
 ])
 func controlErrorsMapToExitCodes(error: ControlError, exitCode: Int32, sentence: String)
   async throws
@@ -288,6 +292,161 @@ func controlErrorsMapToExitCodes(error: ControlError, exitCode: Int32, sentence:
   #expect(json.exitCode == exitCode)
   #expect(json.stdout.isEmpty)
   #expect(try decode(ControlError.self, from: json.stderr) == error)
+}
+
+/// A newer service on the other end of the transport: it answers each call with the bytes given
+/// for it, written as that release would write them, and `unavailable` to the rest.
+private struct NewerService: ControlTransport {
+  let replies: [ControlCall: String]
+
+  func send(_ request: Data) async throws(ControlError) -> Data {
+    guard let call = try? JSONDecoder().decode(RequestEnvelope.self, from: request).request.call,
+      let reply = replies[call]
+    else { throw .unavailable }
+    return Data(reply.utf8)
+  }
+}
+
+private func newerStatus(_ fields: String) -> String {
+  #"{"apiVersion":1,"response":{"status":{"apiVersion":1,"productVersion":"9.0.0","# + fields
+    + "}}}"
+}
+
+private let newerRule = """
+  {"createdAt":"2027-01-01T00:00:00Z","createdBy":"test","definition":{"action":"deny",\
+  "direction":"both","owner":"anyone","ports":"any","priority":"normal","process":"any",\
+  "protocol":"any","remote":{"domain":"example.com"}},"enabled":true,\
+  "id":"6F0C6E2A-0B1D-4B8E-9C11-000000000009","lifetime":"forever","notes":"","origin":"user",\
+  "revision":4,"labels":["sync"],"lastMatchedAt":"2027-01-02T00:00:00Z"}
+  """
+
+/// A rule with a criterion this release does not know: shown without it, the rule would look
+/// broader than it is.
+private let ruleWithANewCriterion = newerRule.replacingOccurrences(
+  of: #""priority":"normal","#, with: #""priority":"normal","country":"NL","#)
+
+private func rulesAnswer(_ rules: String...) -> String {
+  #"{"apiVersion":1,"response":{"rules":["# + rules.joined(separator: ",") + "]}}"
+}
+
+private let runningHealthy = #""filter":"running","mode":"alert","extensionHealth":"healthy""#
+
+/// One answer, or set of answers, from a later release and what this release's CLI makes of it.
+struct NewerAnswer: Sendable, CustomTestStringConvertible {
+  var testDescription: String
+  var replies: [ControlCall: String]
+  var arguments: [String]
+  var exitCode: Int32
+  /// On standard output for exit code 0, on standard error otherwise.
+  var output: String
+}
+
+private let newerAnswers: [NewerAnswer] = [
+  NewerAnswer(
+    testDescription: "new mode",
+    replies: [
+      .getStatus: newerStatus(#""filter":"running","mode":"lockdown","extensionHealth":"healthy""#)
+    ],
+    arguments: ["status"], exitCode: 0, output: #"Mode             unknown: "lockdown""#),
+  NewerAnswer(
+    testDescription: "new filter state",
+    replies: [
+      .getStatus: newerStatus(#""filter":"draining","mode":"alert","extensionHealth":"healthy""#)
+    ],
+    arguments: ["status"], exitCode: 0, output: #"Filter           unknown: "draining""#),
+  NewerAnswer(
+    // Cut at the cell limit, after the mark.
+    testDescription: "known filter state with a new field",
+    replies: [
+      .getStatus: newerStatus(
+        #""filter":{"pausedUntil":"2027-01-01T00:00:00Z","reason":"update"},"mode":"alert","extensionHealth":"healthy""#
+      )
+    ],
+    arguments: ["status"], exitCode: 0,
+    output: #"Filter           unknown: {"pausedUntil":"2027-01-01T00:00:00Z","reason":"update"…"#),
+  NewerAnswer(
+    testDescription: "new extension health",
+    replies: [
+      .getStatus: newerStatus(#""filter":"running","mode":"alert","extensionHealth":"updating""#)
+    ],
+    arguments: ["status"], exitCode: 0, output: #"Extension        unknown: "updating""#),
+  NewerAnswer(
+    testDescription: "new mode with terminal controls",
+    replies: [
+      .getStatus: newerStatus(
+        "\"filter\":\"running\",\"mode\":\"\u{202E}\\u001B]0;owned\\u0007\",\"extensionHealth\":\"healthy\""
+      )
+    ],
+    arguments: ["status"], exitCode: 0,
+    output: #"Mode             unknown: "\u{202E}\u001b]0;owned\u0007""#),
+  NewerAnswer(
+    testDescription: "new fields everywhere",
+    replies: [
+      .getStatus: #"""
+      {"apiVersion":1,"trace":"x","response":{"debug":{},"status":{"apiVersion":2,"productVersion":"9.0.0","filter":"running","mode":"alert","extensionHealth":"healthy","uptime":{"seconds":5}}}}
+      """#
+    ],
+    arguments: ["status"], exitCode: 0, output: "API version      2"),
+  NewerAnswer(
+    testDescription: "new fields in a rule record",
+    replies: [.listRules: rulesAnswer(newerRule)],
+    arguments: ["rules", "list"], exitCode: 0, output: "6F0C6E2A-0B1D-4B8E-9C11-000000000009  deny"),
+  NewerAnswer(
+    testDescription: "a rule with a new criterion fails the whole list",
+    replies: [
+      .listRules: rulesAnswer(newerRule, ruleWithANewCriterion),
+      .getStatus: newerStatus(runningHealthy),
+    ],
+    arguments: ["rules", "list"], exitCode: 1, output: "could not read"),
+  NewerAnswer(
+    testDescription: "and leaves the other calls working",
+    replies: [
+      .listRules: rulesAnswer(ruleWithANewCriterion), .getStatus: newerStatus(runningHealthy),
+    ],
+    arguments: ["status"], exitCode: 0, output: "Filter           running"),
+  NewerAnswer(
+    testDescription: "new error code",
+    replies: [.getStatus: #"{"apiVersion":1,"error":{"code":"quotaExceeded","retryAfter":30}}"#],
+    arguments: ["status"], exitCode: 1, output: "(quotaExceeded)"),
+  NewerAnswer(
+    testDescription: "refusal of this API version",
+    replies: [
+      .getStatus:
+        #"{"apiVersion":2,"error":{"code":"unsupportedVersion","requested":1,"supported":[2]}}"#
+    ],
+    arguments: ["status"], exitCode: 1, output: "different Control API versions"),
+]
+
+/// What a client of this release does with answers from a later one: values it does not know are
+/// shown as unknown and escaped, fields it does not know are ignored, an error it does not know is
+/// a failure naming its code, and an answer it cannot read fails that call alone. A new call name
+/// in `getCapabilities` has no command; `ControlClientTests` covers it.
+@Test(arguments: newerAnswers)
+func answersFromANewerServiceAreHandledAsDocumented(_ answer: NewerAnswer) async {
+  let client = ControlClient(transport: NewerService(replies: answer.replies))
+  let outcome = await invoke(answer.arguments, client: client)
+  #expect(outcome.exitCode == answer.exitCode)
+  #expect((answer.exitCode == 0 ? outcome.stdout : outcome.stderr).contains(answer.output))
+  #expect(unsafeScalars(in: outcome.stdout + outcome.stderr).isEmpty)
+}
+
+/// In JSON, a value the client does not know is passed on as the service sent it, and an answer it
+/// cannot read is reported in the Control API's error form.
+@Test func jsonOutputPassesUnknownValuesOnAsReceived() async throws {
+  let service = NewerService(replies: [
+    .getStatus: newerStatus(#""filter":"draining","mode":"lockdown","extensionHealth":"healthy""#),
+    .listRules: rulesAnswer(ruleWithANewCriterion),
+  ])
+  let status = await invoke(["status", "--json"], client: ControlClient(transport: service))
+  #expect(status.exitCode == 0)
+  #expect(status.stdout.contains(#""mode" : "lockdown""#))
+  #expect(status.stdout.contains(#""filter" : "draining""#))
+
+  let rules = await invoke(["rules", "list", "--json"], client: ControlClient(transport: service))
+  #expect(rules.exitCode == 1)
+  #expect(rules.stdout.isEmpty)
+  #expect(
+    try decode(ControlError.self, from: rules.stderr) == .unrecognized(code: "undecodableAnswer"))
 }
 
 private let hostile = Rule(
