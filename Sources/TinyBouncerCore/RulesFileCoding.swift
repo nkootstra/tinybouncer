@@ -29,12 +29,13 @@ extension DecodingError {
 }
 
 /// Stores a date as an ISO 8601 UTC string with second precision, whatever the encoder's
-/// date strategy, so the rules file does not depend on who writes it.
+/// date strategy, so the rules file does not depend on who writes it. The date is cut to whole
+/// seconds when stored, so a value equals itself after a save and load.
 struct RulesFileDate: Hashable, Sendable, Codable {
-  var date: Date
+  let date: Date
 
   init(_ date: Date) {
-    self.date = date
+    self.date = date.wholeSeconds
   }
 
   init(from decoder: any Decoder) throws {
@@ -54,13 +55,18 @@ struct RulesFileDate: Hashable, Sendable, Codable {
 }
 
 extension Date {
-  /// Accepts fractional seconds too, for hand-edited files.
+  /// Accepts fractional seconds too, for hand-edited files, and drops them.
   init?(rulesFileText text: String) {
     let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
     guard let date = (try? Date(text, strategy: .iso8601)) ?? (try? fractional.parse(text)) else {
       return nil
     }
-    self = date
+    self = date.wholeSeconds
+  }
+
+  /// Rounded down, as the ISO 8601 format writes it.
+  var wholeSeconds: Date {
+    Date(timeIntervalSinceReferenceDate: timeIntervalSinceReferenceDate.rounded(.down))
   }
 
   var rulesFileText: String { formatted(.iso8601) }
