@@ -128,7 +128,7 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
       .resolution(ProposalResolution(proposal: sampleProposal, rules: sampleRules, auditID: UUID()))
     ),
     .success(.audit(sampleAuditEntries)),
-    .success(.audit(sampleAuditEntries, page: AuditPage(unreadable: 2))),
+    .success(.audit(sampleAuditEntries, page: AuditPage(nextBefore: UUID(), unreadable: 2))),
     .success(.audit([])),
     .success(.resolution(ProposalResolution(proposal: newerProposal, rules: []))),
     .success(.explanation(sampleExplanation)),
@@ -281,7 +281,7 @@ let sampleRequests: [ControlRequest] =
     .listProposals(ProposalQuery(status: .pending)),
     .listAudit(AuditQuery()),
     .listAudit(
-      AuditQuery(since: createdAt, actor: "mcp", session: UUID(), limit: 10)),
+      AuditQuery(since: createdAt, actor: "mcp", session: UUID(), limit: 10, before: UUID())),
   ]
 
 /// Every sample request in an envelope, and one envelope that says what its client is.

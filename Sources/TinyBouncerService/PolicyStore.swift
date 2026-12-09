@@ -21,9 +21,10 @@ public protocol PolicyStore {
   func commit(_ commit: PolicyCommit) throws
 
   /// The newest `limit` audit entries that pass `query`, newest first: the reverse of the order
-  /// they were recorded in, which a clock set back cannot disturb. `limit` is from 1 to
-  /// `AuditQuery.maximumLimit`; `query.limit` is ignored.
-  func audit(matching query: AuditQuery, limit: Int) throws(PolicyStoreIssue) -> StoredAuditPage
+  /// they were recorded in, which a clock set back cannot disturb. Only those recorded before the
+  /// entry `query.before`, when set; nil when the store holds no entry with that id. `limit` is
+  /// from 1 to `AuditQuery.maximumLimit`; `query.limit` is ignored.
+  func audit(matching query: AuditQuery, limit: Int) throws(PolicyStoreIssue) -> StoredAuditPage?
 }
 
 /// What a store answers a read of its audit log with.
@@ -34,10 +35,14 @@ public struct StoredAuditPage: Hashable, Sendable {
   /// when fewer than the limit passed, cannot be read and so could not be checked against the
   /// query. A store never skips one without counting it.
   public var unreadable: Int
+  /// The id of the oldest entry in `entries` when the store holds older entries a read on from it
+  /// would meet; nil when it does not.
+  public var nextBefore: UUID?
 
-  public init(entries: [AuditEntry] = [], unreadable: Int = 0) {
+  public init(entries: [AuditEntry] = [], unreadable: Int = 0, nextBefore: UUID? = nil) {
     self.entries = entries
     self.unreadable = unreadable
+    self.nextBefore = nextBefore
   }
 }
 
@@ -151,8 +156,22 @@ public final class InMemoryPolicyStore: PolicyStore {
     stored
   }
 
-  public func audit(matching query: AuditQuery, limit: Int) -> StoredAuditPage {
-    StoredAuditPage(entries: Array(audit.reversed().lazy.filter(query.passes).prefix(limit)))
+  public func audit(matching query: AuditQuery, limit: Int) -> StoredAuditPage? {
+    var end = audit.endIndex
+    if let before = query.before {
+      guard let index = audit.firstIndex(where: { $0.id == before }) else { return nil }
+      end = index
+    }
+    var page = StoredAuditPage()
+    var index = end
+    while index > audit.startIndex, page.entries.count < limit {
+      index -= 1
+      if query.passes(audit[index]) { page.entries.append(audit[index]) }
+    }
+    if page.entries.count == limit, audit[..<index].contains(where: query.passes) {
+      page.nextBefore = page.entries.last?.id
+    }
+    return page
   }
 
   /// Throws `InMemoryPolicyStore.Mismatch`, keeping nothing, when the commit adds what is there

@@ -62,7 +62,7 @@ final class SharedTestStore: PolicyStore {
     try contents.commit(commit)
   }
 
-  func audit(matching query: AuditQuery, limit: Int) -> StoredAuditPage {
+  func audit(matching query: AuditQuery, limit: Int) -> StoredAuditPage? {
     let current = contents.current
     return InMemoryPolicyStore(current.policy, audit: current.audit)
       .audit(matching: query, limit: limit)
@@ -291,7 +291,7 @@ final class UnloadableTestStore: PolicyStore {
     try contents.commit(commit)
   }
 
-  func audit(matching query: AuditQuery, limit: Int) throws(PolicyStoreIssue) -> StoredAuditPage {
+  func audit(matching query: AuditQuery, limit: Int) throws(PolicyStoreIssue) -> StoredAuditPage? {
     throw issue
   }
 }

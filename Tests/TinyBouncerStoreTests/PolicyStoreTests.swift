@@ -158,7 +158,9 @@ private let expectedAuditAfterBothCommits = firstCommit.appendedAudit + secondCo
 
 /// Every audit entry `store` holds, oldest first.
 private func auditLog(of store: SQLitePolicyStore) throws -> [AuditEntry] {
-  Array(try store.audit(matching: AuditQuery(), limit: AuditQuery.maximumLimit).entries.reversed())
+  Array(
+    (try store.audit(matching: AuditQuery(), limit: AuditQuery.maximumLimit))?.entries.reversed()
+      ?? [])
 }
 
 private func path(in directory: URL) -> String {
@@ -324,7 +326,8 @@ func anUnreadableAuditRowIsCountedAndLeftAsItWas(sql: String, row: UUID) throws 
     // Newer than the damaged row: the oldest in the answer is newer still, so it is not counted.
     #expect(
       try store.audit(matching: AuditQuery(), limit: 1)
-        == StoredAuditPage(entries: [readable[readable.count - 1]]))
+        == StoredAuditPage(
+          entries: [readable[readable.count - 1]], nextBefore: readable[readable.count - 1].id))
 
     let appended = AuditEntry(
       id: id(30), at: start + 900, actor: AuditActor(identity: person.identity, role: .editor),
@@ -467,12 +470,18 @@ func anUnreadableSettingFailsTheWholeLoad(sql: String, name: String) throws {
     #expect(try store.load().unreadableAuditEntries == 1)
     let byPerson = [entries[3], entries[0]]
     for (query, limit, expected) in [
-      (AuditQuery(), 2, StoredAuditPage(entries: [entries[3], entries[2]])),
+      (
+        AuditQuery(), 2,
+        StoredAuditPage(entries: [entries[3], entries[2]], nextBefore: entries[2].id)
+      ),
       (
         AuditQuery(), 3,
         StoredAuditPage(entries: [entries[3], entries[2], entries[0]], unreadable: 1)
       ),
-      (AuditQuery(actor: "person"), 1, StoredAuditPage(entries: [entries[3]])),
+      (
+        AuditQuery(actor: "person"), 1,
+        StoredAuditPage(entries: [entries[3]], nextBefore: entries[3].id)
+      ),
       (AuditQuery(actor: "person"), 2, StoredAuditPage(entries: byPerson, unreadable: 1)),
       (
         AuditQuery(session: person.identity.session), 9,
@@ -519,8 +528,56 @@ func anUnreadableSettingFailsTheWholeLoad(sql: String, name: String) throws {
               try store.audit(matching: query, limit: limit)
                 == oracle.audit(matching: query, limit: limit), "\(query), limit \(limit)")
           }
+          // Walked back a page at a time, both give the same pages, and together every entry
+          // that passes, once.
+          var query = AuditQuery(since: since, actor: actor, session: session)
+          var walked: [AuditEntry] = []
+          while true {
+            let page = try #require(try store.audit(matching: query, limit: 150))
+            #expect(page == oracle.audit(matching: query, limit: 150), "\(query)")
+            walked += page.entries
+            guard let next = page.nextBefore else { break }
+            query.before = next
+          }
+          #expect(walked == entries.reversed().filter(query.passes))
         }
       }
+    }
+    #expect(try store.audit(matching: AuditQuery(before: id(9)), limit: 1) == nil)
+    #expect(oracle.audit(matching: AuditQuery(before: id(9)), limit: 1) == nil)
+  }
+}
+
+/// A run of unreadable entries longer than a page does not stop a reader walking back: a page
+/// holds the next readable entries and counts the unreadable ones between.
+@Test func aRunOfUnreadableEntriesIsWalkedPast() throws {
+  try withTemporaryDirectory { directory throws in
+    let file = path(in: directory)
+    let entries = (1...6).map { number in
+      AuditEntry(
+        id: id(600 + number), at: start + Double(number),
+        actor: AuditActor(identity: person.identity, role: .editor), action: .setMode,
+        result: .refused)
+    }
+    try SQLitePolicyStore(at: file).commit(PolicyCommit(appendedAudit: entries))
+    for number in 2...4 {
+      try writeWithPlainSQLite(
+        file, "UPDATE audit SET entry = '{' WHERE id = '\(id(600 + number).uuidString)'")
+    }
+    let store = SQLitePolicyStore(at: file)
+    for query in [AuditQuery(), AuditQuery(actor: "person")] {
+      #expect(
+        try store.audit(matching: query, limit: 1)
+          == StoredAuditPage(entries: [entries[5]], nextBefore: entries[5].id))
+      var older = query
+      older.before = entries[5].id
+      #expect(
+        try store.audit(matching: older, limit: 1)
+          == StoredAuditPage(entries: [entries[4]], nextBefore: entries[4].id))
+      older.before = entries[4].id
+      #expect(
+        try store.audit(matching: older, limit: 1)
+          == StoredAuditPage(entries: [entries[0]], unreadable: 3))
     }
   }
 }
