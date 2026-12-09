@@ -74,10 +74,10 @@ struct ToolResult: Hashable, Sendable {
     case .invalidRequest(let reason):
       ("invalidRequest", "the request was refused: \(TerminalText.sanitized(reason)).")
     case .unavailable:
+      // No hint about demo data: an agent that switched to it would report it as real.
       (
         "unavailable",
-        "the Tiny Bouncer extension is not running. A person must start Tiny Bouncer; to try "
-          + "this server with demo data, start it with TINYBOUNCER_FAKE=1."
+        "the Tiny Bouncer extension is not running. A person must start Tiny Bouncer."
       )
     case .unsupportedVersion:
       (

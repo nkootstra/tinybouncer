@@ -178,7 +178,7 @@ A Control API error comes back as a tool result marked as an error, with the err
 do about it, for example:
 
 ```text
-Error unavailable: the Tiny Bouncer extension is not running. A person must start Tiny Bouncer; to try this server with demo data, start it with TINYBOUNCER_FAKE=1.
+Error unavailable: the Tiny Bouncer extension is not running. A person must start Tiny Bouncer.
 ```
 
 Hostnames, process names, profile names and notes inside results are data written by whoever made

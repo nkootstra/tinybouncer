@@ -109,10 +109,15 @@ func controlErrorsAreToolErrors(error: ControlError, code: String, detail: Strin
   #expect(text.contains(detail))
 }
 
+/// An agent told about demo data could switch to it and report the fictional policy as real, so
+/// only a person is asked to act.
 @Test func withoutTheExtensionGetStatusIsUnavailable() async throws {
   let result = try await call("get_status", on: noExtension)
   #expect(result.isError == true)
-  #expect(try #require(text(of: result)).hasPrefix("Error unavailable: "))
+  let text = try #require(text(of: result))
+  #expect(text.hasPrefix("Error unavailable: "))
+  #expect(text.contains("A person must start Tiny Bouncer"))
+  #expect(!text.contains("TINYBOUNCER_FAKE"))
 }
 
 @Test func unknownToolIsAProtocolError() async throws {
