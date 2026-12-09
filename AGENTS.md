@@ -230,7 +230,9 @@ no system extension, and the parts marked "planned" do not exist.
   `parametersSchema(of:descriptions:)` and its output schema `answerSchema(of:)`, both in
   `Sources/ControlAPISchema/CallSchemas.swift` and built from the Control API schema's
   definitions; `everyToolMakesExactlyItsOneCall` fails for a tool without a sample call, and
-  checks each sends one request of its call with results its output schema accepts. The tests
+  checks each sends one request of its call with results its output schema accepts. No tool
+  approves or rejects a proposal, which is a person's decision: `noToolApprovesOrRejectsAProposal`
+  fails when one is named for it or makes either call. The tests
   validate with `Tests/SchemaValidation`, the validator `Tests/ControlAPITests` uses too
 - Store hardening, opening and migrations: `Sources/TinyBouncerStore`, guarded by
   `Tests/TinyBouncerStoreTests`. Every connection setting and its read-back is in

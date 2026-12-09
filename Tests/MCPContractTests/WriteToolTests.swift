@@ -1,0 +1,221 @@
+import ControlAPI
+import Foundation
+import MCP
+import Testing
+import TinyBouncerClient
+import TinyBouncerCore
+import TinyBouncerMCP
+import TinyBouncerService
+
+private let browserRule = "6F0C6E2A-0B1D-4B8E-9C11-000000000001"
+private let trackingRule = "6F0C6E2A-0B1D-4B8E-9C11-000000000002"
+private let disabledDenyRule = "6F0C6E2A-0B1D-4B8E-9C11-000000000005"
+
+/// Calls `name` on a server for `client`, checking the structured content against the tool's
+/// output schema, and returns the result with its change outcome.
+private func change(
+  _ name: String, _ arguments: [String: Value], on client: ControlClient
+) async throws -> (result: CallTool.Result, outcome: ChangeOutcome) {
+  let result = try await call(name, arguments: arguments, on: client)
+  #expect(result.isError != true, "\(text(of: result) ?? "")")
+  try validate(result.structuredContent, against: try await listedTools()[name]?.outputSchema)
+  return (result, try structured(ChangeOutcome.self, in: result))
+}
+
+/// The write gate decides, the tool reports: a deny rule only takes traffic away and is applied;
+/// an allow rule may let more through and is filed for a person. A proposal is a successful
+/// result, not an error, so the agent does not treat it as a failure to work around.
+@Test func addRuleAppliesADenyRuleAndProposesAnAllowRule() async throws {
+  let client = deterministic()
+  let deny = try await change("add_rule", ["definition": denyDefinition], on: client)
+  #expect(deny.outcome.status == .known(.applied))
+  let added = try #require(deny.outcome.rule)
+  #expect(try await client.rule(id: added.id) == added)
+  #expect(
+    text(of: deny.result) == """
+      Applied: added rule \(added.id.uuidString). The change only takes traffic away.
+
+      """)
+
+  let allow = try await change(
+    "add_rule", ["definition": allowDefinition, "rationale": "The sync tool uploads there"],
+    on: client)
+  #expect(allow.result.isError == false)
+  #expect(allow.outcome.status == .known(.proposed))
+  let proposal = try #require(allow.outcome.proposal)
+  #expect(proposal.status == .known(.pending))
+  #expect(proposal.rationale == "The sync tool uploads there")
+  #expect(try await client.rules().count == 6)
+  #expect(
+    text(of: allow.result) == """
+      Filed as proposal \(proposal.id.uuidString) for a person to approve in Tiny Bouncer; \
+      nothing has changed yet. This is a success, not an error: tell the user to review the \
+      proposal, and do not retry or try another way.
+
+      """)
+  #expect(try await client.proposal(id: proposal.id) == proposal)
+}
+
+/// A dry run says which of the two would happen, and changes nothing: no rule, no proposal, no
+/// audit entry.
+@Test(arguments: [
+  (
+    denyDefinition, ChangeStatus.wouldApply,
+    "Dry run, nothing changed: the change is tightening, so it would be applied at once.\n"
+  ),
+  (
+    allowDefinition, .wouldPropose,
+    "Dry run, nothing changed: the change is widening, so it would be filed as a proposal for a "
+      + "person to approve.\n"
+  ),
+])
+func dryRunSaysWhatWouldHappenAndChangesNothing(
+  definition: Value, status: ChangeStatus, expected: String
+) async throws {
+  let client = deterministic()
+  let before = try await client.rules()
+  let dry = try await change("add_rule", ["definition": definition, "dryRun": true], on: client)
+  #expect(dry.outcome.status == .known(status))
+  #expect(text(of: dry.result) == expected)
+  #expect(try await client.rules() == before)
+  #expect(try await client.proposals().count == 1)
+  #expect(try await client.audit().isEmpty)
+}
+
+/// Removing or disabling an allow rule and enabling a deny rule only take traffic away; removing a
+/// deny rule and rewriting notes wait for a person.
+@Test func removeAndUpdateGoThroughTheWriteGate() async throws {
+  let client = deterministic()
+  let removed = try await change(
+    "remove_rule", ["id": .string(browserRule), "ifRevision": 1], on: client)
+  #expect(removed.outcome.status == .known(.applied))
+  #expect(
+    text(of: removed.result)
+      == "Applied: removed rule \(browserRule). The change only takes traffic away.\n")
+  #expect(try await client.rules().count == 4)
+
+  let enabled = try await change(
+    "update_rule", ["id": .string(disabledDenyRule), "ifRevision": 1, "set": ["enabled": true]],
+    on: client)
+  #expect(enabled.outcome.status == .known(.applied))
+  #expect(enabled.outcome.rule?.enabled == true)
+  #expect(
+    text(of: enabled.result)
+      == "Applied: updated rule \(disabledDenyRule), now at revision 2. The change only takes "
+      + "traffic away.\n")
+
+  let unblocked = try await change(
+    "remove_rule", ["id": .string(trackingRule), "ifRevision": 1, "rationale": "Breaks a site"],
+    on: client)
+  #expect(unblocked.outcome.status == .known(.proposed))
+  #expect(
+    unblocked.outcome.proposal?.changes == [
+      .known(.removeRule(id: UUID(uuidString: trackingRule)!, ifRevision: 1))
+    ])
+
+  let renamed = try await change(
+    "update_rule", ["id": .string(trackingRule), "ifRevision": 1, "set": ["notes": "Ads"]],
+    on: client)
+  #expect(renamed.outcome.status == .known(.proposed))
+  #expect(try await client.rule(id: UUID(uuidString: trackingRule)!).notes == "")
+
+  // Disabling an allow rule tightens only on its own: with a second change it waits too.
+  let twoChanges = try await change(
+    "update_rule",
+    [
+      "id": "6F0C6E2A-0B1D-4B8E-9C11-000000000003", "ifRevision": 1,
+      "set": ["enabled": false, "notes": "Off"],
+    ],
+    on: client)
+  #expect(twoChanges.outcome.status == .known(.proposed))
+}
+
+/// Why the write tools are not idempotent: the same widening call twice files two proposals.
+@Test func repeatingAWideningCallFilesAnotherProposal() async throws {
+  let client = deterministic()
+  let first = try await change("add_rule", ["definition": allowDefinition], on: client)
+  let second = try await change("add_rule", ["definition": allowDefinition], on: client)
+  #expect(first.outcome.proposal?.id != second.outcome.proposal?.id)
+  #expect(try await client.proposals(query: ProposalQuery(status: .pending)).count == 3)
+}
+
+/// When as many proposals wait as the service keeps, a widening change is refused with a code the
+/// agent can act on: wait for a person.
+@Test func aFullProposalQueueIsATooManyProposalsError() async throws {
+  let waiting = (1...Proposal.maximumPending).map { index in
+    ProposalRecord(
+      id: UUID(), changes: [.removeRule(id: UUID(uuidString: trackingRule)!, ifRevision: 1)],
+      rationale: "Waiting \(index)",
+      requester: CallerKind.mcp.fakeCaller(session: fixedSession), createdAt: fixedNow,
+      expiresAt: fixedNow + 3600)
+  }
+  let client = deterministic(
+    PolicyState(
+      rules: PolicyState.demo.rules, proposals: waiting, filter: .running, mode: .alert,
+      extensionHealth: .healthy, productVersion: "1.0"))
+  let result = try await call("add_rule", arguments: ["definition": allowDefinition], on: client)
+  #expect(result.isError == true)
+  #expect(try #require(text(of: result)).hasPrefix("Error tooManyProposals: "))
+}
+
+/// The agent's notes and rationale reach the service and the person exactly as written, and come
+/// back escaped in every text that shows them.
+@Test func hostileNotesAndRationaleAreKeptAsDataAndEscapedAsText() async throws {
+  let client = deterministic()
+  let filed = try await change(
+    "add_rule",
+    [
+      "definition": allowDefinition, "notes": .string(hostileText),
+      "rationale": .string(hostileText),
+    ],
+    on: client)
+  let proposal = try #require(filed.outcome.proposal)
+  #expect(proposal.rationale == hostileText)
+  guard case .known(.addRule(let rule)) = proposal.changes.first else {
+    Issue.record("Expected the rule as a change")
+    return
+  }
+  #expect(rule.notes == hostileText)
+  #expect(isEscaped(try #require(text(of: filed.result))))
+
+  let shown = try await call(
+    "get_proposal", arguments: ["id": .string(proposal.id.uuidString)], on: client)
+  let text = try #require(text(of: shown))
+  #expect(isEscaped(text))
+  #expect(text.contains("Rationale     " + escapedHostileText))
+}
+
+/// A newer service may answer a change with a status this release does not know. The agent gets
+/// it unchanged as data, and a text that does not claim the change was made.
+@Test func anUnknownOutcomeIsMarkedUnknownAndNotCalledApplied() async throws {
+  let newer = ControlClient(
+    transport: CannedTransport(
+      reply: #"""
+        {"apiVersion":1,"response":{"change":{"status":"queued\u001B[2J","effect":"narrowing"}}}
+        """#))
+  let queued = try await change("add_rule", ["definition": denyDefinition], on: newer)
+  #expect(queued.outcome.status == .unknown(.string("queued\u{1B}[2J")))
+  #expect(queued.outcome.effect == .unknown(.string("narrowing")))
+  #expect(
+    text(of: queued.result) == #"""
+      The Tiny Bouncer extension answered with a status this server does not know (unknown: "queued\u001b[2J"); the structured content has its answer. Do not assume the change was made.
+
+      """#)
+}
+
+/// An agent must never be able to approve or reject a proposal: that is the person's decision the
+/// write gate waits for, and an agent that could make it would widen access on its own, defeating
+/// the gate. So no tool is named for it, no tool names those calls, and no tool sends them (each
+/// tool's one call is checked in `everyToolMakesExactlyItsOneCall`).
+@Test func noToolApprovesOrRejectsAProposal() async throws {
+  let tools = try await listedTools()
+  let forbidden = [ControlCall.approveProposal, .rejectProposal]
+  for tool in tools.values {
+    #expect(!tool.name.contains("approve"), "\(tool.name)")
+    #expect(!tool.name.contains("reject"), "\(tool.name)")
+    for call in forbidden {
+      #expect(tool.description?.contains(call.rawValue) != true, "\(tool.name)")
+    }
+  }
+  #expect(validCalls.allSatisfy { !forbidden.contains($0.call) })
+}

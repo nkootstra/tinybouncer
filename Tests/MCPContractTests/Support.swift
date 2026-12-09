@@ -104,6 +104,15 @@ func isEscaped(_ text: String) -> Bool {
   }
 }
 
+extension Value {
+  /// This object with `value` under `key`.
+  func adding(_ key: String, _ value: Value) -> Value {
+    guard case .object(var members) = self else { return self }
+    members[key] = value
+    return .object(members)
+  }
+}
+
 /// The moment a `deterministic` service reads from its clock, always.
 let fixedNow = Date(timeIntervalSince1970: 1_767_312_000)
 let fixedSession = UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000301")!
