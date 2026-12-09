@@ -11,9 +11,17 @@ clients of it. The project is in early development; the parts marked "planned" d
 - ControlAPI (`Sources/ControlAPI`): the versioned Control API, the caller roles and the role each
   call needs, and its JSON Schema export. Foundation and TinyBouncerCore only; builds on macOS and
   Linux.
+- PolicyService (`Sources/PolicyService`): turns request envelope bytes into response envelope
+  bytes from in-memory policy state. The host passes the caller's role; the request never carries
+  it. The system extension will wrap it. Foundation only; builds on macOS and Linux.
+- ControlClient (`Sources/ControlClient`): the typed client shared by the app, CLI and MCP server,
+  sending envelopes through a `ControlTransport`. `ControlClient(environment:caller:)` picks the
+  transport: with `TINYBOUNCER_FAKE=1` an in-process fake extension serving a fixed demo policy,
+  otherwise every call fails with `unavailable` until the extension transport exists. The CLI and
+  the MCP server both run as `agent`.
 - Planned, in the same Swift package: Identity (maps a flow to a code identity), Store (SQLite for
-  rules, proposals, audit log and history), ControlClient (the client shared by the app, CLI and
-  MCP server), and the `tinybouncer` and `tinybouncer-mcp` executables.
+  rules, proposals, audit log and history), and the `tinybouncer` and `tinybouncer-mcp`
+  executables.
 - Planned, as app bundles: the system extension that hosts the filter and serves the Control API,
   an installer app and a menu-bar app for alerts and proposal approvals.
 
@@ -32,6 +40,10 @@ clients of it. The project is in early development; the parts marked "planned" d
   `Sources/ControlAPI/Request.swift`, guarded by `Tests/ControlAPITests/RoleTests.swift`
 - Control API wire format, API version and error codes: `Sources/ControlAPI`, guarded by
   `Tests/ControlAPITests/RequestCodingTests.swift` and `Tests/ControlAPITests/EnvelopeTests.swift`
+- Request handling (size cap, version, role check before anything else, `listRules` order):
+  `Sources/PolicyService/PolicyService.swift`, guarded by `Tests/PolicyServiceTests`
+- Client behaviour, caller roles and the `TINYBOUNCER_FAKE` switch: `Sources/ControlClient`,
+  guarded by `Tests/ControlClientTests`
 - Control API JSON Schema: hand-written in `Sources/ControlAPI/ControlAPISchema.swift`, committed
   as `Schemas/control-api.schema.json`; `Tests/ControlAPITests/SchemaTests.swift` validates every
   encoded variant against it
