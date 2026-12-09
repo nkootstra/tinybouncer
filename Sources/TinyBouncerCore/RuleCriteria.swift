@@ -1,0 +1,229 @@
+/// Which process a rule is about, or the helper process acting for it (`via`).
+///
+/// In the rules file: `"any"`, `{"codeID": "TEAMID/com.example.app"}` or `{"path": "/path/to/binary"}`.
+public enum ProcessMatch: Hashable, Sendable {
+  case any
+  /// A code-signing identity: team identifier and signing identifier, `TEAMID/com.example.app`.
+  case codeID(String)
+  /// An executable path, for processes without a stable code-signing identity.
+  case path(String)
+}
+
+extension ProcessMatch: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case codeID, path
+  }
+
+  public init(from decoder: any Decoder) throws {
+    switch try WordOrTagged<CodingKeys>(from: decoder) {
+    case .word("any"): self = .any
+    case .word(let word): throw DecodingError.unknownWord(word, in: decoder)
+    case .tagged(.codeID, let values):
+      self = .codeID(try values.decode(String.self, forKey: .codeID))
+    case .tagged(.path, let values): self = .path(try values.decode(String.self, forKey: .path))
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    switch self {
+    case .any:
+      var container = encoder.singleValueContainer()
+      try container.encode("any")
+    case .codeID(let codeID):
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode(codeID, forKey: .codeID)
+    case .path(let path):
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode(path, forKey: .path)
+    }
+  }
+}
+
+/// Whose processes a rule covers: the logged-in user's (`me`), system processes, or `anyone`.
+public enum OwnerMatch: String, Hashable, Sendable, Codable, CaseIterable {
+  case me
+  case system
+  case anyone
+}
+
+/// The far end of a connection a rule covers.
+///
+/// In the rules file: `"any"`, `"localNetwork"`, `{"host": "api.example.com"}`,
+/// `{"domain": "example.com"}` or `{"ip": "192.0.2.0/24"}`.
+public enum RemoteMatch: Hashable, Sendable {
+  case any
+  /// Addresses on the local network: private, link-local and loopback ranges.
+  case localNetwork
+  /// Exactly this hostname, compared case-insensitively and ignoring a trailing dot.
+  case host(String)
+  /// This domain and every subdomain of it, by whole labels: `example.com` covers
+  /// `a.example.com` but not `notexample.com`.
+  case domain(String)
+  /// Any address in this range; a single address is a full-length range.
+  case ip(IPRange)
+}
+
+extension RemoteMatch: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case host, domain, ip
+  }
+
+  public init(from decoder: any Decoder) throws {
+    switch try WordOrTagged<CodingKeys>(from: decoder) {
+    case .word("any"): self = .any
+    case .word("localNetwork"): self = .localNetwork
+    case .word(let word): throw DecodingError.unknownWord(word, in: decoder)
+    case .tagged(.host, let values): self = .host(try values.decode(String.self, forKey: .host))
+    case .tagged(.domain, let values):
+      self = .domain(try values.decode(String.self, forKey: .domain))
+    case .tagged(.ip, let values): self = .ip(try values.decode(IPRange.self, forKey: .ip))
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    switch self {
+    case .any, .localNetwork:
+      var container = encoder.singleValueContainer()
+      try container.encode(self == .any ? "any" : "localNetwork")
+    case .host(let host):
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode(host, forKey: .host)
+    case .domain(let domain):
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode(domain, forKey: .domain)
+    case .ip(let range):
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode(range, forKey: .ip)
+    }
+  }
+}
+
+/// One port or an inclusive range of ports; `"443"` or `"8000-8100"` in the rules file.
+public struct PortRange: Hashable, Sendable {
+  public let lowerBound: UInt16
+  public let upperBound: UInt16
+
+  public init(_ port: UInt16) {
+    lowerBound = port
+    upperBound = port
+  }
+
+  /// Fails when `lowerBound` is above `upperBound`.
+  public init?(_ lowerBound: UInt16, through upperBound: UInt16) {
+    guard lowerBound <= upperBound else { return nil }
+    self.init(checked: lowerBound, upperBound)
+  }
+
+  fileprivate init(checked lowerBound: UInt16, _ upperBound: UInt16) {
+    self.lowerBound = lowerBound
+    self.upperBound = upperBound
+  }
+
+  init?(_ text: Substring) {
+    let bounds = text.split(separator: "-", omittingEmptySubsequences: false)
+    guard (1...2).contains(bounds.count),
+      let lower = Self.port(bounds[0]), let upper = Self.port(bounds[bounds.count - 1])
+    else { return nil }
+    self.init(lower, through: upper)
+  }
+
+  private static func port(_ text: Substring) -> UInt16? {
+    // UInt16(_:) alone would accept a sign, so check the digits first.
+    guard text.utf8.allSatisfy({ (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) })
+    else { return nil }
+    return UInt16(text)
+  }
+}
+
+extension PortRange: CustomStringConvertible {
+  public var description: String {
+    lowerBound == upperBound ? "\(lowerBound)" : "\(lowerBound)-\(upperBound)"
+  }
+}
+
+extension PortRange: Codable {
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    let text = try container.decode(String.self)
+    guard let range = PortRange(Substring(text)) else {
+      throw DecodingError.dataCorruptedError(
+        in: container, debugDescription: "Not a port or port range: \(text)")
+    }
+    self = range
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(description)
+  }
+}
+
+/// The remote ports a rule covers: any port, or a set of ports and port ranges.
+///
+/// In the rules file: `"any"` or `["443", "8000-8100"]`. A set is kept sorted with overlapping
+/// and adjacent ranges merged, so each set has one spelling.
+public struct PortMatch: Hashable, Sendable {
+  /// The merged ranges, or nil for any port.
+  public let ranges: [PortRange]?
+
+  public static let any = PortMatch(ranges: nil)
+
+  /// Only these ports. An empty list matches no port at all.
+  public static func only(_ ranges: [PortRange]) -> PortMatch {
+    var merged: [PortRange] = []
+    for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) {
+      if let last = merged.last, Int(range.lowerBound) <= Int(last.upperBound) + 1 {
+        merged[merged.count - 1] = PortRange(
+          checked: last.lowerBound, max(last.upperBound, range.upperBound))
+      } else {
+        merged.append(range)
+      }
+    }
+    return PortMatch(ranges: merged)
+  }
+
+  private init(ranges: [PortRange]?) {
+    self.ranges = ranges
+  }
+}
+
+extension PortMatch: Codable {
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    if let word = try? container.decode(String.self) {
+      guard word == "any" else { throw DecodingError.unknownWord(word, in: decoder) }
+      self = .any
+      return
+    }
+    let ranges = try container.decode([PortRange].self)
+    guard !ranges.isEmpty else {
+      throw DecodingError.dataCorruptedError(
+        in: container, debugDescription: "A port list needs at least one port")
+    }
+    self = .only(ranges)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    if let ranges {
+      try container.encode(ranges)
+    } else {
+      try container.encode("any")
+    }
+  }
+}
+
+/// The IP protocol a rule covers.
+public enum ProtocolMatch: String, Hashable, Sendable, Codable, CaseIterable {
+  case any
+  case tcp
+  case udp
+  case icmp
+}
+
+/// Which way a rule applies: connections this Mac opens (`outgoing`), accepts (`incoming`), or `both`.
+public enum DirectionMatch: String, Hashable, Sendable, Codable, CaseIterable {
+  case outgoing
+  case incoming
+  case both
+}
