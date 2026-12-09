@@ -78,7 +78,9 @@ extension RemoteMatch {
     "224.0.0.0/24", "255.255.255.255/32", "::1/128", "fc00::/7", "fe80::/10", "ff02::/16",
   ].map { IPRange($0)! }
 
-  func matches(hostname: String?, address: InternetAddress?) -> Bool {
+  /// Whether a connection to `hostname` at `address` is covered; either may be unknown (nil), and
+  /// a criterion that needs the unknown one does not match.
+  public func matches(hostname: String?, address: InternetAddress?) -> Bool {
     switch self {
     case .any:
       return true
