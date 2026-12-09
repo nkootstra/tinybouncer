@@ -61,6 +61,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 
 - Matching, precedence: `TinyBouncerCore/Matching.swift`, `Decision.swift` →
   `TinyBouncerCoreTests`
+- Blocklist entries and matching: `TinyBouncerCore/Blocklist.swift` → `BlocklistTests.swift`
 - Rule encoding: `TinyBouncerCore/Rule.swift`, `RuleCoding.swift` →
   `TinyBouncerCoreTests/RuleCodingTests.swift`
 - Verdict, expiry, modes: `TinyBouncerCore/PolicySnapshot.swift` →

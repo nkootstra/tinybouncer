@@ -113,7 +113,7 @@ extension IPRange {
 /// Hostname comparison on UTF-8 bytes, so the per-connection path allocates nothing.
 /// DNS names are ASCII on the wire (IDNs arrive as punycode), so ASCII case folding suffices.
 enum Hostname {
-  private static let dot = UInt8(ascii: ".")
+  static let dot = UInt8(ascii: ".")
 
   static func equal(_ lhs: String, _ rhs: String) -> Bool {
     let lhs = trimmed(lhs)
