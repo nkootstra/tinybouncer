@@ -276,6 +276,8 @@ func eachCommandGetsTheClientOfItsCallerKind(
   (.notPermitted(requiredRole: .unknown(.string("auditor\n"))), 3, #"unknown: "auditor\n""#),
   (.alreadyExists(ruleID: demoRuleID(42)), 1, "6F0C6E2A-0B1D-4B8E-9C11-000000000042"),
   (.tooManyProposals, 1, "approve or reject some"),
+  (.notPending(status: .known(.expired)), 1, "proposal is expired already"),
+  (.notPending(status: .unknown(.string("with\u{1B}drawn"))), 1, #"unknown: "with\u001bdrawn""#),
   (.unavailable, 5, "extension is not running"),
   (.notFound, 1, "Not found"),
   (.invalidRequest(reason: "Unknown field"), 1, "Unknown field"),

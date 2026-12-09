@@ -12,6 +12,8 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
   case addRule
   case listProposals
   case getProposal
+  case approveProposal
+  case rejectProposal
 
   /// The least powerful role allowed to make this call.
   public var minimumRole: CallerRole {
@@ -21,6 +23,8 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
       .reader
     // Whether the change is made or filed as a proposal is the write gate's decision.
     case .addRule: .agent
+    // A person's decision: only roles that may make any change on their own may make it.
+    case .approveProposal, .rejectProposal: .editor
     }
   }
 }
@@ -51,6 +55,11 @@ public enum ControlRequest: Hashable, Sendable {
   /// ordered by id. A pending proposal whose `expiresAt` has come is reported as expired.
   case listProposals(ProposalQuery)
   case getProposal(id: UUID)
+  /// Makes every change of a pending proposal, or none, on the approver's authority; the rules it
+  /// adds keep the provenance of the caller that asked.
+  case approveProposal(id: UUID)
+  /// Closes a pending proposal without changing anything.
+  case rejectProposal(id: UUID)
 
   public var call: ControlCall {
     switch self {
@@ -62,6 +71,8 @@ public enum ControlRequest: Hashable, Sendable {
     case .addRule: .addRule
     case .listProposals: .listProposals
     case .getProposal: .getProposal
+    case .approveProposal: .approveProposal
+    case .rejectProposal: .rejectProposal
     }
   }
 
@@ -127,6 +138,12 @@ extension ControlRequest: Codable {
     case .getProposal:
       try decoder.refuseKeys(except: [CodingKeys.call, .id])
       self = .getProposal(id: try container.decode(UUID.self, forKey: .id))
+    case .approveProposal:
+      try decoder.refuseKeys(except: [CodingKeys.call, .id])
+      self = .approveProposal(id: try container.decode(UUID.self, forKey: .id))
+    case .rejectProposal:
+      try decoder.refuseKeys(except: [CodingKeys.call, .id])
+      self = .rejectProposal(id: try container.decode(UUID.self, forKey: .id))
     }
   }
 
@@ -146,7 +163,7 @@ extension ControlRequest: Codable {
       try container.encode(dryRun, forKey: .dryRun)
     case .listProposals(let query):
       try container.encode(query, forKey: .query)
-    case .getProposal(let id):
+    case .getProposal(let id), .approveProposal(let id), .rejectProposal(let id):
       try container.encode(id, forKey: .id)
     }
   }

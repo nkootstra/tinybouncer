@@ -28,9 +28,10 @@ less than its sender meant.
   as `maxLength`.
 
 Tests: `requestsWithUnknownOrMissingFieldsAreRefused`, `unknownCallsAreUnsupported` and
-`addRuleRefusesWhatACallerMayNotSay` in `RequestCodingTests.swift`; `longTextIsRefusedAtTheCap` in
-`AddRuleTests.swift` and `schemaCapsWhatTheServiceCaps` in `SchemaTests.swift`; `malformedRequestEnvelopesAreRefused` and
-`requestForAnotherAPIVersionIsUnsupported` in `EnvelopeTests.swift`;
+`addRuleRefusesWhatACallerMayNotSay` in `RequestCodingTests.swift`; `longTextIsRefusedAtTheCap`
+in `AddRuleTests.swift` and `schemaCapsWhatTheServiceCaps` in `SchemaTests.swift`;
+`malformedRequestEnvelopesAreRefused` and `requestForAnotherAPIVersionIsUnsupported` in
+`EnvelopeTests.swift`;
 `hostileRequestsGetAnErrorEnvelope` in `PolicyServiceTests.swift`; `noRequestCarriesARuleRecord`
 in `CompatibilityTests.swift`.
 
@@ -39,23 +40,26 @@ in `CompatibilityTests.swift`.
 A client reads an answer from a newer service as far as it can.
 
 - Fields it does not know are ignored: in the response envelope, the response, every error, the
-  status, the version, the capabilities, a rule record, the outcome of a change and a proposal.
+  status, the version, the capabilities, a rule record, the outcome of a change, a proposal and
+  the resolution of one.
 - A status's `filter`, `mode` and `extensionHealth`, the `requiredRole` of `notPermitted`, the
-  `status` and `effect` of a change's outcome, and a proposal's `status` and each of its
-  `changes` are `Open` values: a value the client does not know, or a known kind of value it
-  cannot read, is kept as `unknown` with the JSON as it came, and is written back unchanged.
+  `status` of `notPending`, the `status` and `effect` of a change's outcome, and a proposal's
+  `status` and each of its `changes` are `Open` values: a value the client does not know, or a
+  known kind of value it cannot read, is kept as `unknown` with the JSON as it came, and is
+  written back unchanged.
 - A newer service adds values to `mode`, `extensionHealth`, `requiredRole` and the `status` and
-  `effect` of an outcome or proposal; it does not change their type. An unknown value there must
-  be a string. An outcome whose known `status` lacks the field it names (`rule` for `applied`,
-  `proposal` for `proposed`, `effect` for a dry run) cannot be read. A status whose `mode` or `extensionHealth`
-  is a number, object, array, boolean or null cannot be read, and the call fails with
-  `undecodableAnswer`; a `notPermitted` error whose `requiredRole` is not a string is
-  `unrecognized`, like any error whose details the client cannot read. `filter` may gain forms of
-  any shape, so any JSON value there is kept as `unknown`. The schema says the same: an unknown
-  `mode`, `extensionHealth` or `requiredRole` is `{"type": "string"}`, an unknown `filter` is `{}`.
+  `effect` of an outcome, a proposal or `notPending`; it does not change their type. An unknown
+  value there must be a string. A status whose `mode` or `extensionHealth` is a number, object,
+  array, boolean or null cannot be read, and the call fails with `undecodableAnswer`; a
+  `notPermitted` error whose `requiredRole`, or a `notPending` error whose `status`, is not a
+  string is `unrecognized`, like any error whose details the client cannot read. An outcome whose
+  known `status` lacks the field it names (`rule` for `applied`, `proposal` for `proposed`,
+  `effect` for a dry run) cannot be read. `filter` and a proposal's changes may gain forms of any
+  shape, so any JSON value there is kept as `unknown`. The schema says the same: an unknown value
+  at a string place is `{"type": "string"}`, an unknown `filter` or change is `{}`.
 - An error code the client does not know, or a known one whose details it cannot read, becomes
   `unrecognized` with that code. The codes are `notPermitted`, `notFound`, `alreadyExists`,
-  `tooManyProposals`, `invalidRequest`, `unavailable`, `unsupportedVersion` and
+  `tooManyProposals`, `notPending`, `invalidRequest`, `unavailable`, `unsupportedVersion` and
   `unsupportedCall`. A change that needs a person is not an error: it is an answer whose
   `status` is `proposed`.
 - Call names in `getCapabilities` that the client does not know are skipped.

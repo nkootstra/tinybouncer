@@ -36,6 +36,12 @@ private func spelling(_ request: ControlRequest) throws -> String {
   #expect(
     try JSONDecoder().decode(ControlRequest.self, from: Data(#"{"call":"listProposals"}"#.utf8))
       == .listProposals(ProposalQuery()))
+  #expect(
+    try spelling(.approveProposal(id: ruleID))
+      == #"{"call":"approveProposal","id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B"}"#)
+  #expect(
+    try spelling(.rejectProposal(id: ruleID))
+      == #"{"call":"rejectProposal","id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B"}"#)
 }
 
 private let definitionJSON =
@@ -116,6 +122,9 @@ func addRuleRefusesWhatACallerMayNotSay(extra: String) {
   #"{"call":"listProposals","query":{"status":null}}"#,
   #"{"call":"listProposals","query":{"requestedBy":"example-agent"}}"#,
   #"{"call":"getProposal"}"#,
+  // Who approves is the caller the host names, never a field.
+  #"{"call":"approveProposal","id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B","as":"admin"}"#,
+  #"{"call":"rejectProposal","id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B","reason":"no"}"#,
   #"{"call":5}"#,
   #"{}"#,
 ])

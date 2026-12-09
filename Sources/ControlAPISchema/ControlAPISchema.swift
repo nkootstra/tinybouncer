@@ -27,7 +27,7 @@ public func controlAPISchema() -> Data {
       ProtocolMatch.self, DirectionMatch.self, RuleAction.self, RulePriority.self,
       RuleLifetime.self, RuleOrigin.self, ChangeOutcome.self, ChangeStatus.self,
       ChangeEffect.self, Proposal.self, ProposalStatus.self, PolicyChange.self,
-      ProposalQuery.self,
+      ProposalQuery.self, ProposalResolution.self,
     ])
     .serialized
 }
@@ -95,7 +95,7 @@ extension ControlRequest: JSONSchemaDescribing {
           required.append("definition")
         case .listProposals:
           properties["query"] = .ref(ProposalQuery.self)
-        case .getProposal:
+        case .getProposal, .approveProposal, .rejectProposal:
           properties["id"] = .uuid
           required.append("id")
         }
@@ -165,6 +165,7 @@ extension ControlResponse: JSONSchemaDescribing {
           case .change: .ref(ChangeOutcome.self)
           case .proposals: .array(of: .ref(Proposal.self))
           case .proposal: .ref(Proposal.self)
+          case .resolution: .ref(ProposalResolution.self)
           }
         return .openObject([key.rawValue: value], required: [key.rawValue])
       }
@@ -191,6 +192,11 @@ extension ControlError: JSONSchemaDescribing {
             (["ruleID": .uuid], "A rule with the same definition already exists.")
           case .tooManyProposals:
             ([:], "As many proposals as the service keeps are waiting for a person.")
+          case .notPending:
+            (
+              ["status": .openEnumeration(ProposalStatus.self)],
+              "The proposal was already approved, rejected or expired."
+            )
           case .invalidRequest:
             (["reason": .string], "The request could not be read or its parameters make no sense.")
           case .unavailable:
@@ -586,6 +592,17 @@ extension ProposalQuery: JSONSchemaDescribing {
   static var jsonSchema: JSONSchema {
     .closedObject(["status": .ref(ProposalStatus.self)])
       .described("Only proposals whose fields equal every criterion given; empty means all.")
+  }
+}
+
+extension ProposalResolution: JSONSchemaDescribing {
+  static let definitionName = "ProposalResolution"
+
+  static var jsonSchema: JSONSchema {
+    .openObject(
+      ["proposal": .ref(Proposal.self), "rules": .array(of: .ref(Rule.self))],
+      required: ["proposal", "rules"]
+    ).described("A proposal after a person approved or rejected it, and the rules approving added.")
   }
 }
 

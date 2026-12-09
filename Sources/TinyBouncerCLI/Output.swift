@@ -55,6 +55,9 @@ struct Output {
       "Already exists: rule \(ruleID.uuidString) has the same definition, so nothing was added."
     case .tooManyProposals:
       "Too many proposals are waiting: ask a person to approve or reject some in Tiny Bouncer."
+    case .notPending(let status):
+      "Not pending: the proposal is \(TerminalText.sanitized(status.shown(\.rawValue))) already, "
+        + "so nothing was changed."
     case .invalidRequest(let reason):
       "Invalid request (\(TerminalText.sanitized(reason))), so check the command with --help."
     case .unavailable:

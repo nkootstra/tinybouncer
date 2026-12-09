@@ -70,6 +70,12 @@ struct ToolResult: Hashable, Sendable {
         "alreadyExists",
         "rule \(ruleID.uuidString) already has this definition, so nothing was added."
       )
+    case .notPending(let status):
+      (
+        "notPending",
+        "the proposal is \(TerminalText.sanitized(status.shown(\.rawValue))) already, so nothing "
+          + "was changed."
+      )
     case .tooManyProposals:
       (
         "tooManyProposals",

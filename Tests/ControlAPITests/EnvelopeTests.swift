@@ -55,6 +55,7 @@ func malformedRequestEnvelopesAreRefused(json: String) {
     #"{"code":"alreadyExists","ruleID":"0A1B2C3D-4E5F-4061-8293-A4B5C6D7E8F9"}"#
   ),
   (.tooManyProposals, #"{"code":"tooManyProposals"}"#),
+  (.notPending(status: .known(.expired)), #"{"code":"notPending","status":"expired"}"#),
   (
     .invalidRequest(reason: "Unknown field"), #"{"code":"invalidRequest","reason":"Unknown field"}"#
   ),
@@ -91,6 +92,11 @@ func errorsKeepTheirCodes(error: ControlError, json: String) throws {
     .unrecognized(code: "needsApproval")
   ),
   (#"{"code":"alreadyExists","ruleID":"not-a-uuid"}"#, .unrecognized(code: "alreadyExists")),
+  (
+    #"{"code":"notPending","status":"withdrawn"}"#,
+    .notPending(status: .unknown(.string("withdrawn")))
+  ),
+  (#"{"code":"notPending","status":2}"#, .unrecognized(code: "notPending")),
   (
     #"{"code":"notPermitted","requiredRole":"auditor"}"#,
     .notPermitted(requiredRole: .unknown(.string("auditor")))

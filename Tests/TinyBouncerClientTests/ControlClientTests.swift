@@ -152,6 +152,27 @@ func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
   }
   await #expect(throws: ControlError.unavailable) { try await client.proposals() }
   await #expect(throws: ControlError.unavailable) { try await client.proposal(id: id(1)) }
+  await #expect(throws: ControlError.unavailable) { try await client.approveProposal(id: id(1)) }
+  await #expect(throws: ControlError.unavailable) { try await client.rejectProposal(id: id(1)) }
+}
+
+/// A person approving the demo's proposal gets a rule that still says the fictional agent asked
+/// for it; the executables, which run as agents, cannot approve it.
+@Test func fakeServesApprovals() async throws {
+  let proposal = try #require(try await ControlClient.fake(.cli).proposals().first)
+  for kind in CallerKind.allCases {
+    await #expect(throws: ControlError.notPermitted(requiredRole: .known(.editor))) {
+      try await ControlClient.fake(kind).approveProposal(id: proposal.id)
+    }
+  }
+  let person = ControlClient.fake(Caller(role: .editor, name: "person"))
+  let resolution = try await person.approveProposal(id: proposal.id)
+  #expect(resolution.proposal.status == .known(.approved))
+  #expect(resolution.rules.map(\.origin) == [.agent])
+  #expect(resolution.rules.map(\.createdBy) == [proposal.requestedBy])
+  await #expect(throws: ControlError.notPending(status: .known(.approved))) {
+    try await person.rejectProposal(id: proposal.id)
+  }
 }
 
 /// The demo has one fictional proposal waiting, far from expiring.

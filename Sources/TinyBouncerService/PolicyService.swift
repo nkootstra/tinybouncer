@@ -92,7 +92,48 @@ public actor PolicyService {
     case .getProposal(let id):
       state.proposals.first { $0.id == id }.map { .success(.proposal($0.proposal)) }
         ?? .failure(.notFound)
+    case .approveProposal(let id):
+      resolveProposal(id, approve: true, by: caller, at: now).map(ControlResponse.resolution)
+    case .rejectProposal(let id):
+      resolveProposal(id, approve: false, by: caller, at: now).map(ControlResponse.resolution)
     }
+  }
+
+  /// Approves or rejects a pending proposal. Approval runs every change through the gate again on
+  /// the approver's authority, with the provenance of the caller that asked, and makes all of them
+  /// or none: one that cannot be made, such as a rule that exists by now, fails the approval with
+  /// its error and leaves the proposal pending, for a person to reject.
+  private func resolveProposal(_ id: UUID, approve: Bool, by caller: Caller, at now: Date)
+    -> Result<ProposalResolution, ControlError>
+  {
+    guard let index = state.proposals.firstIndex(where: { $0.id == id }) else {
+      return .failure(.notFound)
+    }
+    let record = state.proposals[index]
+    guard record.status == .pending else {
+      return .failure(.notPending(status: .known(record.status)))
+    }
+    var added: [Rule] = []
+    if approve {
+      var authorized: [AuthorizedChange] = []
+      for change in record.changes {
+        switch authorize(change, authority: caller.role, requester: record.requester, on: state) {
+        case .apply(let change): authorized.append(change)
+        // Unreachable while approving needs editor, who may make every change; refused, not made.
+        case .propose: return .failure(.notPermitted(requiredRole: .known(.editor)))
+        case .refuse(let role): return .failure(.notPermitted(requiredRole: .known(role)))
+        }
+      }
+      do {
+        added = try state.apply(authorized, at: now, newID: newID)
+      } catch {
+        return .failure(error)
+      }
+    }
+    state.proposals[index].status = approve ? .approved : .rejected
+    state.proposals[index].resolvedBy = caller.name
+    state.proposals[index].resolvedAt = now.wholeSeconds
+    return .success(ProposalResolution(proposal: state.proposals[index].proposal, rules: added))
   }
 
   /// Adds the rule or files it as a proposal, as the gate decides; a dry run stops short of

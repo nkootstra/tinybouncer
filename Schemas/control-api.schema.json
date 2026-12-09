@@ -10,7 +10,9 @@
         "getRule",
         "addRule",
         "listProposals",
-        "getProposal"
+        "getProposal",
+        "approveProposal",
+        "rejectProposal"
       ],
       "type": "string"
     },
@@ -152,6 +154,29 @@
           },
           "required": [
             "code"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The proposal was already approved, rejected or expired.",
+          "properties": {
+            "code": {
+              "const": "notPending"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ProposalStatus"
+                },
+                {
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "required": [
+            "code",
+            "status"
           ],
           "type": "object"
         },
@@ -452,6 +477,25 @@
       },
       "type": "object"
     },
+    "ProposalResolution": {
+      "description": "A proposal after a person approved or rejected it, and the rules approving added.",
+      "properties": {
+        "proposal": {
+          "$ref": "#/$defs/Proposal"
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/Rule"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "proposal",
+        "rules"
+      ],
+      "type": "object"
+    },
     "ProposalStatus": {
       "description": "Where a proposal stands.",
       "enum": [
@@ -658,6 +702,40 @@
             "id"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "approveProposal"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "rejectProposal"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "id"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -772,6 +850,17 @@
           },
           "required": [
             "proposal"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "resolution": {
+              "$ref": "#/$defs/ProposalResolution"
+            }
+          },
+          "required": [
+            "resolution"
           ],
           "type": "object"
         }

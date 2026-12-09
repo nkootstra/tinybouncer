@@ -14,6 +14,8 @@ private let permitted: [ControlCall: Set<CallerRole>] = [
   .addRule: [.agent, .operator, .editor, .admin],
   .listProposals: [.reader, .agent, .operator, .editor, .admin],
   .getProposal: [.reader, .agent, .operator, .editor, .admin],
+  .approveProposal: [.editor, .admin],
+  .rejectProposal: [.editor, .admin],
 ]
 
 /// One request for each call. The switch has no default, so a new call does not compile until it
@@ -37,6 +39,8 @@ func sampleRequest(for call: ControlCall) -> ControlRequest {
       rationale: "Needed for the sample", dryRun: true)
   case .listProposals: .listProposals(ProposalQuery())
   case .getProposal: .getProposal(id: UUID())
+  case .approveProposal: .approveProposal(id: UUID())
+  case .rejectProposal: .rejectProposal(id: UUID())
   }
 }
 

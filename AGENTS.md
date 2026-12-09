@@ -133,7 +133,10 @@ no system extension, and the parts marked "planned" do not exist.
   `getProposal`, guarded by `ProposalReadTests.swift`. No timers: at the start of every request,
   after the role check, the service marks each pending proposal whose `expiresAt` has come as
   expired and keeps it so (`PolicyState.expireProposals`), so every call sees the same status and
-  a clock set back cannot revive one
+  a clock set back cannot revive one. `approveProposal` and `rejectProposal` (editor and up) act
+  only on a pending proposal, else `notPending`; approval runs every change through the gate
+  again on the approver's authority with the requester's provenance and makes all or none, and a
+  change that cannot be made leaves the proposal pending: `ProposalResolveTests.swift`
 - Client behaviour, that the system client is unavailable, and the caller the fake sees for each
   caller kind: `Sources/TinyBouncerClient` and `Sources/FakeExtension`, guarded by
   `Tests/TinyBouncerClientTests`
