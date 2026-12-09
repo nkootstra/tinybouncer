@@ -1,0 +1,8 @@
+// The app asks for the system extension by bundle identifier, and the bundle is named after it:
+// com.tinybouncer.app.extension.systemextension.
+PRODUCT_BUNDLE_IDENTIFIER = com.tinybouncer.app.extension
+PRODUCT_NAME = $(PRODUCT_BUNDLE_IDENTIFIER)
+PRODUCT_MODULE_NAME = TinyBouncerExtension
+INFOPLIST_FILE = Extension/Info.plist
+CODE_SIGN_ENTITLEMENTS = Extension/Extension.entitlements
+SKIP_INSTALL = YES

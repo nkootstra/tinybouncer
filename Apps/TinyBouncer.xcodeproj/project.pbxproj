@@ -1,0 +1,349 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		7B1D00000000000000000120 /* TinyBouncerApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000020 /* TinyBouncerApp.swift */; };
+		7B1D00000000000000000121 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000021 /* ContentView.swift */; };
+		7B1D00000000000000000122 /* FilterController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000022 /* FilterController.swift */; };
+		7B1D00000000000000000123 /* SystemExtensionRequester.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000023 /* SystemExtensionRequester.swift */; };
+		7B1D00000000000000000130 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000030 /* main.swift */; };
+		7B1D00000000000000000131 /* FilterDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000031 /* FilterDataProvider.swift */; };
+		7B1D00000000000000000150 /* com.tinybouncer.app.extension.systemextension in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000011 /* com.tinybouncer.app.extension.systemextension */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		7B1D00000000000000000160 /* AppLogic in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000601 /* AppLogic */; };
+		7B1D00000000000000000161 /* ExtensionLogic in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000602 /* ExtensionLogic */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		7B1D00000000000000000311 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7B1D00000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7B1D00000000000000000301;
+			remoteInfo = TinyBouncerExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		7B1D00000000000000000202 /* Embed System Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(SYSTEM_EXTENSIONS_FOLDER_PATH)";
+			dstSubfolderSpec = 16;
+			files = (
+				7B1D00000000000000000150 /* com.tinybouncer.app.extension.systemextension in Embed System Extensions */,
+			);
+			name = "Embed System Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		7B1D00000000000000000010 /* TinyBouncer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TinyBouncer.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7B1D00000000000000000011 /* com.tinybouncer.app.extension.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = com.tinybouncer.app.extension.systemextension; sourceTree = BUILT_PRODUCTS_DIR; };
+		7B1D00000000000000000020 /* TinyBouncerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyBouncerApp.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000021 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000022 /* FilterController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterController.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000023 /* SystemExtensionRequester.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemExtensionRequester.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000024 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		7B1D00000000000000000025 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		7B1D00000000000000000030 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000031 /* FilterDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterDataProvider.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000032 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		7B1D00000000000000000033 /* Extension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Extension.entitlements; sourceTree = "<group>"; };
+		7B1D00000000000000000040 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
+		7B1D00000000000000000041 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
+		7B1D00000000000000000042 /* Extension.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Extension.xcconfig; sourceTree = "<group>"; };
+		7B1D00000000000000000043 /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text; path = Local.xcconfig.example; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		7B1D00000000000000000201 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B1D00000000000000000160 /* AppLogic in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7B1D00000000000000000211 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B1D00000000000000000161 /* ExtensionLogic in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		7B1D00000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				7B1D00000000000000000004 /* App */,
+				7B1D00000000000000000005 /* Extension */,
+				7B1D00000000000000000006 /* Config */,
+				7B1D00000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		7B1D00000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				7B1D00000000000000000010 /* TinyBouncer.app */,
+				7B1D00000000000000000011 /* com.tinybouncer.app.extension.systemextension */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		7B1D00000000000000000004 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				7B1D00000000000000000020 /* TinyBouncerApp.swift */,
+				7B1D00000000000000000021 /* ContentView.swift */,
+				7B1D00000000000000000022 /* FilterController.swift */,
+				7B1D00000000000000000023 /* SystemExtensionRequester.swift */,
+				7B1D00000000000000000024 /* Info.plist */,
+				7B1D00000000000000000025 /* App.entitlements */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		7B1D00000000000000000005 /* Extension */ = {
+			isa = PBXGroup;
+			children = (
+				7B1D00000000000000000030 /* main.swift */,
+				7B1D00000000000000000031 /* FilterDataProvider.swift */,
+				7B1D00000000000000000032 /* Info.plist */,
+				7B1D00000000000000000033 /* Extension.entitlements */,
+			);
+			path = Extension;
+			sourceTree = "<group>";
+		};
+		7B1D00000000000000000006 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				7B1D00000000000000000040 /* Shared.xcconfig */,
+				7B1D00000000000000000041 /* App.xcconfig */,
+				7B1D00000000000000000042 /* Extension.xcconfig */,
+				7B1D00000000000000000043 /* Local.xcconfig.example */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		7B1D00000000000000000300 /* TinyBouncer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7B1D00000000000000000401 /* Build configuration list for PBXNativeTarget "TinyBouncer" */;
+			buildPhases = (
+				7B1D00000000000000000200 /* Sources */,
+				7B1D00000000000000000201 /* Frameworks */,
+				7B1D00000000000000000202 /* Embed System Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				7B1D00000000000000000310 /* PBXTargetDependency */,
+			);
+			name = TinyBouncer;
+			packageProductDependencies = (
+				7B1D00000000000000000601 /* AppLogic */,
+			);
+			productName = TinyBouncer;
+			productReference = 7B1D00000000000000000010 /* TinyBouncer.app */;
+			productType = "com.apple.product-type.application";
+		};
+		7B1D00000000000000000301 /* TinyBouncerExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7B1D00000000000000000402 /* Build configuration list for PBXNativeTarget "TinyBouncerExtension" */;
+			buildPhases = (
+				7B1D00000000000000000210 /* Sources */,
+				7B1D00000000000000000211 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TinyBouncerExtension;
+			packageProductDependencies = (
+				7B1D00000000000000000602 /* ExtensionLogic */,
+			);
+			productName = TinyBouncerExtension;
+			productReference = 7B1D00000000000000000011 /* com.tinybouncer.app.extension.systemextension */;
+			productType = "com.apple.product-type.system-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		7B1D00000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+			};
+			buildConfigurationList = 7B1D00000000000000000400 /* Build configuration list for PBXProject "TinyBouncer" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 7B1D00000000000000000002;
+			packageReferences = (
+				7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */,
+			);
+			productRefGroup = 7B1D00000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				7B1D00000000000000000300 /* TinyBouncer */,
+				7B1D00000000000000000301 /* TinyBouncerExtension */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7B1D00000000000000000200 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B1D00000000000000000120 /* TinyBouncerApp.swift in Sources */,
+				7B1D00000000000000000121 /* ContentView.swift in Sources */,
+				7B1D00000000000000000122 /* FilterController.swift in Sources */,
+				7B1D00000000000000000123 /* SystemExtensionRequester.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7B1D00000000000000000210 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B1D00000000000000000130 /* main.swift in Sources */,
+				7B1D00000000000000000131 /* FilterDataProvider.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		7B1D00000000000000000310 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7B1D00000000000000000301 /* TinyBouncerExtension */;
+			targetProxy = 7B1D00000000000000000311 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		7B1D00000000000000000500 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7B1D00000000000000000040 /* Shared.xcconfig */;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		7B1D00000000000000000501 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7B1D00000000000000000040 /* Shared.xcconfig */;
+			buildSettings = {
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		7B1D00000000000000000502 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7B1D00000000000000000041 /* App.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		7B1D00000000000000000503 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7B1D00000000000000000041 /* App.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		7B1D00000000000000000504 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7B1D00000000000000000042 /* Extension.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		7B1D00000000000000000505 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7B1D00000000000000000042 /* Extension.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7B1D00000000000000000400 /* Build configuration list for PBXProject "TinyBouncer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7B1D00000000000000000500 /* Debug */,
+				7B1D00000000000000000501 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7B1D00000000000000000401 /* Build configuration list for PBXNativeTarget "TinyBouncer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7B1D00000000000000000502 /* Debug */,
+				7B1D00000000000000000503 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7B1D00000000000000000402 /* Build configuration list for PBXNativeTarget "TinyBouncerExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7B1D00000000000000000504 /* Debug */,
+				7B1D00000000000000000505 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		7B1D00000000000000000601 /* AppLogic */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
+			productName = AppLogic;
+		};
+		7B1D00000000000000000602 /* ExtensionLogic */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
+			productName = ExtensionLogic;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 7B1D00000000000000000001 /* Project object */;
+}

@@ -6,11 +6,12 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
 `tinybouncer-mcp` server and, later, a menu-bar app) is a thin layer over it.
 
 > [!NOTE]
-> Tiny Bouncer is in early development and does not filter any traffic yet. There is no system
-> extension, installer or menu-bar app in this repository. What exists is the rule engine, the
-> Control API, a command-line tool and an MCP server. Until the extension exists they report that
-> it is not running; `tinybouncer-demo` runs the same commands against an in-process fake of the
-> extension that serves a fixed, fictional demo policy.
+> Tiny Bouncer is in early development and does not enforce rules yet. What exists is the rule
+> engine, the Control API, a command-line tool, an MCP server, and a development build of the
+> system extension that drops one test hostname and is not connected to the rules or the Control
+> API (see [Run the development build](#run-the-development-build)). Until the extension serves
+> the Control API the clients report that it is not running; `tinybouncer-demo` runs the same
+> commands against an in-process fake of the extension that serves a fixed, fictional demo policy.
 
 ## Design rules
 
@@ -55,6 +56,11 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `TinyBouncerMCP` | The MCP server and its tools |
 | `Identity` | The code identity rules name a process by (`TEAMID/…`, `apple/…`, `cdhash/…`), for the system extension; the macOS lookup that fills it is not built yet |
 | `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log, which nothing running uses yet |
+| `ExtensionLogic` | What the development system extension decides for each new connection |
+| `AppLogic` | The development app's countdown that removes a new filter unless it is kept |
+
+The Xcode project in [`Apps/`](Apps) holds the development app (`TinyBouncer`) and its system
+extension, thin shells over `AppLogic` and `ExtensionLogic`.
 
 The Control API is described by a JSON Schema in
 [`Schemas/control-api.schema.json`](Schemas/control-api.schema.json), and
@@ -63,13 +69,15 @@ releases work together: requests are checked strictly, answers are read tolerant
 [AGENTS.md](AGENTS.md) maps how the modules fit together and where each behaviour is defined and
 tested.
 
-Not built yet: the system extension that will host the filter and serve the Control API, the
+Not built yet: a system extension that enforces the rules and serves the Control API, the
 installer and menu-bar apps, the store's tables for rules and history, and mapping a connection to
 the code that made it.
 
 ## Requirements
 
 - Swift 6.2 or later. On macOS that comes with Xcode 26 or later; the package needs macOS 15.
+- For the app and the system extension in `Apps/`: Xcode 26 or later, and a paid Apple developer
+  team to sign them.
 - On Linux, a Swift 6.2 or later toolchain and SQLite 3.37 or later with its headers
   (`libsqlite3-dev`). CI runs on macOS and Ubuntu 24.04.
 
@@ -88,11 +96,74 @@ every pull request.
 | Command | What it does |
 | --- | --- |
 | `make check` | Lint, check the shipping executables' dependencies, build with warnings as errors, run the tests |
-| `make format` | Apply `swift format` to `Package.swift`, `Sources` and `Tests` |
+| `make format` | Apply `swift format` to `Package.swift`, `Sources`, `Tests` and `Apps` |
+| `make app` | Build the app and the system extension in `Apps/` unsigned, to check that they compile (macOS only) |
+| `make app-signed` | Build them signed for development with your team; see [Run the development build](#run-the-development-build) |
 | `make schema` | Regenerate the JSON Schemas in `Schemas/` after a change to the Control API or the rules file format |
 | `make hooks` | Install a pre-push hook that runs `make check` |
 
 The Makefile builds with half the CPU cores; override with `make check JOBS=4`.
+
+## Run the development build
+
+> [!WARNING]
+> A network filter sees every connection on the Mac, and a faulty one can cut it off from the
+> network, including from the help you would look up to fix it. Read the removal steps before you
+> install.
+
+The development build is the app `TinyBouncer` with an embedded system extension, a content filter
+that drops connections to `example.com` and its subdomains and allows everything else. It reads
+no rules and does not serve the Control API. It exists to prove signing, activation, filtering and
+removal on a real Mac.
+
+You need a paid Apple developer team (system extensions and content filters need entitlements a
+free team cannot get) and Xcode signed in to that team's account. Put your team identifier in a
+local settings file, which git ignores, and build:
+
+```sh
+cp Apps/Config/Local.xcconfig.example Apps/Config/Local.xcconfig
+make app-signed
+```
+
+Edit `DEVELOPMENT_TEAM` in `Apps/Config/Local.xcconfig` between the two commands. The first build
+registers the app's identifiers with your team. macOS activates system extensions only from an app
+in `/Applications`, so copy it there and open it:
+
+```sh
+ditto DerivedData/Build/Products/Debug/TinyBouncer.app /Applications/TinyBouncer.app
+open /Applications/TinyBouncer.app
+```
+
+Click **Install filter**. macOS asks twice: first to allow the system extension (on macOS 15 and
+later in System Settings > General > Login Items & Extensions, under Network Extensions), then
+whether Tiny Bouncer may filter network content. After the second approval the app shows a 60-second countdown. Check that
+`https://example.com` no longer loads in Safari and that other sites still do, then click **Keep
+filter**. If you do not click it in time, or quit the app during the countdown, the app removes the
+filter by itself; if the app crashed during the countdown, it removes the filter when it next
+opens.
+
+```sh
+nscurl https://example.com
+```
+
+fails while the filter is on. `curl` is not blocked: the system tells the filter a connection's
+hostname only for connections made through URLSession or Network.framework, and the filter allows
+every connection whose hostname it does not know.
+
+To remove it:
+
+- **Remove filter** removes the filter configuration; the network is unfiltered again at once.
+- **Uninstall extension** asks macOS to deactivate the system extension.
+- Deleting `/Applications/TinyBouncer.app` in the Finder also uninstalls the system extension.
+
+The app keeps a group container under `~/Library/Group Containers`, named after your team
+identifier and `com.tinybouncer`, and its sandbox container in
+`~/Library/Containers/com.tinybouncer.app`; delete both after uninstalling if you want nothing
+left behind. The system extension runs as root, so its copy of the group container is in the root
+user's home folder.
+To install a newer build over an older one, raise `CURRENT_PROJECT_VERSION` in
+`Apps/Config/Shared.xcconfig`: macOS replaces an active system extension only when its version
+changes.
 
 ## Try the command-line tool
 

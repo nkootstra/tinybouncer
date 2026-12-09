@@ -1,0 +1,4 @@
+// Copy to Local.xcconfig in this directory; Local.xcconfig is git-ignored because it names your
+// team. Your team identifier is under Membership details at developer.apple.com/account.
+
+DEVELOPMENT_TEAM = ABCDE12345
