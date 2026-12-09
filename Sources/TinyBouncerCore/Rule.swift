@@ -3,7 +3,7 @@ import Foundation
 /// The service's record of a firewall rule: its `definition`, which decides the traffic, and what
 /// the service keeps about it.
 ///
-/// Only rules that are `enabled` and `approved` take part in a decision (see `Decision`). In JSON
+/// Only rules that are `enabled` take part in a decision (see `Decision`). In JSON
 /// the criteria sit under `"definition"`; `profile` is left out when nil, and dates are ISO 8601
 /// UTC strings with second precision.
 public struct Rule: Identifiable, Hashable, Sendable, Codable {
@@ -19,8 +19,6 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
   public var profile: String?
   /// Switched off by the user; kept but ignored.
   public var enabled: Bool
-  /// Accepted by the user. Rules proposed by an agent or an import wait unapproved and are ignored.
-  public var approved: Bool
   public var origin: RuleOrigin
   public var notes: String
   /// Who or what created the rule, such as a user name or an agent's name.
@@ -33,7 +31,7 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
   private var storedCreatedAt: WholeSecondDate
 
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case id, revision, definition, lifetime, profile, enabled, approved, origin, notes, createdBy
+    case id, revision, definition, lifetime, profile, enabled, origin, notes, createdBy
     case storedCreatedAt = "createdAt"
   }
 
@@ -44,7 +42,6 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
     lifetime: RuleLifetime,
     profile: String? = nil,
     enabled: Bool,
-    approved: Bool,
     origin: RuleOrigin,
     notes: String = "",
     createdBy: String,
@@ -56,7 +53,6 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
     self.lifetime = lifetime.wholeSeconds
     self.profile = profile
     self.enabled = enabled
-    self.approved = approved
     self.origin = origin
     self.notes = notes
     self.createdBy = createdBy
@@ -74,7 +70,6 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
     lifetime = try values.decode(RuleLifetime.self, forKey: .lifetime)
     profile = try values.decodeIfPresent(String.self, forKey: .profile)
     enabled = try values.decode(Bool.self, forKey: .enabled)
-    approved = try values.decode(Bool.self, forKey: .approved)
     origin = try values.decode(RuleOrigin.self, forKey: .origin)
     notes = try values.decode(String.self, forKey: .notes)
     createdBy = try values.decode(String.self, forKey: .createdBy)

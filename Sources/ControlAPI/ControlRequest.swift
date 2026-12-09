@@ -97,24 +97,17 @@ public struct RuleQuery: Hashable, Sendable {
   public var action: RuleAction?
   public var origin: RuleOrigin?
   public var enabled: Bool?
-  public var approved: Bool?
 
-  public init(
-    action: RuleAction? = nil,
-    origin: RuleOrigin? = nil,
-    enabled: Bool? = nil,
-    approved: Bool? = nil
-  ) {
+  public init(action: RuleAction? = nil, origin: RuleOrigin? = nil, enabled: Bool? = nil) {
     self.action = action
     self.origin = origin
     self.enabled = enabled
-    self.approved = approved
   }
 }
 
 extension RuleQuery: Codable {
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case action, origin, enabled, approved
+    case action, origin, enabled
   }
 
   public init(from decoder: any Decoder) throws {
@@ -123,8 +116,7 @@ extension RuleQuery: Codable {
     self.init(
       action: try container.decodeIfPresent(RuleAction.self, forKey: .action),
       origin: try container.decodeIfPresent(RuleOrigin.self, forKey: .origin),
-      enabled: try container.decodeIfPresent(Bool.self, forKey: .enabled),
-      approved: try container.decodeIfPresent(Bool.self, forKey: .approved))
+      enabled: try container.decodeIfPresent(Bool.self, forKey: .enabled))
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -132,6 +124,5 @@ extension RuleQuery: Codable {
     try container.encodeIfPresent(action, forKey: .action)
     try container.encodeIfPresent(origin, forKey: .origin)
     try container.encodeIfPresent(enabled, forKey: .enabled)
-    try container.encodeIfPresent(approved, forKey: .approved)
   }
 }

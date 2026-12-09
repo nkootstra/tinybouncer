@@ -19,8 +19,8 @@ private func spelling(_ request: ControlRequest) throws -> String {
   #expect(try spelling(.listRules(RuleQuery())) == #"{"call":"listRules","query":{}}"#)
   #expect(
     try spelling(
-      .listRules(RuleQuery(action: .deny, origin: .agent, enabled: true, approved: false)))
-      == #"{"call":"listRules","query":{"action":"deny","approved":false,"enabled":true,"origin":"agent"}}"#
+      .listRules(RuleQuery(action: .deny, origin: .agent, enabled: true)))
+      == #"{"call":"listRules","query":{"action":"deny","enabled":true,"origin":"agent"}}"#
   )
   #expect(
     try spelling(.getRule(id: ruleID))
@@ -39,6 +39,8 @@ private func spelling(_ request: ControlRequest) throws -> String {
   #"{"call":"getStatus","role":"admin"}"#,
   #"{"call":"listRules","query":{"role":"admin"}}"#,
   #"{"call":"listRules","filter":{}}"#,
+  // A pending change is a proposal, not a flag on a rule.
+  #"{"call":"listRules","query":{"approved":false}}"#,
   #"{"call":"getRule","id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B","role":"admin"}"#,
   #"{"call":"setRole","role":"admin"}"#,
   #"{"call":"getRule"}"#,

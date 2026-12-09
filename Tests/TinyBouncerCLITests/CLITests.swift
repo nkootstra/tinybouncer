@@ -63,12 +63,12 @@ private let demoStatus = """
   """
 
 private let demoRules = """
-  ID                                    ACTION  STATE       PROCESS                      REMOTE                       PORTS   PROTOCOL  DIRECTION  ORIGIN     NOTES
-  6F0C6E2A-0B1D-4B8E-9C11-000000000001  allow   active      TEAMID/com.example.browser   any                          80,443  tcp       outgoing   user       Web browsing
-  6F0C6E2A-0B1D-4B8E-9C11-000000000002  deny    active      any                          domain tracking.example.net  any     any       both       blocklist
-  6F0C6E2A-0B1D-4B8E-9C11-000000000003  allow   active      TEAMID/com.example.app       192.0.2.0/24                 8443    tcp       outgoing   alert
-  6F0C6E2A-0B1D-4B8E-9C11-000000000004  allow   unapproved  /usr/local/bin/example-sync  api.example.org              443     tcp       outgoing   agent      Proposed by an agent
-  6F0C6E2A-0B1D-4B8E-9C11-000000000005  deny    disabled    any                          2001:db8::/32                any     udp       incoming   import
+  ID                                    ACTION  STATE     PROCESS                      REMOTE                       PORTS   PROTOCOL  DIRECTION  ORIGIN     NOTES
+  6F0C6E2A-0B1D-4B8E-9C11-000000000001  allow   active    TEAMID/com.example.browser   any                          80,443  tcp       outgoing   user       Web browsing
+  6F0C6E2A-0B1D-4B8E-9C11-000000000002  deny    active    any                          domain tracking.example.net  any     any       both       blocklist
+  6F0C6E2A-0B1D-4B8E-9C11-000000000003  allow   active    TEAMID/com.example.app       192.0.2.0/24                 8443    tcp       outgoing   alert
+  6F0C6E2A-0B1D-4B8E-9C11-000000000004  allow   active    /usr/local/bin/example-sync  api.example.org              443     tcp       outgoing   agent      Suggested by an agent
+  6F0C6E2A-0B1D-4B8E-9C11-000000000005  deny    disabled  any                          2001:db8::/32                any     udp       incoming   import
 
   """
 
@@ -76,7 +76,7 @@ private let demoRules = """
 @Test(arguments: [
   (["status"] as [String], demoStatus),
   (["rules", "list"], demoRules),
-  (["rules", "list", "--origin", "user", "--unapproved"], "No rules.\n"),
+  (["rules", "list", "--origin", "user", "--disabled"], "No rules.\n"),
 ])
 func humanOutputOnATerminal(arguments: [String], expected: String) async {
   let outcome = await invoke(arguments)
@@ -112,9 +112,8 @@ private let filterCases: [([String], [Int])] = [
   (["--origin", "agent"], [4]),
   (["--enabled"], [1, 2, 3, 4]),
   (["--disabled"], [5]),
-  (["--approved"], [1, 2, 3, 5]),
-  (["--unapproved"], [4]),
-  (["--action", "allow", "--enabled", "--approved"], [1, 3]),
+  (["--action", "allow", "--enabled"], [1, 3, 4]),
+  (["--action", "deny", "--origin", "import", "--disabled"], [5]),
 ]
 
 /// Each flag sets exactly one `RuleQuery` field.
@@ -143,7 +142,7 @@ func schemaPrintsTheCommittedFile(terminal: Bool) async throws {
 private let helpCases: [([String], Int32, String)] = [
   (["--help"], 0, "USAGE: tinybouncer"),
   (["rules", "--help"], 0, "USAGE: tinybouncer rules"),
-  (["rules", "list", "--help"], 0, "--unapproved"),
+  (["rules", "list", "--help"], 0, "--disabled"),
   (["status", "--help"], 0, "--json"),
   (["schema", "--help"], 0, "USAGE: tinybouncer schema"),
   (["mcp", "--help"], 0, "USAGE: tinybouncer mcp"),
@@ -155,6 +154,7 @@ private let helpCases: [([String], Int32, String)] = [
   (["status", "--bogus"], 2, "Usage: tinybouncer status"),
   (["rules", "list", "--action", "maybe"], 2, "Usage: tinybouncer rules list"),
   (["rules", "list", "--enabled", "--disabled"], 2, "Usage: tinybouncer rules list"),
+  (["rules", "list", "--unapproved"], 2, "Usage: tinybouncer rules list"),
 ]
 
 /// Help and version go to stdout with 0; usage errors go to stderr with 2 and show the usage. A
@@ -296,7 +296,7 @@ private let hostile = Rule(
     process: .path("evil.example\u{1B}]0;owned\u{07}\nfake row"), via: .path("\u{9B}1m\u{7F}"),
     owner: .me, remote: .host("evil.example"), ports: .any, protocol: .tcp,
     direction: .outgoing, action: .allow, priority: .normal),
-  lifetime: .forever, enabled: true, approved: true, origin: .user,
+  lifetime: .forever, enabled: true, origin: .user,
   notes: "line one\r\nline two\u{202E}\u{2028}" + String(repeating: "x", count: 10_000),
   createdBy: "test", createdAt: Date(timeIntervalSince1970: 1_790_000_000))
 
@@ -345,7 +345,7 @@ private let unusualRule = Rule(
     process: .codeID("TEAMID/com.example.app"), via: .path("/usr/libexec/helper"), owner: .me,
     remote: .localNetwork, ports: .only([PortRange(8000, through: 8100)!, PortRange(53)]),
     protocol: .udp, direction: .both, action: .ask, priority: .high),
-  lifetime: .forever, enabled: false, approved: false, origin: .import, createdBy: "test",
+  lifetime: .forever, enabled: false, origin: .import, createdBy: "test",
   createdAt: Date(timeIntervalSince1970: 1_790_000_000))
 
 /// The forms the demo policy does not show.
@@ -365,8 +365,8 @@ private let unusualRule = Rule(
   (
     ["rules", "list"], .rules([unusualRule]),
     """
-    ID                                    ACTION  STATE                 PROCESS                                         REMOTE         PORTS         PROTOCOL  DIRECTION  ORIGIN  NOTES
-    6F0C6E2A-0B1D-4B8E-9C11-000000000007  ask     disabled, unapproved  TEAMID/com.example.app via /usr/libexec/helper  local network  53,8000-8100  udp       both       import
+    ID                                    ACTION  STATE     PROCESS                                         REMOTE         PORTS         PROTOCOL  DIRECTION  ORIGIN  NOTES
+    6F0C6E2A-0B1D-4B8E-9C11-000000000007  ask     disabled  TEAMID/com.example.app via /usr/libexec/helper  local network  53,8000-8100  udp       both       import
 
     """
   ),

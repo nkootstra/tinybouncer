@@ -44,7 +44,6 @@ private func decode<Value: Decodable>(_ type: Value.Type, _ json: String) throws
     lifetime: .until(Date(timeIntervalSince1970: 1_800_000_000)),
     profile: "Work",
     enabled: true,
-    approved: false,
     origin: .agent,
     notes: "Proposed during setup",
     createdBy: "setup-assistant",
@@ -52,7 +51,6 @@ private func decode<Value: Decodable>(_ type: Value.Type, _ json: String) throws
   )
   let golden = """
     {
-      "approved" : false,
       "createdAt" : "2026-09-21T14:13:20Z",
       "createdBy" : "setup-assistant",
       "definition" : {
@@ -180,7 +178,7 @@ func rejectsMalformedRuleValues(json: String) {
 }
 
 private let plainRuleJSON = """
-  {"approved":true,"createdAt":"2026-09-21T14:13:20Z","createdBy":"test",\
+  {"createdAt":"2026-09-21T14:13:20Z","createdBy":"test",\
   "definition":{"action":"deny","direction":"both","owner":"anyone","ports":"any",\
   "priority":"normal","process":{"codeID":"ABCDE12345/com.example.browser"},"protocol":"any",\
   "remote":{"domain":"example.com"}},"enabled":true,"id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B",\
@@ -200,6 +198,7 @@ private let plainRuleJSON = """
   (#""lifetime":{"until""#, #""lifetime":{"evil":1,"until""#),
   (#""notes":"""#, #""notes":"","via":{"codeID":"ABCDE12345/com.example.helper"}"#),
   (#""protocol":"any""#, #""protocol":"any","profile":"Work""#),
+  (#""notes":"""#, #""notes":"","approved":false"#),
 ])
 func rejectsUnknownKeysInARule(original: String, replacement: String) throws {
   _ = try decode(Rule.self, plainRuleJSON)

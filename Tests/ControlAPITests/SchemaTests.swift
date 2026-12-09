@@ -19,7 +19,7 @@ private func rule(
     definition: RuleDefinition(
       process: process, via: via, owner: .me, remote: remote, ports: ports, protocol: .tcp,
       direction: .outgoing, action: .deny, priority: .high),
-    lifetime: lifetime, profile: profile, enabled: true, approved: false, origin: .agent,
+    lifetime: lifetime, profile: profile, enabled: true, origin: .agent,
     notes: "Sample", createdBy: "test", createdAt: createdAt)
 }
 
@@ -59,7 +59,7 @@ private let sampleResults: [Result<ControlResponse, ControlError>] =
 
 private let sampleRequests: [ControlRequest] =
   ControlCall.allCases.map(sampleRequest(for:)) + [
-    .listRules(RuleQuery(action: .allow, origin: .user, enabled: false, approved: true))
+    .listRules(RuleQuery(action: .allow, origin: .user, enabled: false))
   ]
 
 /// Every sample as it goes over the wire, encoded by the real Codable implementations.

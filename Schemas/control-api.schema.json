@@ -509,9 +509,6 @@
       "additionalProperties": false,
       "description": "The service's record of a firewall rule: its definition and what is kept about it.",
       "properties": {
-        "approved": {
-          "type": "boolean"
-        },
         "createdAt": {
           "format": "date-time",
           "type": "string"
@@ -551,7 +548,6 @@
         "definition",
         "lifetime",
         "enabled",
-        "approved",
         "origin",
         "notes",
         "createdBy",
@@ -664,9 +660,6 @@
       "properties": {
         "action": {
           "$ref": "#/$defs/RuleAction"
-        },
-        "approved": {
-          "type": "boolean"
         },
         "enabled": {
           "type": "boolean"

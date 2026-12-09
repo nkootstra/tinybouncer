@@ -48,8 +48,7 @@ private func randomRule(_ generator: inout SeededGenerator) -> Rule {
     direction: [.both, .outgoing].randomElement(using: &generator)!,
     action: RuleAction.allCases.randomElement(using: &generator)!,
     priority: [.normal, .normal, .high].randomElement(using: &generator)!,
-    enabled: Int.random(in: 0..<10, using: &generator) > 0,
-    approved: Int.random(in: 0..<10, using: &generator) > 0)
+    enabled: Int.random(in: 0..<10, using: &generator) > 0)
 }
 
 @Test func decisionDoesNotDependOnRuleOrder() {
