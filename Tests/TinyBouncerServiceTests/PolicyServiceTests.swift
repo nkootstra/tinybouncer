@@ -29,6 +29,7 @@ private func sampleRequest(for call: ControlCall) -> ControlRequest {
   case .resumeFilter: .resumeFilter()
   case .explainVerdict:
     .explainVerdict(connection: DescribedConnection(hostname: "example.com", port: 443))
+  case .exportRules: .exportRules
   }
 }
 

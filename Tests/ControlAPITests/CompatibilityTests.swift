@@ -25,12 +25,15 @@ private let closedDefinitions: Set<String> = [
   // A connection to explain, toward the service; the enums an explanation holds as open values.
   "DescribedConnection", "NetworkProtocol", "Direction", "ProcessOwner", "Verdict",
   "VerdictSource", "PrecedenceStep", "InactiveReason",
+  // A rules file is closed both ways, in an export as on disk.
+  "RulesFile", "RulesFileEntry", "RulesFileLifetime",
 ]
 private let openDefinitions: Set<String> = [
   "ResponseEnvelope", "Response", "ControlError", "Status", "Version", "Capabilities", "Rule",
   "ChangeOutcome", "Proposal", "ProposalResolution", "AuditEntry", "AuditActor",
   "CallerIdentity", "CallerUser", "CallerCode", "CallerObserved", "CallerExecutable",
   "VerdictExplanation", "ExplainedRule",
+  "RulesExport",
 ]
 
 private func definitions() throws -> [String: JSON] {

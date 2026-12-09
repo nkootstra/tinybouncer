@@ -124,6 +124,8 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
     .success(.resolution(ProposalResolution(proposal: newerProposal, rules: []))),
     .success(.explanation(sampleExplanation)),
     .success(.explanation(newerExplanation)),
+    .success(.export(RulesExport(exporting: sampleRules))),
+    .success(.export(RulesExport(file: RulesFile(rules: [])))),
     .failure(.notPermitted(requiredRole: .known(.admin))),
     .failure(.notPermitted(requiredRole: .unknown(.string("auditor")))),
     .failure(.notFound),

@@ -67,7 +67,8 @@ A client reads an answer from a newer service as far as it can.
 - Fields it does not know are ignored: in the response envelope, the response, every error, the
   status, the version, the capabilities, a rule record, the outcome of a change, a proposal, the
   resolution of one, an audit entry, its actor, the caller's identity and each part of it, a
-  recorded claim, and an explanation and each rule in it. The `auditID` of an outcome or a resolution is such a
+  recorded claim, an explanation and each rule in it, and an export of the rules, though not the
+  rules file it holds. The `auditID` of an outcome or a resolution is such a
   field: a client reads an answer without it, from an older service, as it reads one with it.
 - A status's `filter`, `mode`, `extensionHealth` and `storeIssue`, the `requiredRole` of `notPermitted`, the
   `status` of `notPending`, the `status`, `effect`, `mode` and `filter` of a change's outcome, a
@@ -193,13 +194,22 @@ value in a rule definition, which a file shares with the Control API. An older r
 what it does not understand, and the version lets it say why. A change that adds to the Control API
 without changing its version therefore still changes the file's.
 
+`exportRules` answers with a rules file under `file`, read as strictly as one on disk: a client
+that cannot read it fails the call with `undecodableAnswer` rather than show or save part of it.
+The answer's other fields are tolerant. A file cannot hold a rule of one profile or one that lasts
+until an app quits or the user logs out, so those are left out, never widened, and named by id in
+`leftOut`. The file holds no more than 10,000 rules; a service holding more refuses the export with
+`invalidRequest` rather than cut the file short.
+
 Tests: `rulesFilesAreRefusedWhole`, `aFileMayHoldTheMaximumNumberOfRules` and
 `entriesWithoutOptionalKeysTakeTheirDefaults` in `RulesFileTests.swift`;
 `everyRulesFileDefinitionIsClosed` and `rulesFileSchemaAndDecoderAgreeOnEveryExtension` in
 `CompatibilityTests.swift`, which adds an unknown key to every object and an unknown value at every
 listed one, `format` and `formatVersion` included, and checks that the schema in
 [`Schemas/tinybouncer-rules.schema.json`](../Schemas/tinybouncer-rules.schema.json) and the reader
-both refuse each.
+both refuse each; `schemaAndDecoderAgreeOnEveryExtension` does the same for the file in an export;
+`exportHoldsEveryRuleAFileCanHold` and `moreRulesThanAFileHoldsAreNotExported` in
+`ExportRulesTests.swift`.
 
 ## What changes the API version
 
