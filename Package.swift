@@ -11,10 +11,22 @@ let package = Package(
   products: [
     .library(name: "TinyBouncerCore", targets: ["TinyBouncerCore"]),
     .library(name: "ControlAPI", targets: ["ControlAPI"]),
+    .library(name: "PolicyService", targets: ["PolicyService"]),
+    .library(name: "ControlClient", targets: ["ControlClient"]),
   ],
   targets: [
     .target(name: "TinyBouncerCore", swiftSettings: settings),
     .target(name: "ControlAPI", dependencies: ["TinyBouncerCore"], swiftSettings: settings),
+    .target(
+      name: "PolicyService",
+      dependencies: ["ControlAPI", "TinyBouncerCore"],
+      swiftSettings: settings
+    ),
+    .target(
+      name: "ControlClient",
+      dependencies: ["ControlAPI", "PolicyService", "TinyBouncerCore"],
+      swiftSettings: settings
+    ),
     .testTarget(
       name: "TinyBouncerCoreTests",
       dependencies: ["TinyBouncerCore"],
@@ -23,6 +35,16 @@ let package = Package(
     .testTarget(
       name: "ControlAPITests",
       dependencies: ["ControlAPI", "TinyBouncerCore"],
+      swiftSettings: settings
+    ),
+    .testTarget(
+      name: "PolicyServiceTests",
+      dependencies: ["PolicyService", "ControlAPI", "TinyBouncerCore"],
+      swiftSettings: settings
+    ),
+    .testTarget(
+      name: "ControlClientTests",
+      dependencies: ["ControlClient", "PolicyService", "ControlAPI", "TinyBouncerCore"],
       swiftSettings: settings
     ),
   ]
