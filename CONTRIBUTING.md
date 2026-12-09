@@ -59,6 +59,9 @@ have the right to submit it under the MIT license:
 git commit -s
 ```
 
+The `sign-off` check in CI fails a pull request when any of its commits lacks a `Signed-off-by:`
+line matching the commit's author or committer. `git rebase --signoff main` adds the missing ones.
+
 ## Dependencies
 
 New dependencies are rare. Each one needs a reason in the commit body and a license compatible
