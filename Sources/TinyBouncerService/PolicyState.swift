@@ -10,11 +10,12 @@ import TinyBouncerCore
 /// them. The service keeps the rules, proposals and audit log in a `PolicyStore` as well, and
 /// commits what each request changed there before it answers.
 ///
-/// The rules and the mode change only through `apply`, which takes only what the write gate
-/// authorized, and a proposal only through `file`, `approve`, `reject` and `expireProposals`. Each
-/// of those appends the audit entries for what it did in the same step, so nothing changes without
-/// an entry. The one exception is the start of a degraded service, which records nothing because
-/// it can save nothing.
+/// The rules, the mode and the filter change only through `apply`, which takes only what the write
+/// gate authorized, and a proposal only through `file`, `approve`, `reject` and
+/// `expireProposals`; besides, `endPause` marks a pause that has ended as running. Each of those
+/// appends the audit entries for what it did in the same step, so nothing changes without an
+/// entry. The one exception is the start of a degraded service, which records nothing because it
+/// can save nothing.
 public struct PolicyState: Hashable, Sendable {
   public private(set) var rules: [Rule]
   public private(set) var proposals: [ProposalRecord]
@@ -56,9 +57,10 @@ public struct PolicyState: Hashable, Sendable {
   /// for a rule that is not there; `revisionConflict` for one changed since the caller saw it;
   /// `invalidRequest` for an update that sets nothing, or changes nothing; `alreadyExists` for an
   /// update that would give a rule a new definition another rule has; `invalidRequest` for the
-  /// mode the firewall has already.
+  /// mode the firewall has already, for a pause outside 1 to `PolicyChange.maximumPauseMinutes`
+  /// minutes or of a filter that is off, and for resuming a filter that is not paused at `now`.
   /// The request path and `apply` both ask, so a dry run, a request and an approval fail alike.
-  func check(_ change: PolicyChange) throws(ControlError) {
+  func check(_ change: PolicyChange, at now: Date) throws(ControlError) {
     switch change {
     case .addRule(let new):
       if let existing = rules.first(where: { $0.definition == new.definition }) {
@@ -82,6 +84,18 @@ public struct PolicyState: Hashable, Sendable {
       guard new != mode else {
         throw .invalidRequest(reason: "the mode is \(mode.rawValue) already")
       }
+    case .pauseFilter(let minutes):
+      guard (1...PolicyChange.maximumPauseMinutes).contains(minutes) else {
+        throw .invalidRequest(
+          reason: "minutes must be from 1 to \(PolicyChange.maximumPauseMinutes)")
+      }
+      guard filter != .off else {
+        throw .invalidRequest(reason: "the filter is off, so there is nothing to pause")
+      }
+    case .resumeFilter:
+      guard case .paused = filter.asOf(now) else {
+        throw .invalidRequest(reason: "the filter is not paused")
+      }
     }
   }
 
@@ -97,10 +111,11 @@ public struct PolicyState: Hashable, Sendable {
   /// Makes every change, or none, on `actor`'s request, recording `client` as what it claimed to
   /// be: a change that cannot be made, such as one
   /// that would duplicate a rule or names a rule changed meanwhile, throws and leaves the rules,
-  /// the mode and the audit log as they were. Returns what each change acted on, in order: the
-  /// rule it added or updated, the rule as it was removed, or the mode it set; and the audit entry
-  /// recording each. An update keeps the rule's id, origin, author and date and raises its
-  /// revision by one. The only code that changes the rules and the mode.
+  /// the mode, the filter and the audit log as they were. Returns what each change acted on, in
+  /// order: the rule it added or updated, the rule as it was removed, the mode it set or the filter
+  /// state it left; and the audit entry recording each. An update keeps the rule's id, origin,
+  /// author and date and raises its revision by one. A pause ends `minutes` after `now`, in whole
+  /// seconds. The only code that changes the rules and the mode, and with `endPause` the filter.
   package mutating func apply(
     _ changes: [AuthorizedChange], by actor: Caller, claiming client: ClaimedClient?, at now: Date,
     newID: () -> UUID
@@ -117,6 +132,7 @@ public struct PolicyState: Hashable, Sendable {
     let next = try making(changes, at: now, newID: newID)
     rules = next.state.rules
     mode = next.state.mode
+    filter = next.state.filter
     let auditIDs = next.touched.map { change, touched in
       var entry = AuditEntry(
         id: newID(), at: now, actor: actor,
@@ -136,23 +152,28 @@ public struct PolicyState: Hashable, Sendable {
       case .mode(let before, let after):
         entry.beforeMode = .known(before)
         entry.afterMode = .known(after)
+      case .filter(let before, let after):
+        entry.beforeFilter = .known(before)
+        entry.afterFilter = .known(after)
       }
       return record(entry)
     }
     return (next.touched.map(\.made.applied), auditIDs)
   }
 
-  /// What one change did: the rule or the mode before and after it.
+  /// What one change did: the rule, the mode or the filter before and after it.
   private enum Touched {
     case added(Rule)
     case removed(Rule)
     case updated(before: Rule, after: Rule)
     case mode(before: OperationMode, after: OperationMode)
+    case filter(before: FilterState, after: FilterState)
 
     var applied: AppliedChange {
       switch self {
       case .added(let rule), .removed(let rule), .updated(_, let rule): .rule(rule)
       case .mode(_, let after): .mode(after)
+      case .filter(_, let after): .filter(after)
       }
     }
   }
@@ -166,7 +187,7 @@ public struct PolicyState: Hashable, Sendable {
     var next = self
     var touched: [(change: PolicyChange, made: Touched)] = []
     for authorized in changes {
-      try next.check(authorized.change)
+      try next.check(authorized.change, at: now)
       switch authorized.change {
       case .addRule(let new):
         let rule = Rule(
@@ -188,6 +209,14 @@ public struct PolicyState: Hashable, Sendable {
       case .setMode(let mode):
         touched.append((authorized.change, .mode(before: next.mode, after: mode)))
         next.mode = mode
+      case .pauseFilter(let minutes):
+        let paused = FilterState.paused(
+          until: now.wholeSeconds + TimeInterval(minutes) * 60)
+        touched.append((authorized.change, .filter(before: next.filter, after: paused)))
+        next.filter = paused
+      case .resumeFilter:
+        touched.append((authorized.change, .filter(before: next.filter, after: .running)))
+        next.filter = .running
       }
     }
     return (next, touched)
@@ -278,6 +307,17 @@ public struct PolicyState: Hashable, Sendable {
     }
   }
 
+  /// Marks a pause whose end is at or before `now` as running, recording it as done by the
+  /// service itself in `serviceSession`.
+  mutating func endPause(at now: Date, serviceSession: UUID, newID: () -> UUID) {
+    guard case .paused = filter, filter.asOf(now) == .running else { return }
+    record(
+      AuditEntry(
+        id: newID(), at: now, actor: .service(session: serviceSession), action: .expirePause,
+        result: .expired, beforeFilter: filter, afterFilter: .running))
+    filter = .running
+  }
+
   /// The index of proposal `id`, which must be pending.
   private func pendingIndex(of id: UUID) throws(ControlError) -> Int {
     guard let index = proposals.firstIndex(where: { $0.id == id }) else { throw .notFound }
@@ -304,13 +344,14 @@ public struct PolicyState: Hashable, Sendable {
 
   // MARK: Persistence
 
-  /// Replaces the rules, proposals and audit log with what a store holds, and the mode when it
-  /// holds one.
+  /// Replaces the rules, proposals and audit log with what a store holds, and the mode and the
+  /// filter when it holds them.
   mutating func adopt(_ stored: StoredPolicy) {
     rules = stored.rules
     proposals = stored.proposals
     audit = stored.audit
     if let stored = stored.mode { mode = stored }
+    if let stored = stored.filter { filter = stored }
   }
 
   /// What a service that cannot load its store answers from: no rules, no proposals, no audit log,
@@ -337,7 +378,7 @@ public struct PolicyState: Hashable, Sendable {
         earlierProposals[proposal.id].map { $0 != proposal } ?? false
       },
       appendedAudit: Array(audit.dropFirst(earlier.audit.count)),
-      mode: mode == earlier.mode ? nil : mode)
+      mode: mode == earlier.mode ? nil : mode, filter: filter == earlier.filter ? nil : filter)
   }
 
   /// Removes the audit log and returns it.
@@ -365,15 +406,18 @@ extension PolicyChange {
     case .removeRule: .removeRule
     case .updateRule: .updateRule
     case .setMode: .setMode
+    case .pauseFilter: .pauseFilter
+    case .resumeFilter: .resumeFilter
     }
   }
 }
 
 /// What one applied change acted on: the rule it added or updated, or the rule as it was removed;
-/// or the mode it set.
+/// the mode it set; or the filter state it left.
 package enum AppliedChange: Hashable, Sendable {
   case rule(Rule)
   case mode(OperationMode)
+  case filter(FilterState)
 }
 
 /// A proposal as the service keeps it: the wire `Proposal` and who asked, whose role decides the

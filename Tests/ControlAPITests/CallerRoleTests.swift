@@ -20,6 +20,8 @@ private let permitted: [ControlCall: Set<CallerRole>] = [
   .rejectProposal: [.editor, .admin],
   .listAudit: [.reader, .agent, .operator, .editor, .admin],
   .setMode: [.agent, .operator, .editor, .admin],
+  .pauseFilter: [.agent, .operator, .editor, .admin],
+  .resumeFilter: [.agent, .operator, .editor, .admin],
 ]
 
 /// One request for each call. The switch has no default, so a new call does not compile until it
@@ -62,6 +64,8 @@ func sampleRequest(for call: ControlCall) -> ControlRequest {
     .listAudit(
       AuditQuery(since: Date(timeIntervalSince1970: 1_790_000_000), actor: "person", limit: 10))
   case .setMode: .setMode(.silentDeny, rationale: "Lock it down", dryRun: true)
+  case .pauseFilter: .pauseFilter(minutes: 30, rationale: "Installing an update", dryRun: true)
+  case .resumeFilter: .resumeFilter(rationale: "Update done", dryRun: true)
   }
 }
 

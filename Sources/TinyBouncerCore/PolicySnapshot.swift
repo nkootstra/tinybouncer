@@ -51,13 +51,13 @@ public struct PolicySnapshot: Sendable {
   /// before `now` left out; an `ask` rule, or no rule at all, gets the mode's verdict: `ask` in
   /// `alert`, `allow` in `silentAllow`, `deny` in `silentDeny`.
   public func evaluate(_ connection: ConnectionAttempt, at now: Date) -> Evaluation {
-    switch filter {
+    switch filter.asOf(now) {
     case .off:
       return Evaluation(verdict: .allow, reason: .filterOff, generation: generation)
-    case .paused(let until) where now < until:
+    case .paused(let until):
       return Evaluation(
         verdict: .allow, reason: .filterPaused(until: until), generation: generation)
-    case .running, .paused:
+    case .running:
       break
     }
     let decision = Decision(

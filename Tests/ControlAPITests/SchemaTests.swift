@@ -75,6 +75,8 @@ let sampleProposal = Proposal(
         definition: sampleRules[1].definition, lifetime: .forever, enabled: true,
         notes: "Every key")),
     .setMode(.silentAllow),
+    .pauseFilter(minutes: 30),
+    .resumeFilter,
   ],
   rationale: "Needed for the sample", requestedBy: "example-agent", status: .approved,
   createdAt: createdAt, expiresAt: createdAt + 86_400, resolvedBy: "person",
@@ -95,6 +97,10 @@ let newerProposal: Proposal = {
 let sampleOutcomes: [ChangeOutcome] = [
   .applied(sampleRules[1], auditID: UUID()), .proposed(sampleProposal, auditID: UUID()),
   .applied(sampleRules[2]), .applied(mode: .silentDeny, auditID: UUID()),
+  .applied(filter: .paused(until: createdAt + 1_800), auditID: UUID()),
+  .applied(filter: .running, auditID: UUID()),
+  ChangeOutcome(
+    status: .known(.applied), filter: .unknown(.object(["state": .string("stopping")]))),
   .wouldApply(.tightening),
   .wouldPropose(.widening),
   ChangeOutcome(
@@ -173,6 +179,16 @@ let sampleAuditEntries: [AuditEntry] = [
     id: UUID(), at: createdAt, actor: sampleActor, action: .setMode, result: .applied,
     beforeMode: .alert, afterMode: .silentDeny),
   AuditEntry(
+    id: UUID(), at: createdAt, actor: sampleActor, action: .pauseFilter, result: .applied,
+    beforeFilter: .running, afterFilter: .paused(until: createdAt + 1_800)),
+  AuditEntry(
+    id: UUID(), at: createdAt, actor: .service(session: UUID()), action: .expirePause,
+    result: .expired, beforeFilter: .paused(until: createdAt), afterFilter: .running),
+  AuditEntry(
+    id: UUID(), at: createdAt, actor: plainActor("person", role: .editor),
+    action: .resumeFilter, result: .applied, beforeFilter: .paused(until: createdAt + 60),
+    afterFilter: .off),
+  AuditEntry(
     id: UUID(), at: createdAt, actor: plainActor("person", role: .editor),
     action: .rejectProposal, result: .rejected, proposalID: sampleProposal.id),
   {
@@ -245,6 +261,8 @@ private func sampleEnvelopes() throws -> [Data] {
   (.updateRule, ["set", "notes"], NewRule.maximumNotesLength),
   (.updateRule, ["rationale"], Proposal.maximumRationaleLength),
   (.setMode, ["rationale"], Proposal.maximumRationaleLength),
+  (.pauseFilter, ["rationale"], Proposal.maximumRationaleLength),
+  (.resumeFilter, ["rationale"], Proposal.maximumRationaleLength),
 ])
 func schemaCapsWhatTheServiceCaps(call: ControlCall, field: [String], maximum: Int) throws {
   let validator = try SchemaValidator(schema: JSON(controlAPISchema()))
@@ -270,6 +288,18 @@ func schemaBoundsTheAuditLimit(limit: Int, accepted: Bool) throws {
   let request = #"{"apiVersion":1,"request":{"call":"listAudit","query":{"limit":\#(limit)}}}"#
   let valid = (try? validator.validate(JSON(Data(request.utf8)))) != nil
   #expect(valid == accepted)
+}
+
+/// The schema bounds a pause as the service does: 1 minute to a day, in a request and in a
+/// proposal's change.
+@Test(arguments: [(0, false), (1, true), (1440, true), (1441, false), (-5, false)])
+func schemaBoundsAPause(minutes: Int, accepted: Bool) throws {
+  let validator = try SchemaValidator(schema: JSON(controlAPISchema()))
+  let request = #"{"apiVersion":1,"request":{"call":"pauseFilter","minutes":\#(minutes)}}"#
+  #expect(((try? validator.validate(JSON(Data(request.utf8)))) != nil) == accepted)
+  let change = #"{"kind":"pauseFilter","minutes":\#(minutes)}"#
+  #expect(
+    ((try? JSONDecoder().decode(PolicyChange.self, from: Data(change.utf8))) != nil) == accepted)
 }
 
 @Test func schemaRefusesAStatedRole() throws {

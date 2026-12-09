@@ -164,6 +164,35 @@ public struct ControlClient: Sendable {
     return outcome
   }
 
+  /// Pauses the filter for `minutes`, from 1 to 1,440, ending a pause that is on sooner or later.
+  /// While paused every connection is allowed, so this always counts as widening: a caller below
+  /// a person files it as a proposal, as `addRule` does, and the pause then starts when a person
+  /// approves it. An `applied` outcome carries the filter state, with the end in whole seconds.
+  ///
+  /// Throws `ControlError.invalidRequest` for minutes out of range or a filter that is off, and
+  /// `ControlError.tooManyProposals` as `addRule` does.
+  public func pauseFilter(minutes: Int, rationale: String = "", dryRun: Bool = false)
+    async throws(ControlError) -> ChangeOutcome
+  {
+    guard
+      case .change(let outcome) = try await send(
+        .pauseFilter(minutes: minutes, rationale: rationale, dryRun: dryRun))
+    else { throw .undecodableAnswer }
+    return outcome
+  }
+
+  /// Ends a pause now, which can only take traffic away, so it is applied at once for every
+  /// caller allowed to write. Throws `ControlError.invalidRequest` when the filter is not paused.
+  public func resumeFilter(rationale: String = "", dryRun: Bool = false)
+    async throws(ControlError) -> ChangeOutcome
+  {
+    guard
+      case .change(let outcome) = try await send(
+        .resumeFilter(rationale: rationale, dryRun: dryRun))
+    else { throw .undecodableAnswer }
+    return outcome
+  }
+
   /// The audit entries that pass `query`, newest first: 100 unless `query.limit` says otherwise.
   /// Throws `ControlError.invalidRequest` for a limit below 1 or above 1,000.
   public func audit(query: AuditQuery = AuditQuery()) async throws(ControlError) -> [AuditEntry] {

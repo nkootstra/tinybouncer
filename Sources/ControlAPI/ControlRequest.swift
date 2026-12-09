@@ -18,6 +18,8 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
   case rejectProposal
   case listAudit
   case setMode
+  case pauseFilter
+  case resumeFilter
 
   /// The least powerful role allowed to make this call.
   public var minimumRole: CallerRole {
@@ -26,7 +28,7 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
       .getProposal, .listAudit:
       .reader
     // Whether the change is made or filed as a proposal is the write gate's decision.
-    case .addRule, .removeRule, .updateRule, .setMode: .agent
+    case .addRule, .removeRule, .updateRule, .setMode, .pauseFilter, .resumeFilter: .agent
     // A person's decision: only roles that may make any change on their own may make it.
     case .approveProposal, .rejectProposal: .editor
     }
@@ -80,6 +82,18 @@ public enum ControlRequest: Hashable, Sendable {
   /// then `silentAllow`. Setting the mode the firewall has already is `invalidRequest`.
   /// `rationale` and `dryRun` may be left out, as in `addRule`.
   case setMode(OperationMode, rationale: String = "", dryRun: Bool = false)
+  /// Stops filtering for `minutes`, from 1 to `PolicyChange.maximumPauseMinutes`, after which it
+  /// resumes by itself, or files the pause as a proposal: while paused every connection is
+  /// allowed, so a pause always waits for a person unless the caller may widen. The service
+  /// computes the end from its own clock, in whole seconds, when the pause is made. Pausing while
+  /// paused sets a new end. Pausing a filter that is `off` is `invalidRequest`.
+  ///
+  /// No call turns the filter `off`: that state belongs to the system extension's lifecycle, such
+  /// as the user disabling the extension, not to the policy.
+  case pauseFilter(minutes: Int, rationale: String = "", dryRun: Bool = false)
+  /// Ends a pause now. It can only take traffic away, so it is made at once for an `agent`.
+  /// Resuming a filter that is not paused, `off` included, is `invalidRequest`.
+  case resumeFilter(rationale: String = "", dryRun: Bool = false)
 
   public var call: ControlCall {
     switch self {
@@ -97,6 +111,8 @@ public enum ControlRequest: Hashable, Sendable {
     case .rejectProposal: .rejectProposal
     case .listAudit: .listAudit
     case .setMode: .setMode
+    case .pauseFilter: .pauseFilter
+    case .resumeFilter: .resumeFilter
     }
   }
 
@@ -111,7 +127,7 @@ public enum ControlRequest: Hashable, Sendable {
 extension ControlRequest: Codable {
   private enum CodingKeys: String, CodingKey {
     case call, query, id, definition, lifetime, enabled, notes, rationale, dryRun, ifRevision, set
-    case mode
+    case mode, minutes
   }
 
   private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
@@ -195,6 +211,17 @@ extension ControlRequest: Codable {
         try container.decode(OperationMode.self, forKey: .mode),
         rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
         dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
+    case .pauseFilter:
+      try decoder.refuseKeys(except: [CodingKeys.call, .minutes, .rationale, .dryRun])
+      self = .pauseFilter(
+        minutes: try container.decode(Int.self, forKey: .minutes),
+        rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
+        dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
+    case .resumeFilter:
+      try decoder.refuseKeys(except: [CodingKeys.call, .rationale, .dryRun])
+      self = .resumeFilter(
+        rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
+        dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
     }
   }
 
@@ -231,6 +258,13 @@ extension ControlRequest: Codable {
       try container.encode(query, forKey: .query)
     case .setMode(let mode, let rationale, let dryRun):
       try container.encode(mode, forKey: .mode)
+      try container.encode(rationale, forKey: .rationale)
+      try container.encode(dryRun, forKey: .dryRun)
+    case .pauseFilter(let minutes, let rationale, let dryRun):
+      try container.encode(minutes, forKey: .minutes)
+      try container.encode(rationale, forKey: .rationale)
+      try container.encode(dryRun, forKey: .dryRun)
+    case .resumeFilter(let rationale, let dryRun):
       try container.encode(rationale, forKey: .rationale)
       try container.encode(dryRun, forKey: .dryRun)
     }

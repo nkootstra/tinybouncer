@@ -7,6 +7,9 @@
         "removeRule",
         "updateRule",
         "setMode",
+        "pauseFilter",
+        "resumeFilter",
+        "expirePause",
         "approveProposal",
         "rejectProposal",
         "expireProposal"
@@ -52,7 +55,7 @@
       "type": "object"
     },
     "AuditEntry": {
-      "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed, or the mode before and after where the mode changed.",
+      "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed, the mode before and after where the mode changed, or the filter state before and after where a pause began or ended.",
       "properties": {
         "action": {
           "anyOf": [
@@ -70,6 +73,14 @@
         "after": {
           "$ref": "#/$defs/Rule"
         },
+        "afterFilter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FilterState"
+            },
+            {}
+          ]
+        },
         "afterMode": {
           "anyOf": [
             {
@@ -86,6 +97,14 @@
         },
         "before": {
           "$ref": "#/$defs/Rule"
+        },
+        "beforeFilter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FilterState"
+            },
+            {}
+          ]
         },
         "beforeMode": {
           "anyOf": [
@@ -179,7 +198,9 @@
         "approveProposal",
         "rejectProposal",
         "listAudit",
-        "setMode"
+        "setMode",
+        "pauseFilter",
+        "resumeFilter"
       ],
       "type": "string"
     },
@@ -331,7 +352,7 @@
       "type": "string"
     },
     "ChangeOutcome": {
-      "description": "What the service did with a requested change: the rule, or the mode for a change of the mode, when applied; the proposal when proposed; the effect for a dry run.",
+      "description": "What the service did with a requested change: the rule, the mode for a change of the mode, or the filter state for a pause or a resume, when applied; the proposal when proposed; the effect for a dry run.",
       "properties": {
         "auditID": {
           "format": "uuid",
@@ -345,6 +366,14 @@
             {
               "type": "string"
             }
+          ]
+        },
+        "filter": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FilterState"
+            },
+            {}
           ]
         },
         "mode": {
@@ -758,6 +787,36 @@
           "required": [
             "kind",
             "mode"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "pauseFilter"
+            },
+            "minutes": {
+              "maximum": 1440,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "minutes"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "resumeFilter"
+            }
+          },
+          "required": [
+            "kind"
           ],
           "type": "object"
         }
@@ -1243,6 +1302,50 @@
           "required": [
             "call",
             "mode"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "pauseFilter"
+            },
+            "dryRun": {
+              "type": "boolean"
+            },
+            "minutes": {
+              "maximum": 1440,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "rationale": {
+              "maxLength": 500,
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "minutes"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "resumeFilter"
+            },
+            "dryRun": {
+              "type": "boolean"
+            },
+            "rationale": {
+              "maxLength": 500,
+              "type": "string"
+            }
+          },
+          "required": [
+            "call"
           ],
           "type": "object"
         }
