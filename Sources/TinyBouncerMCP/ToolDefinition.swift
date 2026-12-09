@@ -48,7 +48,9 @@ struct ToolDefinition: Sendable {
     self.run = run
   }
 
-  static let all: [ToolDefinition] = [.getStatus]
+  static let all: [ToolDefinition] = [
+    .getStatus, .listRules, .getRule, .listProposals, .getProposal, .listAudit,
+  ]
 
   /// Runs the tool named `name` with `arguments`, the JSON object the agent sent, or returns nil
   /// when there is no such tool.
@@ -73,6 +75,14 @@ struct ToolArguments: Sendable {
     }
     self.members = members
   }
+
+  /// The arguments as `type`, such as a query whose criteria they are.
+  func decode<Value: Decodable>(_ type: Value.Type) throws(ControlError) -> Value {
+    try Self.decode(type, from: members)
+  }
+
+  /// What a tool throws if `request(_:)` ever returned another call than the one it was given.
+  static let notThisCall = ControlError.invalidRequest(reason: "the arguments are not this tool's")
 
   /// The arguments as the parameters of `call`: the request the tool sends.
   func request(_ call: ControlCall) throws(ControlError) -> ControlRequest {
