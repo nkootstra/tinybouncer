@@ -3,8 +3,9 @@ import TinyBouncerCore
 /// The version of the Control API this module speaks, carried in every request and response
 /// envelope.
 ///
-/// It changes only when existing clients would break. New calls do not change it: clients find
-/// them through `getCapabilities`.
+/// It changes only when a client of this version could no longer be served correctly. New calls,
+/// fields, values and error codes do not change it: clients find new calls through
+/// `getCapabilities` and read what they do not know as unknown.
 public let apiVersion = 1
 
 /// A request as it travels to the service: `{"apiVersion": 1, "request": {…}}`.
@@ -27,7 +28,7 @@ extension RequestEnvelope: Codable {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     let version = try container.decode(Int.self, forKey: .apiVersion)
     guard version == ControlAPI.apiVersion else {
-      throw ControlError.unsupportedVersion(requested: version)
+      throw ControlError.unsupportedVersion(requested: version, supported: [ControlAPI.apiVersion])
     }
     try decoder.refuseKeys(except: [CodingKeys.apiVersion, .request])
     request = try container.decode(ControlRequest.self, forKey: .request)
@@ -55,13 +56,21 @@ extension ResponseEnvelope: Codable {
     case apiVersion, response, error
   }
 
+  /// Ignores fields it does not know. Throws `ControlError.unsupportedVersion` for an envelope of
+  /// another API version: the service's own refusal of this version when it sent one, otherwise
+  /// one naming the envelope's version as the only one the service speaks.
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     let version = try container.decode(Int.self, forKey: .apiVersion)
     guard version == ControlAPI.apiVersion else {
-      throw ControlError.unsupportedVersion(requested: version)
+      // A service that does not speak this version refuses in its own; the code still reads.
+      if let refusal = try? container.decode(ControlError.self, forKey: .error),
+        case .unsupportedVersion = refusal
+      {
+        throw refusal
+      }
+      throw ControlError.unsupportedVersion(requested: ControlAPI.apiVersion, supported: [version])
     }
-    try decoder.refuseKeys(except: [CodingKeys.apiVersion, .response, .error])
     let response = try container.decodeIfPresent(ControlResponse.self, forKey: .response)
     let error = try container.decodeIfPresent(ControlError.self, forKey: .error)
     switch (response, error) {

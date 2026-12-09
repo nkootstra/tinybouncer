@@ -22,7 +22,8 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
 ///
 /// On the wire: an object whose `call` field names the call, next to that call's parameters, such
 /// as `{"call": "getRule", "id": "…"}`. Decoding refuses fields the call does not define, so a
-/// request cannot carry a role or anything else the service would have to ignore.
+/// request cannot carry a role or anything else the service would have to ignore. No request
+/// carries a `Rule` record, which is read tolerantly; a rule a client sends is a `RuleDefinition`.
 public enum ControlRequest: Hashable, Sendable {
   case getStatus
   case getVersion
@@ -55,9 +56,16 @@ extension ControlRequest: Codable {
     case call, query, id
   }
 
+  /// Throws `ControlError.unsupportedCall` for a call this version does not know before reading
+  /// anything else, since that call may define fields this version does not know either.
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    let call = try container.decode(ControlCall.self, forKey: .call)
+    let name = try container.decode(String.self, forKey: .call)
+    guard let call = ControlCall(rawValue: name) else {
+      // Capped, because the name goes back to the caller and into logs.
+      throw ControlError.unsupportedCall(
+        call: String(String.UnicodeScalarView(name.unicodeScalars.prefix(64))))
+    }
     switch call {
     case .getStatus:
       try decoder.refuseKeys(except: [CodingKeys.call])

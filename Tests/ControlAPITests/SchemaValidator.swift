@@ -1,7 +1,8 @@
 import Foundation
 
 /// A parsed JSON value. Numbers are integers only: the Control API has no floating point.
-enum JSON: Decodable, Equatable {
+enum JSON: Codable, Hashable {
+  case null
   case bool(Bool)
   case integer(Int)
   case string(String)
@@ -11,7 +12,9 @@ enum JSON: Decodable, Equatable {
   init(from decoder: any Decoder) throws {
     let container = try decoder.singleValueContainer()
     // Bool first, so `true` never reads as 1.
-    if let value = try? container.decode(Bool.self) {
+    if container.decodeNil() {
+      self = .null
+    } else if let value = try? container.decode(Bool.self) {
       self = .bool(value)
     } else if let value = try? container.decode(Int.self) {
       self = .integer(value)
@@ -27,10 +30,53 @@ enum JSON: Decodable, Equatable {
   init(_ data: Data) throws {
     self = try JSONDecoder().decode(JSON.self, from: data)
   }
+
+  func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    switch self {
+    case .null: try container.encodeNil()
+    case .bool(let value): try container.encode(value)
+    case .integer(let value): try container.encode(value)
+    case .string(let value): try container.encode(value)
+    case .array(let value): try container.encode(value)
+    case .object(let value): try container.encode(value)
+    }
+  }
+
+  var data: Data {
+    get throws { try JSONEncoder().encode(self) }
+  }
+}
+
+/// One step from a JSON value into a member or element.
+enum PathStep: Hashable, CustomStringConvertible {
+  case key(String)
+  case index(Int)
+
+  var description: String {
+    switch self {
+    case .key(let key): "/\(key)"
+    case .index(let index): "/\(index)"
+    }
+  }
 }
 
 struct SchemaViolation: Error, CustomStringConvertible {
   let description: String
+}
+
+/// What validating one instance found.
+struct Validation {
+  /// The alternatives the instance took (see `SchemaValidator.alternatives`).
+  var taken: Set<String> = []
+  /// Where in the instance a value was checked against `enum` or `const`: the places a newer
+  /// service could send a value this version does not know.
+  var enumPositions: Set<[PathStep]> = []
+
+  mutating func formUnion(_ other: Validation) {
+    taken.formUnion(other.taken)
+    enumPositions.formUnion(other.enumPositions)
+  }
 }
 
 /// A JSON Schema validator for exactly the keywords the Control API schema uses. It rejects any
@@ -38,13 +84,14 @@ struct SchemaViolation: Error, CustomStringConvertible {
 struct SchemaValidator {
   private static let keywords: Set<String> = [
     "$schema", "$defs", "$ref", "description", "type", "properties", "required",
-    "additionalProperties", "items", "enum", "const", "oneOf", "format",
+    "additionalProperties", "items", "enum", "const", "oneOf", "anyOf", "format",
   ]
 
   private let root: [String: JSON]
 
-  /// Every `oneOf` branch and declared property in the schema, as `<schema path>/oneOf/<index>`
-  /// and `<schema path>/properties/<name>`, so tests can check samples reach all of them.
+  /// Every `oneOf` and `anyOf` branch and declared property in the schema, as
+  /// `<schema path>/oneOf/<index>` and `<schema path>/properties/<name>`, so tests can check
+  /// samples reach all of them.
   let alternatives: Set<String>
 
   init(schema: JSON) throws {
@@ -55,9 +102,10 @@ struct SchemaValidator {
     self.alternatives = alternatives
   }
 
-  /// Validates `instance` against the whole schema and returns the alternatives it took.
-  func validate(_ instance: JSON) throws -> Set<String> {
-    try check(instance, against: .object(root), at: "#")
+  /// Validates `instance` against the whole schema.
+  @discardableResult
+  func validate(_ instance: JSON) throws -> Validation {
+    try check(instance, against: .object(root), at: "#", in: [])
   }
 
   /// Checks every keyword is supported and every reference resolves, and collects the
@@ -80,10 +128,10 @@ struct SchemaValidator {
         }
       case ("items", _):
         try walk(value, at: "\(path)/items", root: root, alternatives: &alternatives)
-      case ("oneOf", .array(let subs)):
+      case ("oneOf", .array(let subs)), ("anyOf", .array(let subs)):
         for (index, sub) in subs.enumerated() {
-          alternatives.insert("\(path)/oneOf/\(index)")
-          try walk(sub, at: "\(path)/oneOf/\(index)", root: root, alternatives: &alternatives)
+          alternatives.insert("\(path)/\(keyword)/\(index)")
+          try walk(sub, at: "\(path)/\(keyword)/\(index)", root: root, alternatives: &alternatives)
         }
       case ("$ref", .string(let reference)):
         _ = try resolve(reference, in: root)
@@ -103,17 +151,22 @@ struct SchemaValidator {
     return target
   }
 
-  private func check(_ instance: JSON, against schema: JSON, at path: String) throws -> Set<String>
-  {
-    guard case .object(let keywords) = schema else { return [] }
-    var taken: Set<String> = []
+  private func check(
+    _ instance: JSON, against schema: JSON, at path: String, in position: [PathStep]
+  ) throws -> Validation {
+    guard case .object(let keywords) = schema else { return Validation() }
+    var result = Validation()
     func fail(_ message: String) -> SchemaViolation {
-      SchemaViolation(description: "\(path): \(message), got \(instance)")
+      SchemaViolation(
+        description:
+          "\(path) at \(position.map(\.description).joined()): \(message), got \(instance)"
+      )
     }
 
     if case .string(let reference)? = keywords["$ref"] {
-      taken.formUnion(
-        try check(instance, against: Self.resolve(reference, in: root), at: reference))
+      result.formUnion(
+        try check(instance, against: Self.resolve(reference, in: root), at: reference, in: position)
+      )
     }
     if case .string(let type)? = keywords["type"] {
       switch (type, instance) {
@@ -123,11 +176,13 @@ struct SchemaValidator {
       default: throw fail("expected \(type)")
       }
     }
-    if let constant = keywords["const"], instance != constant {
-      throw fail("expected \(constant)")
+    if let constant = keywords["const"] {
+      guard instance == constant else { throw fail("expected \(constant)") }
+      result.enumPositions.insert(position)
     }
-    if case .array(let allowed)? = keywords["enum"], !allowed.contains(instance) {
-      throw fail("expected one of \(allowed)")
+    if case .array(let allowed)? = keywords["enum"] {
+      guard allowed.contains(instance) else { throw fail("expected one of \(allowed)") }
+      result.enumPositions.insert(position)
     }
     if case .string(let format)? = keywords["format"], case .string(let text) = instance {
       switch format {
@@ -151,31 +206,42 @@ struct SchemaValidator {
       }
       for (name, value) in members {
         if let sub = properties[name] {
-          taken.formUnion(try check(value, against: sub, at: "\(path)/properties/\(name)"))
-          taken.insert("\(path)/properties/\(name)")
+          result.formUnion(
+            try check(
+              value, against: sub, at: "\(path)/properties/\(name)", in: position + [.key(name)]))
+          result.taken.insert("\(path)/properties/\(name)")
         } else if keywords["additionalProperties"] == .bool(false) {
           throw fail("unexpected property \(name)")
         }
       }
     }
     if case .array(let elements) = instance, let items = keywords["items"] {
-      for element in elements {
-        taken.formUnion(try check(element, against: items, at: "\(path)/items"))
+      for (index, element) in elements.enumerated() {
+        result.formUnion(
+          try check(element, against: items, at: "\(path)/items", in: position + [.index(index)]))
       }
     }
-    if case .array(let subs)? = keywords["oneOf"] {
-      var matches: [(index: Int, taken: Set<String>)] = []
+    for keyword in ["oneOf", "anyOf"] {
+      guard case .array(let subs)? = keywords[keyword] else { continue }
+      var matches: [(branch: String, result: Validation)] = []
       for (index, sub) in subs.enumerated() {
-        if let branchTaken = try? check(instance, against: sub, at: "\(path)/oneOf/\(index)") {
-          matches.append((index, branchTaken))
+        let branch = "\(path)/\(keyword)/\(index)"
+        if let branchResult = try? check(instance, against: sub, at: branch, in: position) {
+          matches.append((branch, branchResult))
         }
       }
-      guard matches.count == 1, let match = matches.first else {
-        throw fail("expected exactly one oneOf branch to match, \(matches.count) did")
+      if keyword == "oneOf" {
+        guard matches.count == 1 else {
+          throw fail("expected exactly one oneOf branch to match, \(matches.count) did")
+        }
+      } else {
+        guard !matches.isEmpty else { throw fail("expected an anyOf branch to match") }
       }
-      taken.formUnion(match.taken)
-      taken.insert("\(path)/oneOf/\(match.index)")
+      for match in matches {
+        result.formUnion(match.result)
+        result.taken.insert(match.branch)
+      }
     }
-    return taken
+    return result
   }
 }

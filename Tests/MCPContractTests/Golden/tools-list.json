@@ -60,23 +60,41 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
         "description": "What the firewall is doing right now.",
         "properties": {
           "activeProfile": {
             "type": "string"
           },
           "apiVersion": {
-            "const": 1
+            "type": "integer"
           },
           "extensionHealth": {
-            "$ref": "#/$defs/ExtensionHealth"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ExtensionHealth"
+              },
+              {
+                "type": "string"
+              }
+            ]
           },
           "filter": {
-            "$ref": "#/$defs/FilterState"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FilterState"
+              },
+              {}
+            ]
           },
           "mode": {
-            "$ref": "#/$defs/OperationMode"
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OperationMode"
+              },
+              {
+                "type": "string"
+              }
+            ]
           },
           "productVersion": {
             "type": "string"

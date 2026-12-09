@@ -41,13 +41,31 @@ private func spelling(_ request: ControlRequest) throws -> String {
   #"{"call":"listRules","filter":{}}"#,
   // A pending change is a proposal, not a flag on a rule.
   #"{"call":"listRules","query":{"approved":false}}"#,
+  #"{"call":"listRules","query":{"action":"quarantine"}}"#,
   #"{"call":"getRule","id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B","role":"admin"}"#,
-  #"{"call":"setRole","role":"admin"}"#,
   #"{"call":"getRule"}"#,
+  #"{"call":5}"#,
   #"{}"#,
 ])
 func requestsWithUnknownOrMissingFieldsAreRefused(json: String) {
   #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
+  }
+}
+
+private let combiningE = String(repeating: "e\u{301}", count: 40)
+
+/// A call this version does not know is named back to the caller, whatever fields it carries, so
+/// a newer client can tell it apart from a malformed request. The name is cut to 64 Unicode
+/// scalars, since one character can hold any number of them.
+@Test(arguments: [
+  (#"{"call":"setRole","role":"admin"}"#, "setRole"),
+  (#"{"call":"listConnections"}"#, "listConnections"),
+  (#"{"call":"\#(String(repeating: "x", count: 100))"}"#, String(repeating: "x", count: 64)),
+  (#"{"call":"\#(combiningE)"}"#, String(repeating: "e\u{301}", count: 32)),
+])
+func unknownCallsAreUnsupported(json: String, call: String) {
+  #expect(throws: ControlError.unsupportedCall(call: call)) {
     try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
   }
 }

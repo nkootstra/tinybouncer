@@ -6,6 +6,10 @@ import Foundation
 /// Only rules that are `enabled` take part in a decision (see `Decision`). In JSON
 /// the criteria sit under `"definition"`; `profile` is left out when nil, and dates are ISO 8601
 /// UTC strings with second precision.
+///
+/// The record is what the service answers with, so decoding ignores record fields this version
+/// does not know. The definition and the lifetime refuse anything they do not know: a rule whose
+/// criteria a client cannot read is not shown as a broader rule.
 public struct Rule: Identifiable, Hashable, Sendable, Codable {
   public var id: UUID
   /// The version of the rule, 1 when it is made.
@@ -30,7 +34,7 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
   }
   private var storedCreatedAt: WholeSecondDate
 
-  private enum CodingKeys: String, CodingKey, CaseIterable {
+  private enum CodingKeys: String, CodingKey {
     case id, revision, definition, lifetime, profile, enabled, origin, notes, createdBy
     case storedCreatedAt = "createdAt"
   }
@@ -57,23 +61,6 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
     self.notes = notes
     self.createdBy = createdBy
     self.storedCreatedAt = WholeSecondDate(createdAt)
-  }
-
-  /// Written out only to refuse unknown keys: a criterion misplaced beside the definition, or a
-  /// misspelled `profile`, would otherwise be skipped and leave the rule broader than meant.
-  public init(from decoder: any Decoder) throws {
-    try decoder.refuseKeys(except: CodingKeys.allCases)
-    let values = try decoder.container(keyedBy: CodingKeys.self)
-    id = try values.decode(UUID.self, forKey: .id)
-    revision = try values.decode(Int.self, forKey: .revision)
-    definition = try values.decode(RuleDefinition.self, forKey: .definition)
-    lifetime = try values.decode(RuleLifetime.self, forKey: .lifetime)
-    profile = try values.decodeIfPresent(String.self, forKey: .profile)
-    enabled = try values.decode(Bool.self, forKey: .enabled)
-    origin = try values.decode(RuleOrigin.self, forKey: .origin)
-    notes = try values.decode(String.self, forKey: .notes)
-    createdBy = try values.decode(String.self, forKey: .createdBy)
-    storedCreatedAt = try values.decode(WholeSecondDate.self, forKey: .storedCreatedAt)
   }
 }
 

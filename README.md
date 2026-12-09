@@ -41,8 +41,11 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `TinyBouncerMCP` | The MCP server and its tools |
 
 The Control API is described by a JSON Schema in
-[`Schemas/control-api.schema.json`](Schemas/control-api.schema.json). [AGENTS.md](AGENTS.md) maps
-how the modules fit together and where each behaviour is defined and tested.
+[`Schemas/control-api.schema.json`](Schemas/control-api.schema.json), and
+[docs/compatibility.md](docs/compatibility.md) explains how clients and the service of different
+releases work together: requests are checked strictly, answers are read tolerantly.
+[AGENTS.md](AGENTS.md) maps how the modules fit together and where each behaviour is defined and
+tested.
 
 Not built yet: the system extension that will host the filter and serve the Control API, the
 installer and menu-bar apps, a store for rules and history, and mapping a connection to the code
