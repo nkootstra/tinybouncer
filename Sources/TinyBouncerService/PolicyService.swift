@@ -88,7 +88,7 @@ public actor PolicyService {
 
 extension RuleQuery {
   fileprivate func passes(_ rule: Rule) -> Bool {
-    (action.map { $0 == rule.action } ?? true)
+    (action.map { $0 == rule.definition.action } ?? true)
       && (origin.map { $0 == rule.origin } ?? true)
       && (enabled.map { $0 == rule.enabled } ?? true)
       && (approved.map { $0 == rule.approved } ?? true)

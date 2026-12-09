@@ -15,10 +15,12 @@ private func rule(
   origin: RuleOrigin = .user, enabled: Bool = true, approved: Bool = true
 ) -> Rule {
   Rule(
-    id: id, process: .codeID("TEAMID/com.example.app"), owner: .me,
-    remote: .domain("example.com"), ports: .any, protocol: .tcp, direction: .outgoing,
-    action: action, priority: .normal, lifetime: .forever, enabled: enabled, approved: approved,
-    origin: origin, createdBy: "test", createdAt: Date(timeIntervalSince1970: seconds))
+    id: id,
+    definition: RuleDefinition(
+      process: .codeID("TEAMID/com.example.app"), owner: .me, remote: .domain("example.com"),
+      ports: .any, protocol: .tcp, direction: .outgoing, action: action, priority: .normal),
+    lifetime: .forever, enabled: enabled, approved: approved, origin: origin, createdBy: "test",
+    createdAt: Date(timeIntervalSince1970: seconds))
 }
 
 private let oldest = rule(id(3), createdAt: 1_790_000_000, action: .deny)

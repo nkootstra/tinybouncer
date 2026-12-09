@@ -1,6 +1,6 @@
 /// Which process a rule is about, or the helper process acting for it (`via`).
 ///
-/// In the rules file: `"any"`, `{"codeID": "TEAMID/com.example.app"}` or `{"path": "/path/to/binary"}`.
+/// In JSON: `"any"`, `{"codeID": "TEAMID/com.example.app"}` or `{"path": "/path/to/binary"}`.
 public enum ProcessMatch: Hashable, Sendable {
   case any
   /// A code-signing identity: team identifier and signing identifier, `TEAMID/com.example.app`.
@@ -48,7 +48,7 @@ public enum OwnerMatch: String, Hashable, Sendable, Codable, CaseIterable {
 
 /// The far end of a connection a rule covers.
 ///
-/// In the rules file: `"any"`, `"localNetwork"`, `{"host": "api.example.com"}`,
+/// In JSON: `"any"`, `"localNetwork"`, `{"host": "api.example.com"}`,
 /// `{"domain": "example.com"}` or `{"ip": "192.0.2.0/24"}`.
 public enum RemoteMatch: Hashable, Sendable {
   case any
@@ -137,7 +137,7 @@ public struct DNSName: Hashable, Sendable, ExpressibleByStringLiteral {
   }
 }
 
-/// One port or an inclusive range of ports; `"443"` or `"8000-8100"` in the rules file.
+/// One port or an inclusive range of ports; `"443"` or `"8000-8100"` in JSON.
 public struct PortRange: Hashable, Sendable {
   public let lowerBound: UInt16
   public let upperBound: UInt16
@@ -199,7 +199,7 @@ extension PortRange: Codable {
 
 /// The remote ports a rule covers: any port, or a set of ports and port ranges.
 ///
-/// In the rules file: `"any"` or `["443", "8000-8100"]`. A set is kept sorted with overlapping
+/// In JSON: `"any"` or `["443", "8000-8100"]`. A set is kept sorted with overlapping
 /// and adjacent ranges merged, so each set has one spelling.
 public struct PortMatch: Hashable, Sendable {
   /// The merged ranges, or nil for any port.

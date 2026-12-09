@@ -71,7 +71,7 @@ struct MatchCase: Sendable, CustomTestStringConvertible {
     connection(), matches: true),
 ])
 func remoteMatching(_ test: MatchCase) {
-  #expect(test.rule.matches(test.connection) == test.matches)
+  #expect(test.rule.definition.matches(test.connection) == test.matches)
 }
 
 @Test(arguments: [
@@ -90,7 +90,7 @@ func remoteMatching(_ test: MatchCase) {
   ("::ffff:8.8.8.8", false),
 ])
 func localNetworkMatching(address: String, isLocal: Bool) {
-  #expect(rule(remote: .localNetwork).matches(connection(ip: address)) == isLocal)
+  #expect(rule(remote: .localNetwork).definition.matches(connection(ip: address)) == isLocal)
 }
 
 @Test(arguments: [
@@ -153,5 +153,5 @@ func localNetworkMatching(address: String, isLocal: Bool) {
     rule(process: .codeID(browserCodeID)), connection(via: helper), matches: true),
 ])
 func criteriaMatching(_ test: MatchCase) {
-  #expect(test.rule.matches(test.connection) == test.matches)
+  #expect(test.rule.definition.matches(test.connection) == test.matches)
 }

@@ -15,10 +15,12 @@ private func rule(
   profile: String? = nil
 ) -> Rule {
   Rule(
-    id: UUID(), process: process, via: via, owner: .me, remote: remote, ports: ports,
-    protocol: .tcp, direction: .outgoing, action: .deny, priority: .high, lifetime: lifetime,
-    profile: profile, enabled: true, approved: false, origin: .agent, notes: "Sample",
-    createdBy: "test", createdAt: createdAt)
+    id: UUID(),
+    definition: RuleDefinition(
+      process: process, via: via, owner: .me, remote: remote, ports: ports, protocol: .tcp,
+      direction: .outgoing, action: .deny, priority: .high),
+    lifetime: lifetime, profile: profile, enabled: true, approved: false, origin: .agent,
+    notes: "Sample", createdBy: "test", createdAt: createdAt)
 }
 
 /// Rules that between them use every form of every rule criterion.
