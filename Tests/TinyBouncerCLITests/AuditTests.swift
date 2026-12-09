@@ -15,14 +15,14 @@ private let session = id(201)
 private let terminalIdentity = CallerIdentity(
   kind: .cli, name: "cli", session: session, user: CallerIdentity.User(id: 501, name: "demo"),
   code: CallerIdentity.Code(
-    codeID: "TEAMID/org.example.tinybouncer", signingID: "org.example.tinybouncer",
-    teamID: "TEAMID", cdhash: "0123456789abcdef0123456789abcdef01234567"),
+    codeID: "EXAMPLE123/org.example.tinybouncer", signingID: "org.example.tinybouncer",
+    teamID: "EXAMPLE123", cdhash: "0123456789abcdef0123456789abcdef01234567"),
   observed: CallerIdentity.Observed(
     path: "/usr/local/bin/tinybouncer", pid: 4242,
     launchedBy: [
       CallerIdentity.Executable(path: "/usr/local/bin/example-shell"),
       CallerIdentity.Executable(
-        codeID: "TEAMID/com.example.terminal",
+        codeID: "EXAMPLE123/com.example.terminal",
         path: "/Applications/Example Terminal.app/Contents/MacOS/Example Terminal"),
     ],
     terminal: true))
@@ -104,15 +104,15 @@ private let verbose = """
     Session     6F0C6E2A-0B1D-4B8E-9C11-000000000201
     Role        agent
     User        demo (501)
-    Code ID     TEAMID/org.example.tinybouncer
+    Code ID     EXAMPLE123/org.example.tinybouncer
     Signing ID  org.example.tinybouncer
-    Team ID     TEAMID
+    Team ID     EXAMPLE123
     CDHash      0123456789abcdef0123456789abcdef01234567
   Observed (best effort)
     Path         /usr/local/bin/tinybouncer
     Process ID   4242
     Launched by  /usr/local/bin/example-shell
-                 TEAMID/com.example.terminal, /Applications/Example Terminal.app/…
+                 EXAMPLE123/com.example.terminal, /Applications/Example Terminal.…
     Terminal     yes
   Claimed
     nothing

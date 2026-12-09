@@ -11,7 +11,7 @@ import TinyBouncerMCP
   let result = try await call(
     "explain_verdict",
     arguments: [
-      "codeID": "TEAMID/com.example.browser", "hostname": "ads.tracking.example.net",
+      "codeID": "EXAMPLE123/com.example.browser", "hostname": "ads.tracking.example.net",
       "port": 443,
     ], on: demo)
   #expect(result.isError != true)
@@ -61,7 +61,7 @@ import TinyBouncerMCP
   ),
   (["hostname": .null, "port": 443], "argument hostname is null"),
   (["hostname": "example.com", "port": "443"], "argument port has the wrong type"),
-  (["codeID": "TEAMID/com.example.app", "port": 443], "Name the far end"),
+  (["codeID": "EXAMPLE123/com.example.app", "port": 443], "Name the far end"),
 ])
 func explainVerdictRefusesBadArguments(arguments: [String: Value], reason: String)
   async throws

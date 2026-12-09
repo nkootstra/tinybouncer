@@ -17,7 +17,7 @@ struct ExplainVerdictCommand: ClientCommand {
       cover it but are disabled, in another profile or expired. It changes nothing, and exits 0 \
       whatever the verdict.
 
-      --app takes a code ID (TEAMID/com.example.app) or, starting with /, an executable path. A \
+      --app takes a code ID (EXAMPLE123/com.example.app) or, starting with /, an executable path. A \
       rule about a code ID does not cover a connection described by its path, nor the reverse.
       """)
 

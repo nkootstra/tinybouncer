@@ -187,13 +187,13 @@ let sampleActor = AuditActor(
   identity: CallerIdentity(
     kind: .mcp, name: "mcp", session: UUID(), user: CallerIdentity.User(id: 501, name: "person"),
     code: CallerIdentity.Code(
-      codeID: "TEAMID/com.example.agent-server", signingID: "com.example.agent-server",
-      teamID: "TEAMID", cdhash: "0123456789abcdef0123456789abcdef01234567"),
+      codeID: "EXAMPLE123/com.example.agent-server", signingID: "com.example.agent-server",
+      teamID: "EXAMPLE123", cdhash: "0123456789abcdef0123456789abcdef01234567"),
     observed: CallerIdentity.Observed(
       path: "/usr/local/bin/example-agent-server", pid: 4242,
       launchedBy: [
         CallerIdentity.Executable(
-          codeID: "TEAMID/com.example.agent",
+          codeID: "EXAMPLE123/com.example.agent",
           path: "/Applications/Example Agent.app/Contents/MacOS/Example Agent")
       ],
       terminal: false)),

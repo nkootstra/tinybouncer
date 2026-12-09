@@ -37,7 +37,7 @@ public struct ConnectionAttempt: Hashable, Sendable, Codable {
   }
 }
 
-/// Who a process is: its code-signing identity (`TEAMID/com.example.app`) and/or executable path.
+/// Who a process is: its code-signing identity (`EXAMPLE123/com.example.app`) and/or executable path.
 public struct ProcessIdentity: Hashable, Sendable, Codable {
   public var codeID: String?
   public var path: String?

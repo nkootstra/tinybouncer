@@ -1,9 +1,9 @@
 /// Which process a rule is about, or the helper process acting for it (`via`).
 ///
-/// In JSON: `"any"`, `{"codeID": "TEAMID/com.example.app"}` or `{"path": "/path/to/binary"}`.
+/// In JSON: `"any"`, `{"codeID": "EXAMPLE123/com.example.app"}` or `{"path": "/path/to/binary"}`.
 public enum ProcessMatch: Hashable, Sendable {
   case any
-  /// A code-signing identity: team identifier and signing identifier, `TEAMID/com.example.app`.
+  /// A code-signing identity: team identifier and signing identifier, `EXAMPLE123/com.example.app`.
   case codeID(String)
   /// An executable path, for processes without a stable code-signing identity.
   case path(String)

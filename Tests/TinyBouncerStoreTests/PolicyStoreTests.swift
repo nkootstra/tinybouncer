@@ -32,11 +32,13 @@ private let agent = Caller(
     kind: .mcp, name: "example-agent", session: id(500),
     user: CallerIdentity.User(id: 501, name: "someone"),
     code: CallerIdentity.Code(
-      codeID: "TEAMID/org.example.agent", signingID: "org.example.agent", teamID: "TEAMID",
+      codeID: "EXAMPLE123/org.example.agent", signingID: "org.example.agent", teamID: "EXAMPLE123",
       cdhash: "0123456789abcdef0123456789abcdef01234567"),
     observed: CallerIdentity.Observed(
       path: "/usr/local/bin/example-agent", pid: 4243,
-      launchedBy: [CallerIdentity.Executable(codeID: "TEAMID/com.example.shell", path: "/bin/sh")],
+      launchedBy: [
+        CallerIdentity.Executable(codeID: "EXAMPLE123/com.example.shell", path: "/bin/sh")
+      ],
       terminal: false)))
 private let person = Caller(
   role: .editor, identity: CallerIdentity(kind: .cli, name: "person", session: id(501)))

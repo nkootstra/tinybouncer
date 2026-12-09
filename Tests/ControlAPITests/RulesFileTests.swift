@@ -11,7 +11,8 @@ private let until = Date(timeIntervalSince1970: 1_800_000_000)
 let sampleRulesFile = RulesFile(rules: [
   RulesFile.Entry(
     definition: RuleDefinition(
-      process: .codeID("TEAMID/com.example.browser"), owner: .me, remote: .domain("example.com"),
+      process: .codeID("EXAMPLE123/com.example.browser"), owner: .me,
+      remote: .domain("example.com"),
       ports: .only([PortRange(443)]), protocol: .tcp, direction: .outgoing, action: .allow,
       priority: .normal),
     notes: "Web browsing"),
@@ -22,7 +23,7 @@ let sampleRulesFile = RulesFile(rules: [
     enabled: false, lifetime: .until(until)),
   RulesFile.Entry(
     definition: RuleDefinition(
-      process: .path("/usr/bin/curl"), via: .codeID("TEAMID/com.example.helper"),
+      process: .path("/usr/bin/curl"), via: .codeID("EXAMPLE123/com.example.helper"),
       owner: .system, remote: .host("api.example.org"),
       ports: .only([PortRange(8000, through: 8100)!]), protocol: .udp, direction: .incoming,
       action: .ask, priority: .normal)),
@@ -48,7 +49,7 @@ private let golden = """
           ],
           "priority" : "normal",
           "process" : {
-            "codeID" : "TEAMID/com.example.browser"
+            "codeID" : "EXAMPLE123/com.example.browser"
           },
           "protocol" : "tcp",
           "remote" : {
@@ -93,7 +94,7 @@ private let golden = """
 
 private let browsingDefinition = """
   {"action":"allow","direction":"outgoing","owner":"me","ports":["443"],"priority":"normal",\
-  "process":{"codeID":"TEAMID/com.example.browser"},"protocol":"tcp",\
+  "process":{"codeID":"EXAMPLE123/com.example.browser"},"protocol":"tcp",\
   "remote":{"domain":"example.com"}}
   """
 private let browsing = #"{"definition":"# + browsingDefinition + "}"

@@ -80,7 +80,7 @@ public struct CallerIdentity: Hashable, Sendable {
   }
 
   /// The code signature of the calling process, as the host validated it: its code-signing
-  /// identity (`TEAMID/com.example.app`), signing identifier, team and code directory hash, each
+  /// identity (`EXAMPLE123/com.example.app`), signing identifier, team and code directory hash, each
   /// there when the signature has one. Verified.
   public struct Code: Hashable, Sendable {
     public var codeID: String?

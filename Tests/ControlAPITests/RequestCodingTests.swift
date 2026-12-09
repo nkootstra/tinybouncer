@@ -256,10 +256,11 @@ func pauseAndResumeRefuseWhatACallerMayNotSay(json: String) {
     try spelling(
       .explainVerdict(
         connection: DescribedConnection(
-          codeID: "TEAMID/com.example.app", path: "/usr/local/bin/example", hostname: "example.com",
+          codeID: "EXAMPLE123/com.example.app", path: "/usr/local/bin/example",
+          hostname: "example.com",
           address: InternetAddress("2001:db8::1"), port: 53, protocol: .udp, direction: .incoming,
           owner: .system)))
-      == #"{"call":"explainVerdict","connection":{"address":"2001:db8::1","codeID":"TEAMID/com.example.app","direction":"incoming","hostname":"example.com","owner":"system","path":"/usr/local/bin/example","port":53,"protocol":"udp"}}"#
+      == #"{"call":"explainVerdict","connection":{"address":"2001:db8::1","codeID":"EXAMPLE123/com.example.app","direction":"incoming","hostname":"example.com","owner":"system","path":"/usr/local/bin/example","port":53,"protocol":"udp"}}"#
   )
   #expect(
     try JSONDecoder().decode(
