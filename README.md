@@ -617,7 +617,7 @@ Each tool makes exactly one Control API call, and its arguments are that call's 
 | `get_rule` | `getRule` | One rule by `id` | Yes |
 | `list_proposals` | `listProposals` | Proposals waiting for a person or resolved, optionally only those with a given `status` | Yes |
 | `get_proposal` | `getProposal` | One proposal by `id`, with its changes and rationale | Yes |
-| `list_audit` | `listAudit` | The audit log, newest first, optionally `since` a moment, by one `actor` or `session`, at most `limit` entries | Yes |
+| `list_audit` | `listAudit` | The audit log, newest first, optionally `since` a moment, by one `actor` or `session`, at most `limit` entries, older than the entry `before` | Yes |
 | `explain_verdict` | `explainVerdict` | What the firewall would do now with a connection described by `codeID` or `path`, `hostname` and/or `address`, `port`, `protocol`, `direction` and `owner`, and why | Yes |
 | `export_rules` | `exportRules` | The rules as a rules file, with the ids of those a file cannot hold | Yes |
 | `add_rule` | `addRule` | Adds a rule, or files it as a proposal | No |
