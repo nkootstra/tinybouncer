@@ -117,14 +117,21 @@ extension ProposalRecord {
 }
 
 /// What the two commits leave, in the order a load gives it: rules and proposals by creation
-/// and then id, the audit log in the order of recording.
+/// and then id.
 private func expectedAfterBothCommits() -> StoredPolicy {
   let second = secondCommit()
   return StoredPolicy(
     rules: [rule(3, .allow, createdAt: start - 60), second.updatedRules[0], second.addedRules[0]],
     proposals: [second.updatedProposals[0]] + firstCommit.addedProposals.dropFirst(),
-    audit: firstCommit.appendedAudit + second.appendedAudit, mode: .silentAllow,
-    filter: .running)
+    mode: .silentAllow, filter: .running)
+}
+
+/// The audit log the two commits leave, in the order of recording.
+private let expectedAuditAfterBothCommits = firstCommit.appendedAudit + secondCommit().appendedAudit
+
+/// Every audit entry `store` holds, oldest first.
+private func auditLog(of store: SQLitePolicyStore) throws -> [AuditEntry] {
+  Array(try store.audit(matching: AuditQuery(), limit: AuditQuery.maximumLimit).entries.reversed())
 }
 
 private func path(in directory: URL) -> String {
@@ -136,14 +143,17 @@ private func path(in directory: URL) -> String {
     do {
       let store = SQLitePolicyStore(at: path(in: directory))
       #expect(try store.load() == StoredPolicy())
+      #expect(try auditLog(of: store).isEmpty)
       try store.commit(firstCommit)
       try store.commit(secondCommit())
       #expect(try store.load() == expectedAfterBothCommits())
+      #expect(try auditLog(of: store) == expectedAuditAfterBothCommits)
     }
     let reopened = SQLitePolicyStore(at: path(in: directory))
     let loaded = try reopened.load()
     #expect(loaded == expectedAfterBothCommits())
     #expect(try reopened.load() == loaded, "a second load gave another order")
+    #expect(try auditLog(of: reopened) == expectedAuditAfterBothCommits)
   }
 }
 
@@ -165,6 +175,7 @@ func aFailingCommitKeepsNothing(name: String, failing: PolicyCommit) throws {
     let store = SQLitePolicyStore(at: path(in: directory))
     try store.commit(firstCommit)
     let before = try store.load()
+    let auditBefore = try auditLog(of: store)
     var commit = secondCommit()
     commit.removedRuleIDs += failing.removedRuleIDs
     commit.updatedRules += failing.updatedRules
@@ -173,10 +184,12 @@ func aFailingCommitKeepsNothing(name: String, failing: PolicyCommit) throws {
     commit.appendedAudit += failing.appendedAudit
     #expect(throws: (any Error).self) { try store.commit(commit) }
     #expect(try store.load() == before)
+    #expect(try auditLog(of: store) == auditBefore)
     #expect(try SQLitePolicyStore(at: path(in: directory)).load() == before)
     // The connection is usable again.
     try store.commit(secondCommit())
     #expect(try store.load() == expectedAfterBothCommits())
+    #expect(try auditLog(of: store) == expectedAuditAfterBothCommits)
   }
 }
 
