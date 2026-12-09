@@ -90,3 +90,52 @@ func snapshotBoundaries(_ test: SnapshotCase) {
   #expect(snapshot.generation == 7)
   #expect(snapshot.evaluate(browsing, at: now) == test.expected)
 }
+
+/// One connection covered by rules that lose on different steps, and by rules that are not in
+/// force for each reason, explained in full.
+@Test func explanationNamesEveryRuleThatCoversTheConnection() {
+  let winner = rule(remote: .domain("example.com"), action: .deny, priority: .high)
+  let lowPriority = rule(remote: .host("api.example.com"), action: .allow)
+  let broader = rule(remote: .any, action: .deny, priority: .high)
+  let unrelated = rule(remote: .host("other.example.org"), action: .allow, priority: .high)
+  let switchedOff = rule(remote: .host("api.example.com"), action: .allow, enabled: false)
+  let home = rule(remote: .domain("example.com"), action: .allow, profile: "Home")
+  let ended = rule(remote: .any, action: .allow, lifetime: .until(now))
+  let snapshot = PolicySnapshot(
+    rules: [lowPriority, ended, unrelated, broader, home, winner, switchedOff],
+    activeProfile: "Work", mode: .alert, filter: .running, generation: 7)
+
+  let explanation = snapshot.explain(browsing, at: now)
+
+  #expect(explanation.evaluation == snapshot.evaluate(browsing, at: now))
+  #expect(explanation.evaluation.verdict == .deny)
+  #expect(
+    explanation.evaluation.reason
+      == .rule(.won(winner.entry, runnerUp: broader.entry, decidedBy: .remoteKind)))
+  #expect(explanation.outranked.map(\.entry) == [broader.entry, lowPriority.entry])
+  #expect(explanation.outranked.map(\.lostOn) == [.remoteKind, .priority])
+  #expect(explanation.inactive.map(\.entry) == [switchedOff.entry, home.entry, ended.entry])
+  #expect(explanation.inactive.map(\.reason) == [.disabled, .otherProfile, .expired])
+}
+
+@Test func explanationWithoutAWinningRule() {
+  let switchedOff = rule(action: .deny, enabled: false)
+  let byMode = PolicySnapshot(
+    rules: [switchedOff], activeProfile: nil, mode: .silentAllow, filter: .running,
+    generation: 1
+  ).explain(browsing, at: now)
+  #expect(byMode.evaluation.reason == .noRule(.silentAllow))
+  #expect(byMode.outranked.isEmpty)
+  #expect(byMode.inactive.map(\.entry) == [switchedOff.entry])
+
+  // While the filter is off or paused no rule is consulted, so none is listed.
+  for filter in [FilterState.off, .paused(until: now + 60)] {
+    let explanation = PolicySnapshot(
+      rules: [switchedOff, denyAll], activeProfile: nil, mode: .alert, filter: filter,
+      generation: 1
+    ).explain(browsing, at: now)
+    #expect(explanation.evaluation.verdict == .allow)
+    #expect(explanation.outranked.isEmpty)
+    #expect(explanation.inactive.isEmpty)
+  }
+}

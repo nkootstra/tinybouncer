@@ -59,7 +59,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `TinyBouncerCoreTests`
 - Rule encoding: `TinyBouncerCore/Rule.swift`, `RuleCoding.swift` →
   `TinyBouncerCoreTests/RuleCodingTests.swift`
-- Verdict, expiry, modes: `TinyBouncerCore/PolicySnapshot.swift` →
+- Verdict and its explanation, expiry, modes: `TinyBouncerCore/PolicySnapshot.swift` →
   `TinyBouncerCoreTests/SnapshotTests.swift`, `OrderIndependenceTests.swift`
 - Roles and each call's minimum role: `ControlAPI/CallerRole.swift`, `ControlRequest.swift` →
   `ControlAPITests/CallerRoleTests.swift`
