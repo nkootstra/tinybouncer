@@ -72,8 +72,13 @@ no system extension, and the parts marked "planned" do not exist.
   executable (`Sources/tinybouncer-mcp`) and `tinybouncer mcp` serve it over stdio with
   `ControlClient.system()`; `tinybouncer-demo mcp` serves it with the fake's `.mcp` client and
   instructions that tell the agent every value is fictional demo data. It always runs as `agent`. Standard output carries only MCP messages.
-- Planned, in the same Swift package: Identity (maps a flow to a code identity) and Store (SQLite
-  for rules, proposals, audit log and history).
+- TinyBouncerStore (`Sources/TinyBouncerStore`): the database layer over the operating system's
+  SQLite (`CSQLite`, a system library, and `CSQLiteShim`, a C shim for `sqlite3_db_config`, which
+  Swift cannot call as it is variadic). No third-party code; SQLite is never vendored, and Linux
+  needs `libsqlite3-dev`. So far it only reports the linked SQLite's version. Nothing uses it yet,
+  and the clients may never link it. Builds on macOS and Linux.
+- Planned, in the same Swift package: Identity (maps a flow to a code identity), and in the store
+  the tables for rules, proposals, audit log and history.
 - Planned, as app bundles: the system extension that hosts the filter and serves the Control API,
   an installer app and a menu-bar app for alerts and proposal approvals.
 
@@ -83,7 +88,7 @@ no system extension, and the parts marked "planned" do not exist.
   tests. CI runs the same command.
 - `make shipping`: `Scripts/check-shipping-dependencies.sh` reads `swift package describe --type
   json` and fails if `tinybouncer` or `tinybouncer-mcp` depends, directly or not, on
-  FakeExtension or TinyBouncerService.
+  FakeExtension, TinyBouncerService or TinyBouncerStore.
 - `make format`: apply swift-format.
 - `make schema`: regenerate `Schemas/control-api.schema.json` and
   `Schemas/tinybouncer-rules.schema.json` after changing the Control API, the rule types or the
