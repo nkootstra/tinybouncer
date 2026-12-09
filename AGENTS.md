@@ -83,7 +83,8 @@ no system extension, and the parts marked "planned" do not exist.
   attacker-controlled strings (hostnames, process paths, notes) before the clients show them as
   text. Swift standard library only.
 - TinyBouncerMCP (`Sources/TinyBouncerMCP`): the MCP server. Each tool is a `ToolDefinition`, a
-  plain value wrapping exactly one Control API call; `MCPServer.swift` is the only file that
+  plain value wrapping exactly one Control API call, whose arguments are that call's parameters
+  read by the Control API's own strict decoders; `MCPServer.swift` is the only file that
   imports the MCP Swift SDK (pinned to 0.12.1; its 1.0 changes the API). The `tinybouncer-mcp`
   executable (`Sources/tinybouncer-mcp`) and `tinybouncer mcp` serve it over stdio with
   `ControlClient.system()`; `tinybouncer-demo mcp` serves it with the fake's `.mcp` client and
@@ -224,8 +225,13 @@ no system extension, and the parts marked "planned" do not exist.
   version and instructions, tool results (structured data plus escaped text) and how Control API
   errors become tool errors: `Sources/TinyBouncerMCP`, guarded by `Tests/MCPContractTests`, which
   connect a real SDK client in-process. `tools/list` is pinned by
-  `Tests/MCPContractTests/Golden/tools-list.json`; the output schema of `get_status` comes from
-  `statusSchema()` in `Sources/ControlAPISchema/ControlAPISchema.swift`
+  `Tests/MCPContractTests/Golden/tools-list.json` (rewrite it with `TINYBOUNCER_WRITE_GOLDEN=1
+  swift test --filter toolListMatchesTheGolden` and review the diff). A tool's input schema is
+  `parametersSchema(of:descriptions:)` and its output schema `answerSchema(of:)`, both in
+  `Sources/ControlAPISchema/CallSchemas.swift` and built from the Control API schema's
+  definitions; `everyToolMakesExactlyItsOneCall` fails for a tool without a sample call, and
+  checks each sends one request of its call with results its output schema accepts. The tests
+  validate with `Tests/SchemaValidation`, the validator `Tests/ControlAPITests` uses too
 - Store hardening, opening and migrations: `Sources/TinyBouncerStore`, guarded by
   `Tests/TinyBouncerStoreTests`. Every connection setting and its read-back is in
   `StoreDatabase.harden` and `applyDurability` (`HardeningTests.swift`); file modes, the backup

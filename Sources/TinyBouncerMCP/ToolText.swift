@@ -1,0 +1,181 @@
+import ControlAPI
+import Foundation
+import TinyBouncerClient
+import TinyBouncerCore
+import UntrustedText
+
+/// The text part of tool results, for clients that read only text. Every value a caller or a
+/// rule's author chose is escaped and cut short here; the structured part keeps it whole.
+enum ToolText {
+  /// The most items a list shows as text, so a large rule set or audit log cannot fill the
+  /// agent's context. The structured content holds all of them.
+  static let listLimit = 50
+  /// The most Unicode scalars a field of a single rule or proposal shows, such as its notes.
+  static let fieldLimit = 300
+
+  /// A table of `items` under `header`, at most `listLimit` rows, saying how many of how many it
+  /// shows when it shows fewer than all.
+  static func list<Item>(
+    _ items: [Item], noun: String, header: [String],
+    row: (Item) -> [String]
+  ) -> String {
+    guard !items.isEmpty else { return "No \(noun).\n" }
+    let shown = items.prefix(listLimit)
+    var text = TerminalText.table([header] + shown.map(row))
+    if shown.count < items.count {
+      text +=
+        "Showing \(shown.count) of \(items.count) \(noun); the structured content has "
+        + "all of them.\n"
+    }
+    return text
+  }
+
+  /// One label and value per line, the values escaped and cut at `fieldLimit`.
+  static func fields(_ fields: [(label: String, value: String)]) -> String {
+    let width = fields.map(\.label.count).max() ?? 0
+    return fields.map { label, value in
+      label + String(repeating: " ", count: width - label.count + 2)
+        + TerminalText.sanitized(value, limit: fieldLimit) + "\n"
+    }.joined()
+  }
+
+  static let ruleHeader = [
+    "ID", "REV", "ACTION", "PRIORITY", "STATE", "PROCESS", "REMOTE", "TRAFFIC", "ORIGIN", "NOTES",
+  ]
+
+  /// A rule as a row under `ruleHeader`.
+  static func row(_ rule: Rule) -> [String] {
+    let definition = rule.definition
+    return [
+      rule.id.uuidString, String(rule.revision), definition.action.rawValue,
+      definition.priority.rawValue, rule.enabled ? "enabled" : "disabled", process(of: definition),
+      remote(definition.remote), traffic(of: definition), rule.origin.rawValue, rule.notes,
+    ]
+  }
+
+  static func fields(of rule: Rule) -> String {
+    let definition = rule.definition
+    return fields(
+      [
+        ("ID", rule.id.uuidString), ("Revision", String(rule.revision)),
+        ("Action", definition.action.rawValue), ("Priority", definition.priority.rawValue),
+        ("State", rule.enabled ? "enabled" : "disabled"),
+        ("Process", process(of: definition)), ("Owner", definition.owner.rawValue),
+        ("Remote", remote(definition.remote)), ("Traffic", traffic(of: definition)),
+        ("Lifetime", lifetime(rule.lifetime)), ("Profile", rule.profile ?? "every profile"),
+        ("Origin", rule.origin.rawValue), ("Created by", rule.createdBy),
+        ("Created at", rule.createdAt.formatted(.iso8601)), ("Notes", rule.notes),
+      ])
+  }
+
+  static let proposalHeader = ["ID", "STATUS", "REQUESTED BY", "EXPIRES", "CHANGES", "RATIONALE"]
+
+  /// A proposal as a row under `proposalHeader`.
+  static func row(_ proposal: Proposal) -> [String] {
+    [
+      proposal.id.uuidString, proposal.status.shown(\.rawValue), proposal.requestedBy,
+      proposal.expiresAt.formatted(.iso8601),
+      proposal.changes.map(summary(of:)).joined(separator: "; "), proposal.rationale,
+    ]
+  }
+
+  static func fields(of proposal: Proposal) -> String {
+    var fields: [(label: String, value: String)] = [
+      ("ID", proposal.id.uuidString), ("Status", proposal.status.shown(\.rawValue)),
+      ("Requested by", proposal.requestedBy),
+      ("Created at", proposal.createdAt.formatted(.iso8601)),
+      ("Expires at", proposal.expiresAt.formatted(.iso8601)),
+    ]
+    if let resolvedBy = proposal.resolvedBy { fields.append(("Resolved by", resolvedBy)) }
+    if let resolvedAt = proposal.resolvedAt {
+      fields.append(("Resolved at", resolvedAt.formatted(.iso8601)))
+    }
+    fields.append(("Rationale", proposal.rationale))
+    for (index, change) in proposal.changes.enumerated() {
+      fields.append(("Change \(index + 1)", summary(of: change)))
+    }
+    return Self.fields(fields)
+  }
+
+  static let auditHeader = [
+    "AT", "ACTION", "RESULT", "ACTOR", "ROLE", "CLAIMED CLIENT", "RULE", "PROPOSAL",
+  ]
+
+  /// An audit entry as a row under `auditHeader`.
+  static func row(_ entry: AuditEntry) -> [String] {
+    let identity = entry.actor.identity
+    return [
+      entry.at.formatted(.iso8601), entry.action.shown(\.rawValue), entry.result.shown(\.rawValue),
+      "\(identity.name) (\(identity.kind.shown(\.rawValue)))",
+      entry.actor.role?.shown(\.rawValue) ?? "",
+      entry.actor.claimedClient.map { "\($0.name) \($0.version)" } ?? "",
+      entry.ruleID?.uuidString ?? "", entry.proposalID?.uuidString ?? "",
+    ]
+  }
+
+  /// One change of a proposal in a few words; a change this version cannot read is marked
+  /// unknown, with its JSON.
+  static func summary(of change: Open<PolicyChange>) -> String {
+    change.shown { change in
+      switch change {
+      case .addRule(let rule):
+        let definition = rule.definition
+        return "add \(definition.action.rawValue) \(process(of: definition)) to "
+          + "\(remote(definition.remote)) \(traffic(of: definition))"
+      case .removeRule(let id, let ifRevision):
+        return "remove rule \(id.uuidString) at revision \(ifRevision)"
+      case .updateRule(let id, let ifRevision, let set):
+        let keys = [
+          set.definition.map { _ in "definition" }, set.lifetime.map { _ in "lifetime" },
+          set.enabled.map { "enabled \($0)" }, set.notes.map { _ in "notes" },
+        ].compactMap(\.self)
+        return "update rule \(id.uuidString) at revision \(ifRevision): set "
+          + keys.joined(separator: ", ")
+      }
+    }
+  }
+
+  /// Protocol, direction and ports, such as `tcp out 443` or `any in+out any`.
+  static func traffic(of definition: RuleDefinition) -> String {
+    let direction =
+      switch definition.direction {
+      case .outgoing: "out"
+      case .incoming: "in"
+      case .both: "in+out"
+      }
+    let ports = definition.ports.ranges.map { $0.map(\.description).joined(separator: ",") }
+    return "\(definition.protocol.rawValue) \(direction) \(ports ?? "any")"
+  }
+
+  static func process(of definition: RuleDefinition) -> String {
+    guard let via = definition.via else { return name(of: definition.process) }
+    return "\(name(of: definition.process)) via \(name(of: via))"
+  }
+
+  private static func name(of process: ProcessMatch) -> String {
+    switch process {
+    case .any: "any process"
+    case .codeID(let codeID): codeID
+    case .path(let path): path
+    }
+  }
+
+  static func remote(_ remote: RemoteMatch) -> String {
+    switch remote {
+    case .any: "anywhere"
+    case .localNetwork: "local network"
+    case .host(let host): host.text
+    case .domain(let domain): "domain \(domain.text)"
+    case .ip(let range): range.description
+    }
+  }
+
+  private static func lifetime(_ lifetime: RuleLifetime) -> String {
+    switch lifetime {
+    case .forever: "forever"
+    case .untilQuit: "until the app quits"
+    case .untilLogout: "until logout"
+    case .until(let date): "until \(date.formatted(.iso8601))"
+    }
+  }
+}
