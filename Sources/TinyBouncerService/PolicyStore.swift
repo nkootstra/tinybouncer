@@ -1,0 +1,149 @@
+import ControlAPI
+import Foundation
+import TinyBouncerCore
+
+/// Where the policy service keeps what must survive a restart: the rules, the proposals and the
+/// audit log.
+///
+/// The service loads it once when it starts and then commits what each request changed before it
+/// answers, so what it holds in memory is always what the store holds. Implementations need not be
+/// `Sendable`: the service takes the store as `sending` and calls it only from its own isolation.
+public protocol PolicyStore {
+  /// The most audit entries the store keeps, dropping the oldest past it; nil when it keeps every
+  /// one. The service drops the same entries from what it holds, so the two never disagree.
+  var auditCapacity: Int? { get }
+
+  /// Everything the store holds, or why it cannot be read. A store refuses the whole load rather
+  /// than leave out what it cannot read: a missing deny rule would let its traffic through.
+  func load() throws(PolicyStoreIssue) -> StoredPolicy
+
+  /// Keeps everything `commit` describes, or, when it throws, nothing of it.
+  func commit(_ commit: PolicyCommit) throws
+}
+
+/// What a store holds: the rules, the proposals, resolved and expired ones included, and the audit
+/// log, oldest first.
+public struct StoredPolicy: Hashable, Sendable {
+  public var rules: [Rule]
+  public var proposals: [ProposalRecord]
+  public var audit: [AuditEntry]
+
+  public init(rules: [Rule] = [], proposals: [ProposalRecord] = [], audit: [AuditEntry] = []) {
+    self.rules = rules
+    self.proposals = proposals
+    self.audit = audit
+  }
+}
+
+/// Everything one request changed, which a store keeps all of or none of.
+///
+/// A proposal is never removed: once resolved or expired it stays, as history. The audit log is
+/// only appended to.
+public struct PolicyCommit: Hashable, Sendable {
+  /// Rules with ids the store does not hold yet.
+  public var addedRules: [Rule] = []
+  /// Rules that replace the ones with the same id.
+  public var updatedRules: [Rule] = []
+  /// The ids of rules to remove.
+  public var removedRuleIDs: [UUID] = []
+  /// Proposals with ids the store does not hold yet.
+  public var addedProposals: [ProposalRecord] = []
+  /// Proposals that replace the ones with the same id, such as one approved or expired.
+  public var updatedProposals: [ProposalRecord] = []
+  /// Audit entries to append, oldest first.
+  public var appendedAudit: [AuditEntry] = []
+
+  public init(
+    addedRules: [Rule] = [], updatedRules: [Rule] = [], removedRuleIDs: [UUID] = [],
+    addedProposals: [ProposalRecord] = [], updatedProposals: [ProposalRecord] = [],
+    appendedAudit: [AuditEntry] = []
+  ) {
+    self.addedRules = addedRules
+    self.updatedRules = updatedRules
+    self.removedRuleIDs = removedRuleIDs
+    self.addedProposals = addedProposals
+    self.updatedProposals = updatedProposals
+    self.appendedAudit = appendedAudit
+  }
+
+  /// Nothing changed, so there is nothing to commit.
+  public var isEmpty: Bool {
+    addedRules.isEmpty && updatedRules.isEmpty && removedRuleIDs.isEmpty
+      && addedProposals.isEmpty && updatedProposals.isEmpty && appendedAudit.isEmpty
+  }
+}
+
+/// Why a store cannot be loaded.
+public enum PolicyStoreIssue: Error, Hashable, Sendable {
+  /// The file belongs to something else.
+  case notOurs
+  /// The file was written by a newer release, at schema `version`.
+  case newer(version: Int)
+  /// The file cannot be read, or holds something this release cannot read. `reason` names the
+  /// place, such as a table and id, and may quote the file, so it is untrusted.
+  case unreadable(reason: String)
+}
+
+/// A store in memory, gone with the process: what tests and the fake extension use. Keeps at most
+/// `maximumAuditEntries` audit entries, dropping the oldest.
+public final class InMemoryPolicyStore: PolicyStore {
+  /// The most audit entries the store keeps.
+  public static let maximumAuditEntries = 10_000
+
+  private var stored: StoredPolicy
+
+  public init(_ stored: StoredPolicy = StoredPolicy()) {
+    self.stored = stored
+    self.stored.audit = Array(stored.audit.suffix(Self.maximumAuditEntries))
+  }
+
+  public var auditCapacity: Int? { Self.maximumAuditEntries }
+
+  public func load() -> StoredPolicy {
+    stored
+  }
+
+  /// Throws `InMemoryPolicyStore.Mismatch`, keeping nothing, when the commit adds what is there
+  /// or changes what is not.
+  public func commit(_ commit: PolicyCommit) throws {
+    // Everything that can throw comes first; the audit log is appended to in place.
+    let rules = try Self.applying(
+      added: commit.addedRules, updated: commit.updatedRules, removed: commit.removedRuleIDs,
+      to: stored.rules)
+    let proposals = try Self.applying(
+      added: commit.addedProposals, updated: commit.updatedProposals, removed: [],
+      to: stored.proposals)
+    stored.rules = rules
+    stored.proposals = proposals
+    stored.audit.append(contentsOf: commit.appendedAudit)
+    if stored.audit.count > Self.maximumAuditEntries {
+      stored.audit.removeFirst(stored.audit.count - Self.maximumAuditEntries)
+    }
+  }
+
+  /// A commit that does not fit what the store holds.
+  public struct Mismatch: Error, Hashable, Sendable {
+    public let id: UUID
+  }
+
+  private static func applying<Item: Identifiable<UUID>>(
+    added: [Item], updated: [Item], removed: [UUID], to items: [Item]
+  ) throws -> [Item] {
+    var items = items
+    for id in removed {
+      guard let index = items.firstIndex(where: { $0.id == id }) else { throw Mismatch(id: id) }
+      items.remove(at: index)
+    }
+    for item in updated {
+      guard let index = items.firstIndex(where: { $0.id == item.id }) else {
+        throw Mismatch(id: item.id)
+      }
+      items[index] = item
+    }
+    for item in added {
+      guard !items.contains(where: { $0.id == item.id }) else { throw Mismatch(id: item.id) }
+      items.append(item)
+    }
+    return items
+  }
+}
