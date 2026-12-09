@@ -53,6 +53,9 @@ final class TestIDs: Sendable {
 /// A service with a test clock and ids, and requests sent to it as encoded envelopes, the way a
 /// client sends them.
 struct ServiceUnderTest {
+  /// The session of what the service does on its own.
+  static let serviceSession = UUID(uuidString: "00000000-0000-4000-8000-0000000000BB")!
+
   let clock = TestClock()
   let ids = TestIDs()
   let service: PolicyService
@@ -64,14 +67,21 @@ struct ServiceUnderTest {
       state: PolicyState(
         rules: rules, proposals: proposals, filter: .running, mode: .alert,
         extensionHealth: .healthy, productVersion: "0.1.0"),
-      now: { clock.now }, newID: { ids.next() })
+      now: { clock.now }, newID: { ids.next() }, serviceSession: Self.serviceSession)
   }
 
-  func send(_ request: ControlRequest, as caller: Caller) async throws -> Result<
-    ControlResponse, ControlError
-  > {
-    let reply = await service.handle(
-      try JSONEncoder().encode(RequestEnvelope(request)), caller: caller)
+  /// The encoded answer to `request` from `caller`, sent claiming to be `client`.
+  func reply(to request: ControlRequest, as caller: Caller, claiming client: ClaimedClient? = nil)
+    async throws -> Data
+  {
+    await service.handle(
+      try JSONEncoder().encode(RequestEnvelope(request, client: client)), caller: caller)
+  }
+
+  func send(
+    _ request: ControlRequest, as caller: Caller, claiming client: ClaimedClient? = nil
+  ) async throws -> Result<ControlResponse, ControlError> {
+    let reply = try await reply(to: request, as: caller, claiming: client)
     return try JSONDecoder().decode(ResponseEnvelope.self, from: reply).result
   }
 
@@ -85,5 +95,15 @@ struct ServiceUnderTest {
     guard case .success(.rules(let rules)) = try await send(.listRules(RuleQuery()), as: .reader)
     else { throw ControlError.undecodableAnswer }
     return rules
+  }
+}
+
+/// The session of every caller a test makes by name, unless it names another.
+let testSession = UUID(uuidString: "00000000-0000-4000-8000-0000000000AA")!
+
+extension Caller {
+  /// A caller the host verified only by kind, name and session, as most tests need.
+  init(role: CallerRole, name: String, session: UUID = testSession) {
+    self.init(role: role, identity: CallerIdentity(kind: .cli, name: name, session: session))
   }
 }

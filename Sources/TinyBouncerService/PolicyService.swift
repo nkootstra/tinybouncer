@@ -11,6 +11,9 @@ public actor PolicyService {
   /// smaller; the cap keeps a hostile caller from making the service parse megabytes.
   public static let maximumRequestSize = 64 * 1024
 
+  /// The session the service records what it does on its own in, such as expiring a proposal:
+  /// one per service, so its own entries group together as one connection's do.
+  public nonisolated let serviceSession: UUID
   private var state: PolicyState
   private let now: @Sendable () -> Date
   private let newID: @Sendable () -> UUID
@@ -18,19 +21,23 @@ public actor PolicyService {
   /// - Parameters:
   ///   - now: The clock the service dates what it makes by. Tests pass a fixed one.
   ///   - newID: Where the ids of what the service makes come from. Tests pass a counter.
+  ///   - serviceSession: The `session` of the service's own audit entries.
   public init(
     state: PolicyState,
     now: @escaping @Sendable () -> Date = { Date() },
-    newID: @escaping @Sendable () -> UUID = { UUID() }
+    newID: @escaping @Sendable () -> UUID = { UUID() },
+    serviceSession: UUID = UUID()
   ) {
     self.state = state
     self.now = now
     self.newID = newID
+    self.serviceSession = serviceSession
   }
 
   /// Answers one encoded `RequestEnvelope` from `caller` with an encoded `ResponseEnvelope`.
   ///
-  /// Never throws: oversized or unreadable input becomes `invalidRequest`, another API version
+  /// What the envelope's `client` claims is recorded in the audit log beside `caller` and used for
+  /// nothing else: not the role, the gate or any cap. Never throws: oversized or unreadable input becomes `invalidRequest`, another API version
   /// becomes `unsupportedVersion`, a call this version does not know becomes `unsupportedCall`,
   /// and a request above the caller's role becomes `notPermitted` before the service looks at its
   /// parameters.
@@ -43,9 +50,9 @@ public actor PolicyService {
       return .failure(
         .invalidRequest(reason: "The request is larger than \(Self.maximumRequestSize) bytes"))
     }
-    let request: ControlRequest
+    let envelope: RequestEnvelope
     do {
-      request = try JSONDecoder().decode(RequestEnvelope.self, from: bytes).request
+      envelope = try JSONDecoder().decode(RequestEnvelope.self, from: bytes)
     } catch let error as ControlError {
       return .failure(error)
     } catch {
@@ -53,20 +60,21 @@ public actor PolicyService {
       return .failure(
         .invalidRequest(reason: "The request is not a valid Control API request envelope"))
     }
+    let request = envelope.request
     guard request.isPermitted(role: caller.role) else {
       return .failure(.notPermitted(requiredRole: .known(request.minimumRole)))
     }
     // One reading of the clock per request, so everything it makes or expires agrees on the time.
     let now = now()
-    state.expireProposals(at: now, newID: newID)
-    return answer(request, from: caller, at: now)
+    state.expireProposals(at: now, serviceSession: serviceSession, newID: newID)
+    return answer(request, from: caller, claiming: envelope.client, at: now)
   }
 
   // No default case: a new call does not compile until it is answered here, which is what keeps
   // `getCapabilities` truthful.
-  private func answer(_ request: ControlRequest, from caller: Caller, at now: Date) -> Result<
-    ControlResponse, ControlError
-  > {
+  private func answer(
+    _ request: ControlRequest, from caller: Caller, claiming client: ClaimedClient?, at now: Date
+  ) -> Result<ControlResponse, ControlError> {
     switch request {
     case .getStatus:
       .success(
@@ -85,17 +93,17 @@ public actor PolicyService {
     case .addRule(let rule, let rationale, let dryRun):
       write(
         .addRule(rule), notes: rule.notes, rationale: rationale, dryRun: dryRun, from: caller,
-        at: now
+        claiming: client, at: now
       ).map(ControlResponse.change)
     case .removeRule(let id, let ifRevision, let rationale, let dryRun):
       write(
         .removeRule(id: id, ifRevision: ifRevision), notes: nil, rationale: rationale,
-        dryRun: dryRun, from: caller, at: now
+        dryRun: dryRun, from: caller, claiming: client, at: now
       ).map(ControlResponse.change)
     case .updateRule(let id, let ifRevision, let set, let rationale, let dryRun):
       write(
         .updateRule(id: id, ifRevision: ifRevision, set: set), notes: set.notes,
-        rationale: rationale, dryRun: dryRun, from: caller, at: now
+        rationale: rationale, dryRun: dryRun, from: caller, claiming: client, at: now
       ).map(ControlResponse.change)
     case .listProposals(let query):
       .success(
@@ -105,9 +113,11 @@ public actor PolicyService {
       state.proposals.first { $0.id == id }.map { .success(.proposal($0.proposal)) }
         ?? .failure(.notFound)
     case .approveProposal(let id):
-      resolveProposal(id, approve: true, by: caller, at: now).map(ControlResponse.resolution)
+      resolveProposal(id, approve: true, by: caller, claiming: client, at: now).map(
+        ControlResponse.resolution)
     case .rejectProposal(let id):
-      resolveProposal(id, approve: false, by: caller, at: now).map(ControlResponse.resolution)
+      resolveProposal(id, approve: false, by: caller, claiming: client, at: now).map(
+        ControlResponse.resolution)
     case .listAudit(let query):
       listAudit(query)
     }
@@ -118,9 +128,9 @@ public actor PolicyService {
   /// or none: one that cannot be made, such as a rule that exists by now, fails the approval with
   /// its error and leaves the proposal pending, for a person to reject. So does a change to a rule
   /// that was removed or changed since it was proposed: `notFound` or `revisionConflict`.
-  private func resolveProposal(_ id: UUID, approve: Bool, by caller: Caller, at now: Date)
-    -> Result<ProposalResolution, ControlError>
-  {
+  private func resolveProposal(
+    _ id: UUID, approve: Bool, by caller: Caller, claiming client: ClaimedClient?, at now: Date
+  ) -> Result<ProposalResolution, ControlError> {
     guard let record = state.proposals.first(where: { $0.id == id }) else {
       return .failure(.notFound)
     }
@@ -129,7 +139,8 @@ public actor PolicyService {
     }
     do {
       guard approve else {
-        return .success(try state.reject(id, by: caller, at: now, newID: newID))
+        return .success(
+          try state.reject(id, by: caller, claiming: client, at: now, newID: newID))
       }
       var authorized: [AuthorizedChange] = []
       for change in record.changes {
@@ -141,7 +152,8 @@ public actor PolicyService {
         }
       }
       return .success(
-        try state.approve(id, authorized: authorized, by: caller, at: now, newID: newID))
+        try state.approve(
+          id, authorized: authorized, by: caller, claiming: client, at: now, newID: newID))
     } catch {
       return .failure(error)
     }
@@ -153,7 +165,7 @@ public actor PolicyService {
   /// impossible (`PolicyState.check`), then the gate, then the cap on pending proposals.
   private func write(
     _ change: PolicyChange, notes: String?, rationale: String, dryRun: Bool, from caller: Caller,
-    at now: Date
+    claiming client: ClaimedClient?, at now: Date
   ) -> Result<ChangeOutcome, ControlError> {
     if let refusal = notes.flatMap({
       Self.refusal(ofLength: $0, "notes", atMost: NewRule.maximumNotesLength)
@@ -171,13 +183,16 @@ public actor PolicyService {
     case .refuse(let role):
       // Unreachable while every write needs agent and the gate refuses only below it; recorded,
       // as every refusal of the gate is, should that change.
-      if !dryRun { state.recordRefusal(of: change, by: caller, at: now, newID: newID) }
+      if !dryRun {
+        state.recordRefusal(of: change, by: caller, claiming: client, at: now, newID: newID)
+      }
       return .failure(.notPermitted(requiredRole: .known(role)))
     case .apply(let authorized):
       if dryRun { return .success(.wouldApply(effect(of: change, on: state))) }
       do {
         // One change acts on exactly one rule; answering beats crashing if that ever changes.
-        let applied = try state.apply([authorized], by: caller, at: now, newID: newID)
+        let applied = try state.apply(
+          [authorized], by: caller, claiming: client, at: now, newID: newID)
         guard let rule = applied.rules.first, let auditID = applied.auditIDs.first else {
           return .failure(.unavailable)
         }
@@ -191,7 +206,8 @@ public actor PolicyService {
         return .failure(.tooManyProposals)
       }
       if dryRun { return .success(.wouldPropose(effect(of: change, on: state))) }
-      let filed = state.file(change, rationale: rationale, by: caller, at: now, newID: newID)
+      let filed = state.file(
+        change, rationale: rationale, by: caller, claiming: client, at: now, newID: newID)
       return .success(.proposed(filed.proposal.proposal, auditID: filed.auditID))
     }
   }
@@ -209,7 +225,8 @@ public actor PolicyService {
         Array(
           state.audit.reversed().lazy.filter { entry in
             (query.since.map { entry.at >= $0 } ?? true)
-              && (query.actor.map { entry.actor == $0 } ?? true)
+              && (query.actor.map { entry.actor.identity.name == $0 } ?? true)
+              && (query.session.map { entry.actor.identity.session == $0 } ?? true)
           }.prefix(limit))))
   }
 

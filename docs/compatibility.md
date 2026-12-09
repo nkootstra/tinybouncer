@@ -14,8 +14,13 @@ less than its sender meant.
 - An unknown field, or an unknown value in a known field, is `invalidRequest`. So is an explicit
   `null` for a field that may be left out, such as `query` or a criterion in it: leaving the field
   out is the only way to say it is not set. A `listProposals` query names only statuses this
-  version knows. A `listAudit` query names only `since`, `actor` and `limit`, and a limit outside
-  1 to 1,000 is `invalidRequest`.
+  version knows. A `listAudit` query names only `since`, `actor`, `session` and `limit`, and a
+  limit outside 1 to 1,000 is `invalidRequest`.
+- The envelope's optional `client` names only `name` and `version`, each at most 100 Unicode
+  scalars. An unknown key, a `null` or a missing field is `invalidRequest`, and so is a longer
+  value: this one is checked with the envelope, before the caller's role, unlike the caps on
+  `notes` and `rationale`. The call name is still read first, so an unknown call with a bad
+  `client` is `unsupportedCall`.
 - An unknown call is `{"code": "unsupportedCall", "call": "…"}`, with the name cut to 64 Unicode
   scalars. The service reads the call name before anything else, so an unknown call is never
   reported as a malformed request.
@@ -33,6 +38,9 @@ less than its sender meant.
   as `maxLength`.
 
 Tests: `requestsWithUnknownOrMissingFieldsAreRefused`, `listAuditRefusesWhatItDoesNotKnow`,
+`malformedClaimsAreRefused`, `claimsAreCappedInUnicodeScalars` and
+`anUnknownCallIsUnsupportedWhateverTheClaim` in `EnvelopeTests.swift`,
+`aClaimOverTheCapIsAnInvalidEnvelope` in `ClaimedClientTests.swift`,
 `unknownCallsAreUnsupported`, `addRuleRefusesWhatACallerMayNotSay`,
 `removeRuleRefusesWhatACallerMayNotSay` and `updateRuleRefusesWhatACallerMayNotSay` in
 `RequestCodingTests.swift`; `longTextIsRefusedAtTheCap`
@@ -49,17 +57,19 @@ A client reads an answer from a newer service as far as it can.
 
 - Fields it does not know are ignored: in the response envelope, the response, every error, the
   status, the version, the capabilities, a rule record, the outcome of a change, a proposal, the
-  resolution of one and an audit entry. The `auditID` of an outcome or a resolution is such a
+  resolution of one, an audit entry, its actor, the caller's identity and each part of it, and a
+  recorded claim. The `auditID` of an outcome or a resolution is such a
   field: a client reads an answer without it, from an older service, as it reads one with it.
 - A status's `filter`, `mode` and `extensionHealth`, the `requiredRole` of `notPermitted`, the
   `status` of `notPending`, the `status` and `effect` of a change's outcome, a proposal's
-  `status` and each of its `changes`, and the `role`, `action` and `result` of an audit entry are
+  `status` and each of its `changes`, the `role`, `action` and `result` of an audit entry and
+  the `kind` of a caller's identity are
   `Open` values: a value the client does not know, or a
   known kind of value it cannot read, is kept as `unknown` with the JSON as it came, and is
   written back unchanged.
 - A newer service adds values to `mode`, `extensionHealth`, `requiredRole`, the `status` and
-  `effect` of an outcome, a proposal or `notPending`, and an audit entry's `role`, `action` and
-  `result`; it does not change their type. An unknown
+  `effect` of an outcome, a proposal or `notPending`, an audit entry's `role`, `action` and
+  `result`, and an identity's `kind`; it does not change their type. An unknown
   value there must be a string. A status whose `mode` or `extensionHealth` is a number, object,
   array, boolean or null cannot be read, and the call fails with `undecodableAnswer`; a
   `notPermitted` error whose `requiredRole`, or a `notPending` error whose `status`, is not a
@@ -89,6 +99,35 @@ read is the original or keeps the unknown part;
 `errorsFromANewerServiceAreRead` and
 `capabilitiesIgnoreCallsTheClientDoesNotKnow` in `EnvelopeTests.swift`; `badAnswersSurfaceAsErrors`
 and `newCallsInCapabilitiesAreSkipped` in `ControlClientTests.swift`.
+
+## Verified, observed and claimed: who made a change
+
+An audit entry's `actor` says who made the change in three tiers, each under its own key so that
+nobody mistakes one for another:
+
+- **Verified** by the host that received the request: `identity.kind`, `identity.name` and
+  `identity.session`, always there, and `identity.user` and `identity.code` (the code signature
+  of the calling process), there when the host validated them; and `role`.
+- **Observed** by the host, best effort: everything under `identity.observed`, the executable's
+  path, the process id, the programs that started it (`launchedBy`, nearest first) and whether it
+  has a controlling terminal. The host saw these but cannot prove them: a process id can be
+  reused, a parent can exit or hide behind a double fork, a path can change after the check, and
+  `terminal` does not prove a person is there. Process arguments are never recorded.
+- **Claimed** by the client: `claimedClient`, the `name` and `version` from the request
+  envelope's `client`, such as what an agent's harness told the MCP server in `initialize`. Any
+  caller can claim anything, a role's name or `tinybouncer` included, so the service never uses a
+  claim for a decision: not the role, the write gate, a cap or an audit query by `actor`. It only
+  records it, and leaves the key out when nothing was claimed.
+
+The verified user and code signature and everything observed are filled only once the system
+extension exists, from the connecting process; until then only the fake extension of
+`tinybouncer-demo` fills them, with fictional values. Every string in an identity or a claim may
+come from the caller, so clients escape it before showing it, and the types' descriptions leave
+those strings out.
+
+Tests: `claimedInfoNeverChangesADecision` in `ClaimedClientTests.swift`;
+`everyWriteOutcomeIsRecordedOnce` in `AuditTests.swift`; `descriptionsWithholdCallerStrings` in
+`EnvelopeTests.swift`; `requestsCarryWhatTheHarnessClaimed` in `MCPContractTests.swift`.
 
 ## Rule definitions are strict both ways
 

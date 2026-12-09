@@ -2,6 +2,7 @@ import ControlAPI
 import FakeExtension
 import Foundation
 import MCP
+import Synchronization
 import Testing
 import TinyBouncerClient
 import TinyBouncerMCP
@@ -174,7 +175,9 @@ private let injection =
   + String(repeating: "x", count: 10_000)
 
 private func client(serving state: PolicyState) -> ControlClient {
-  .fake(Caller(role: .agent, name: "test"), state: state)
+  .fake(
+    Caller(role: .agent, identity: CallerIdentity(kind: .mcp, name: "test", session: UUID())),
+    state: state)
 }
 
 private let hostile = client(
@@ -241,4 +244,49 @@ private struct StubTransport: ControlTransport {
   func send(_ request: Data) async throws(ControlError) -> Data {
     try! JSONEncoder().encode(ResponseEnvelope(result))
   }
+}
+
+/// Passes requests on to the fake extension and keeps every request envelope it carried.
+private final class RecordingTransport: ControlTransport {
+  private let inner = InProcessTransport(
+    service: PolicyService(state: .demo), caller: CallerKind.mcp.fakeCaller(session: UUID()))
+  private let sent = Mutex<[Data]>([])
+
+  var envelopes: [RequestEnvelope] {
+    get throws {
+      try sent.withLock { $0 }.map { try JSONDecoder().decode(RequestEnvelope.self, from: $0) }
+    }
+  }
+
+  func send(_ request: Data) async throws(ControlError) -> Data {
+    sent.withLock { $0.append(request) }
+    return try await inner.send(request)
+  }
+}
+
+/// The name and version an agent's harness gives in `initialize` reach the service as the claim
+/// in every request the server sends for it, cut to the cap when longer: a claim the service
+/// records and never acts on.
+@Test(arguments: [
+  ("Example Agent", "4.5.6", "Example Agent"),
+  (
+    String(repeating: "\u{1F6AA}", count: 150), "1.0",
+    String(repeating: "\u{1F6AA}", count: ClaimedClient.maximumLength)
+  ),
+])
+func requestsCarryWhatTheHarnessClaimed(name: String, version: String, claimed: String)
+  async throws
+{
+  let recorder = RecordingTransport()
+  let (agentSide, serverSide) = await InMemoryTransport.createConnectedPair()
+  try await MCPServer(client: ControlClient(transport: recorder), servesDemoData: true)
+    .start(on: serverSide)
+  let agent = Client(name: name, version: version)
+  _ = try await agent.connect(transport: agentSide)
+  let result = try await agent.send(CallTool.request(.init(name: "get_status"))).value
+  #expect(result.isError != true)
+  let envelopes = try recorder.envelopes
+  #expect(!envelopes.isEmpty)
+  #expect(
+    envelopes.allSatisfy { $0.client == ClaimedClient(name: claimed, version: version) })
 }

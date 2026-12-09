@@ -92,21 +92,24 @@ public struct PolicyState: Hashable, Sendable {
     return index
   }
 
-  /// Makes every change, or none, on `actor`'s request: a change that cannot be made, such as one
+  /// Makes every change, or none, on `actor`'s request, recording `client` as what it claimed to
+  /// be: a change that cannot be made, such as one
   /// that would duplicate a rule or names a rule changed meanwhile, throws and leaves the rules
   /// and the audit log as they were. Returns the rule each change acted on, in order: the rule it
   /// added or updated, or the rule as it was removed; and the audit entry recording each. An
   /// update keeps the rule's id, origin, author and date and raises its revision by one. The only
   /// code that changes the rules.
   package mutating func apply(
-    _ changes: [AuthorizedChange], by actor: Caller, at now: Date, newID: () -> UUID
+    _ changes: [AuthorizedChange], by actor: Caller, claiming client: ClaimedClient?, at now: Date,
+    newID: () -> UUID
   ) throws(ControlError) -> (rules: [Rule], auditIDs: [UUID]) {
-    try apply(changes, by: actor, approving: nil, at: now, newID: newID)
+    try apply(
+      changes, by: actor.auditActor(claiming: client), approving: nil, at: now, newID: newID)
   }
 
   /// `apply`, recorded as `approveProposal` of `proposalID` when it is set.
   private mutating func apply(
-    _ changes: [AuthorizedChange], by actor: Caller, approving proposalID: UUID?, at now: Date,
+    _ changes: [AuthorizedChange], by actor: AuditActor, approving proposalID: UUID?, at now: Date,
     newID: () -> UUID
   ) throws(ControlError) -> (rules: [Rule], auditIDs: [UUID]) {
     let made = try making(changes, at: now, newID: newID)
@@ -114,7 +117,7 @@ public struct PolicyState: Hashable, Sendable {
     let auditIDs = made.touched.map { change, before, after in
       record(
         AuditEntry(
-          id: newID(), at: now, actor: actor.name, role: actor.role,
+          id: newID(), at: now, actor: actor,
           action: proposalID == nil ? change.auditAction : .approveProposal, result: .applied,
           ruleID: (after ?? before)?.id, proposalID: proposalID, before: before, after: after))
     }
@@ -157,10 +160,10 @@ public struct PolicyState: Hashable, Sendable {
   }
 
   /// Files `change` as a pending proposal from `requester`, waiting `Proposal.lifetime`, and
-  /// records it.
+  /// records it with `client` as what the requester claimed to be.
   package mutating func file(
-    _ change: PolicyChange, rationale: String, by requester: Caller, at now: Date,
-    newID: () -> UUID
+    _ change: PolicyChange, rationale: String, by requester: Caller,
+    claiming client: ClaimedClient?, at now: Date, newID: () -> UUID
   ) -> (proposal: ProposalRecord, auditID: UUID) {
     let proposal = ProposalRecord(
       id: newID(), changes: [change], rationale: rationale, requester: requester, createdAt: now,
@@ -168,67 +171,73 @@ public struct PolicyState: Hashable, Sendable {
     proposals.append(proposal)
     let auditID = record(
       AuditEntry(
-        id: newID(), at: now, actor: requester.name, role: requester.role,
+        id: newID(), at: now, actor: requester.auditActor(claiming: client),
         action: change.auditAction, result: .proposed, ruleID: change.ruleID,
         proposalID: proposal.id))
     return (proposal, auditID)
   }
 
-  /// Records that the gate refused `caller` the `change`; nothing else changes.
+  /// Records that the gate refused `caller`, which claimed to be `client`, the `change`; nothing
+  /// else changes.
   package mutating func recordRefusal(
-    of change: PolicyChange, by caller: Caller, at now: Date, newID: () -> UUID
+    of change: PolicyChange, by caller: Caller, claiming client: ClaimedClient?, at now: Date,
+    newID: () -> UUID
   ) {
     record(
       AuditEntry(
-        id: newID(), at: now, actor: caller.name, role: caller.role, action: change.auditAction,
-        result: .refused, ruleID: change.ruleID))
+        id: newID(), at: now, actor: caller.auditActor(claiming: client),
+        action: change.auditAction, result: .refused, ruleID: change.ruleID))
   }
 
-  /// Makes every change of the pending proposal `id` on `approver`'s say, marks it approved and
+  /// Makes every change of the pending proposal `id` on the say of `approver`, which claimed to be
+  /// `client`, marks it approved and
   /// records one entry per change, all in one step; or throws, such as `notPending`, and changes
   /// nothing. `authorized` holds its changes as the gate allowed them.
   package mutating func approve(
-    _ id: UUID, authorized: [AuthorizedChange], by approver: Caller, at now: Date,
-    newID: () -> UUID
+    _ id: UUID, authorized: [AuthorizedChange], by approver: Caller,
+    claiming client: ClaimedClient?, at now: Date, newID: () -> UUID
   ) throws(ControlError) -> ProposalResolution {
+    let actor = approver.auditActor(claiming: client)
     let index = try pendingIndex(of: id)
     // Makes every change and records it, or throws having changed nothing; nothing after it can
     // fail, so the proposal is approved in the same step.
-    let applied = try apply(authorized, by: approver, approving: id, at: now, newID: newID)
+    let applied = try apply(authorized, by: actor, approving: id, at: now, newID: newID)
     // A proposal always holds a change; if one ever holds none, its approval is still recorded.
     let auditID =
       applied.auditIDs.first
       ?? record(
         AuditEntry(
-          id: newID(), at: now, actor: approver.name, role: approver.role,
-          action: .approveProposal, result: .applied, proposalID: id))
+          id: newID(), at: now, actor: actor, action: .approveProposal, result: .applied,
+          proposalID: id))
     resolve(index, as: .approved, by: approver, at: now)
     return ProposalResolution(
       proposal: proposals[index].proposal, rules: applied.rules, auditID: auditID)
   }
 
-  /// Closes the pending proposal `id` without changing a rule, and records it.
-  package mutating func reject(_ id: UUID, by person: Caller, at now: Date, newID: () -> UUID)
-    throws(ControlError) -> ProposalResolution
-  {
+  /// Closes the pending proposal `id` without changing a rule, and records it with `client` as
+  /// what `person` claimed to be.
+  package mutating func reject(
+    _ id: UUID, by person: Caller, claiming client: ClaimedClient?, at now: Date,
+    newID: () -> UUID
+  ) throws(ControlError) -> ProposalResolution {
     let index = try pendingIndex(of: id)
     let auditID = record(
       AuditEntry(
-        id: newID(), at: now, actor: person.name, role: person.role, action: .rejectProposal,
-        result: .rejected, proposalID: id))
+        id: newID(), at: now, actor: person.auditActor(claiming: client),
+        action: .rejectProposal, result: .rejected, proposalID: id))
     resolve(index, as: .rejected, by: person, at: now)
     return ProposalResolution(proposal: proposals[index].proposal, rules: [], auditID: auditID)
   }
 
   /// Marks every pending proposal whose `expiresAt` is at or before `now` as expired, recording
-  /// each as done by the service itself.
-  mutating func expireProposals(at now: Date, newID: () -> UUID) {
+  /// each as done by the service itself in `serviceSession`.
+  mutating func expireProposals(at now: Date, serviceSession: UUID, newID: () -> UUID) {
     for index in proposals.indices
     where proposals[index].status == .pending && proposals[index].expiresAt <= now {
       proposals[index].status = .expired
       record(
         AuditEntry(
-          id: newID(), at: now, actor: AuditEntry.serviceActor, role: nil,
+          id: newID(), at: now, actor: .service(session: serviceSession),
           action: .expireProposal, result: .expired, proposalID: proposals[index].id))
     }
   }
@@ -246,7 +255,7 @@ public struct PolicyState: Hashable, Sendable {
     _ index: Int, as status: ProposalStatus, by person: Caller, at now: Date
   ) {
     proposals[index].status = status
-    proposals[index].resolvedBy = person.name
+    proposals[index].resolvedBy = person.identity.name
     proposals[index].resolvedAt = now.wholeSeconds
   }
 
@@ -306,7 +315,8 @@ public struct ProposalRecord: Identifiable, Hashable, Sendable {
   /// The proposal as the Control API answers with it.
   public var proposal: Proposal {
     Proposal(
-      id: id, changes: changes, rationale: rationale, requestedBy: requester.name, status: status,
+      id: id, changes: changes, rationale: rationale, requestedBy: requester.identity.name,
+      status: status,
       createdAt: createdAt, expiresAt: expiresAt, resolvedBy: resolvedBy, resolvedAt: resolvedAt)
   }
 }

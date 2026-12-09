@@ -122,25 +122,52 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
     .failure(.unrecognized(code: "quotaExceeded")),
   ]
 
+/// A caller with everything the host can verify and observe, and what it claimed.
+let sampleActor = AuditActor(
+  identity: CallerIdentity(
+    kind: .mcp, name: "mcp", session: UUID(), user: CallerIdentity.User(id: 501, name: "person"),
+    code: CallerIdentity.Code(
+      codeID: "TEAMID/com.example.agent-server", signingID: "com.example.agent-server",
+      teamID: "TEAMID", cdhash: "0123456789abcdef0123456789abcdef01234567"),
+    observed: CallerIdentity.Observed(
+      path: "/usr/local/bin/example-agent-server", pid: 4242,
+      launchedBy: [
+        CallerIdentity.Executable(
+          codeID: "TEAMID/com.example.agent",
+          path: "/Applications/Example Agent.app/Contents/MacOS/Example Agent")
+      ],
+      terminal: false)),
+  role: .agent, claimedClient: ClaimedClient(name: "Example Agent", version: "1.0"))
+
+/// A caller the host knows only by kind, name and session.
+private func plainActor(_ name: String, role: CallerRole) -> AuditActor {
+  AuditActor(identity: CallerIdentity(kind: .cli, name: name, session: UUID()), role: role)
+}
+
 /// Audit entries that between them fill every field: a change by a person with the rule before
-/// and after, the service's own expiry without a role, a rejection, and, as a client reads a newer
-/// service's entry, a role, action and result it does not know.
+/// and after, a change by a caller with everything verified, observed and claimed, the service's
+/// own expiry without a role, a rejection, and, as a client reads a newer service's entry, a
+/// role, kind, action and result it does not know.
 let sampleAuditEntries: [AuditEntry] = [
   AuditEntry(
-    id: UUID(), at: createdAt, actor: "person", role: .editor, action: .approveProposal,
-    result: .applied, ruleID: sampleRules[1].id, proposalID: sampleProposal.id,
-    before: sampleRules[1], after: sampleRules[2]),
+    id: UUID(), at: createdAt, actor: plainActor("person", role: .editor),
+    action: .approveProposal, result: .applied, ruleID: sampleRules[1].id,
+    proposalID: sampleProposal.id, before: sampleRules[1], after: sampleRules[2]),
   AuditEntry(
-    id: UUID(), at: createdAt, actor: AuditEntry.serviceActor, role: nil, action: .expireProposal,
+    id: UUID(), at: createdAt, actor: sampleActor, action: .addRule, result: .applied,
+    ruleID: sampleRules[1].id, after: sampleRules[1]),
+  AuditEntry(
+    id: UUID(), at: createdAt, actor: .service(session: UUID()), action: .expireProposal,
     result: .expired, proposalID: sampleProposal.id),
   AuditEntry(
-    id: UUID(), at: createdAt, actor: "person", role: .editor, action: .rejectProposal,
-    result: .rejected, proposalID: sampleProposal.id),
+    id: UUID(), at: createdAt, actor: plainActor("person", role: .editor),
+    action: .rejectProposal, result: .rejected, proposalID: sampleProposal.id),
   {
     var entry = AuditEntry(
-      id: UUID(), at: createdAt, actor: "example-agent", role: .agent, action: .addRule,
-      result: .refused)
-    entry.role = .unknown(.string("auditor"))
+      id: UUID(), at: createdAt, actor: plainActor("example-agent", role: .agent),
+      action: .addRule, result: .refused)
+    entry.actor.role = .unknown(.string("auditor"))
+    entry.actor.identity.kind = .unknown(.string("daemon"))
     entry.action = .unknown(.string("importRules"))
     entry.result = .unknown(.string("deferred"))
     return entry
@@ -152,12 +179,20 @@ let sampleRequests: [ControlRequest] =
     .listRules(RuleQuery(action: .allow, origin: .user, enabled: false)),
     .listProposals(ProposalQuery(status: .pending)),
     .listAudit(AuditQuery()),
+    .listAudit(
+      AuditQuery(since: createdAt, actor: "mcp", session: UUID(), limit: 10)),
+  ]
+
+/// Every sample request in an envelope, and one envelope that says what its client is.
+let sampleRequestEnvelopes: [RequestEnvelope] =
+  sampleRequests.map { RequestEnvelope($0) } + [
+    RequestEnvelope(.getStatus, client: ClaimedClient(name: "Example Agent", version: "1.0"))
   ]
 
 /// Every sample as it goes over the wire, encoded by the real Codable implementations.
 private func sampleEnvelopes() throws -> [Data] {
   let encoder = JSONEncoder()
-  return try sampleRequests.map { try encoder.encode(RequestEnvelope($0)) }
+  return try sampleRequestEnvelopes.map { try encoder.encode($0) }
     + sampleResults.map { try encoder.encode(ResponseEnvelope($0)) }
 }
 

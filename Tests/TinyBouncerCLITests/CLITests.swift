@@ -615,3 +615,34 @@ private func readmeCommands() throws -> [ReadmeCommand] {
       "\(command.tool) \(command.arguments.joined(separator: " ")): \(outcome.stderr)")
   }
 }
+
+/// Passes requests on to a demo client and keeps every request envelope it carried.
+private final class RecordingTransport: ControlTransport {
+  private let sent = Mutex<[Data]>([])
+
+  var envelopes: [RequestEnvelope] {
+    get throws {
+      try sent.withLock { $0 }.map { try JSONDecoder().decode(RequestEnvelope.self, from: $0) }
+    }
+  }
+
+  func send(_ request: Data) async throws(ControlError) -> Data {
+    sent.withLock { $0.append(request) }
+    let rules = try await demo.rules(query: RuleQuery())
+    guard let reply = try? JSONEncoder().encode(ResponseEnvelope(.success(.rules(rules)))) else {
+      throw .unavailable
+    }
+    return reply
+  }
+}
+
+/// The CLI claims nothing about itself for now: its requests carry no `client`.
+@Test func theCLIClaimsNothing() async throws {
+  let recorder = RecordingTransport()
+  let outcome = await invoke(
+    ["rules", "list"], client: ControlClient(transport: recorder), terminal: false)
+  #expect(outcome.exitCode == 0)
+  let envelopes = try recorder.envelopes
+  #expect(!envelopes.isEmpty)
+  #expect(envelopes.allSatisfy { $0.client == nil })
+}

@@ -33,8 +33,16 @@ no system extension, and the parts marked "planned" do not exist.
   tests depend on it.
 - TinyBouncerService (`Sources/TinyBouncerService`): `PolicyService`, which turns request
   envelope bytes into response envelope bytes from in-memory policy state. The host passes a
-  `Caller` (role and name); the request never carries either. The service takes its clock and its
-  source of ids as arguments, so tests are deterministic. Every write goes through the gate in
+  `Caller`: a role and a `CallerIdentity` (ControlAPI) it decided from the connection; the request
+  never carries either. The identity says how far each part can be trusted: verified by the host
+  (`kind`, `name`, `session`, and `user` and `code` when it validated them), observed by the host,
+  best effort (everything under `observed`: path, pid, the programs that started it, whether it
+  has a controlling terminal). What the client says about itself is claimed, the envelope's
+  optional `client {name, version}`, and the service records it in the audit log beside the
+  identity and decides nothing by it. Only the fake fills `user`, `code` and `observed` today,
+  with fictional values; the system extension will fill them from the connecting process. The
+  service takes its clock, its source of ids and the session of its own entries as arguments, so
+  tests are deterministic. Every write goes through the gate in
   `PolicyGate.swift`: `effect(of:on:)` calls a change tightening or widening (widening unless
   shown otherwise), `authorize` turns that and the caller's role into apply, propose or refuse,
   and only the `AuthorizedChange` it returns, which nothing else can make, reaches
@@ -48,16 +56,20 @@ no system extension, and the parts marked "planned" do not exist.
 - TinyBouncerClient (`Sources/TinyBouncerClient`): `ControlClient`, the typed client shared by
   the CLI and MCP server, sending envelopes through a `ControlTransport`. `ControlClient.system()`
   is the client of the system extension; every call fails with `unavailable` until the extension
-  transport exists. `CallerKind` says which executable calls; the role is the extension's
-  decision, never the client's. It also holds `FirewallStatus.rows`, the status table that the CLI
+  transport exists. `CallerKind` says which executable calls; the role and the identity are the
+  extension's decision, never the client's. `ControlClient.claimedClient` is what a client claims
+  about itself in every request: the MCP server sets it from the harness's `initialize`
+  `clientInfo`, cut to 100 Unicode scalars each, and the CLI sends none. It also holds `FirewallStatus.rows`, the status table that the CLI
   and the MCP server both show. It does not depend on TinyBouncerService.
 - FakeExtension (`Sources/FakeExtension`): the fake system extension, a `PolicyService` in the
   same process behind `InProcessTransport`, with the fictional demo policy `PolicyState.demo`.
   The demo holds one pending, fictional proposal that expires in 2099.
-  `ControlClient.fake(_:state:)` makes a client of it for a `CallerKind` or a `Caller`;
-  `CallerKind.fakeCaller` is the caller it sees for each executable: role `agent` for both, as the
-  MCP server is always an agent and the CLI is capped at agent, named `cli` or `mcp`. Only the
-  tests and `tinybouncer-demo` use it.
+  `ControlClient.fake(_:state:)` makes a client of it for a `CallerKind`, in a session of its
+  own, or for a `Caller`; `CallerKind.fakeCaller(session:)` is the caller it sees for each
+  executable: role `agent` for both, as the MCP server is always an agent and the CLI is capped at
+  agent, named `cli` or `mcp`, with fictional verified and observed values (team `TEAMID`,
+  `/usr/local/bin/tinybouncer-demo`, started by an `Example Agent` or `Example Terminal` app).
+  Only the tests and `tinybouncer-demo` use it.
 - TinyBouncerCLI (`Sources/TinyBouncerCLI`): the `tinybouncer` commands, built on
   swift-argument-parser, and `run(arguments:console:client:serveMCP:)`, which parses, runs a
   command and returns the exit code. Each command maps onto one Control API call, except `mcp`,
@@ -75,7 +87,11 @@ no system extension, and the parts marked "planned" do not exist.
   imports the MCP Swift SDK (pinned to 0.12.1; its 1.0 changes the API). The `tinybouncer-mcp`
   executable (`Sources/tinybouncer-mcp`) and `tinybouncer mcp` serve it over stdio with
   `ControlClient.system()`; `tinybouncer-demo mcp` serves it with the fake's `.mcp` client and
-  instructions that tell the agent every value is fictional demo data. It always runs as `agent`. Standard output carries only MCP messages.
+  instructions that tell the agent every value is fictional demo data. It always runs as `agent`.
+  It reads the harness's `clientInfo` through the `initializeHook` of `Server.start` (the SDK keeps
+  it private otherwise) and sends its name and version as the claimed `client` of every request on
+  that connection; requests before `initialize` claim nothing. Standard output carries only MCP
+  messages.
 - TinyBouncerStore (`Sources/TinyBouncerStore`): the database layer over the operating system's
   SQLite (`CSQLite`, a system library, and `CSQLiteShim`, a C shim for `sqlite3_db_config`, which
   Swift cannot call as it is variadic). No third-party code; SQLite is never vendored, and Linux
@@ -162,14 +178,20 @@ no system extension, and the parts marked "planned" do not exist.
   only on a pending proposal, else `notPending`; approval runs every change through the gate
   again on the approver's authority with the requester's provenance and makes all or none, and a
   change that cannot be made leaves the proposal pending: `ProposalResolveTests.swift`
-- Audit log: `AuditEntry` and `AuditQuery` in `Sources/ControlAPI/Audit.swift`; recording in
-  `PolicyState`, `listAudit` (newest first in the order recorded, 100 by default, 1 to 1,000) in
+- Audit log: `AuditEntry`, `AuditActor` and `AuditQuery` in `Sources/ControlAPI/Audit.swift`,
+  `CallerIdentity` and `ClaimedClient` in `Sources/ControlAPI/CallerIdentity.swift`; recording in
+  `PolicyState`, `listAudit` (newest first in the order recorded, 100 by default, 1 to 1,000;
+  `actor` matches the verified `identity.name`, `session` one connection) in
   `PolicyService.swift`. A change made, filed or refused by the gate, and a proposal approved
-  (one entry per change), rejected or expired (actor `service`, no role) is recorded, its
-  `result` saying which: `applied`, `proposed`, `refused`, `rejected` or `expired`; dry runs,
-  reads and requests refused before the gate are not. The answers to writes name their entry as
-  `auditID`. Guarded by `AuditTests.swift`, which drives every write call and outcome and counts
-  the entries each adds
+  (one entry per change), rejected or expired (identity of kind `service`, no role) is recorded,
+  its `result` saying which: `applied`, `proposed`, `refused`, `rejected` or `expired`; dry runs,
+  reads and requests refused before the gate are not. Each entry's `actor` holds the verified and
+  observed `identity`, the `role` and, under its own key, the `claimedClient`, left out when the
+  caller claimed nothing. The answers to writes name their entry as `auditID`. Guarded by
+  `AuditTests.swift`, which drives every write call and outcome and counts the entries each adds,
+  and `ClaimedClientTests.swift`, which checks that no claim changes any decision for any role.
+  The identity types' `description` leaves out every caller-chosen string; show them as text only
+  through `TerminalText`
 - Client behaviour, that the system client is unavailable, and the caller the fake sees for each
   caller kind: `Sources/TinyBouncerClient` and `Sources/FakeExtension`, guarded by
   `Tests/TinyBouncerClientTests`
