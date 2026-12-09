@@ -1,6 +1,7 @@
 import ArgumentParser
 import ControlAPI
 import Foundation
+import Identity
 import MCP
 import TinyBouncerCore
 import TinyBouncerService
@@ -42,4 +43,9 @@ private typealias UnqualifiedNames = (
 private typealias UnqualifiedStoreNames = (
   SQLiteLibrary, SQLiteSwitch, StoreDatabase, StoreStatement, StoreValue, StoreError, StoreKind,
   StoreMigration, StoreSchema, StoreOpening, SQLitePolicyStore
+)
+
+// Every public type of Identity, which the system extension imports alongside the rest.
+private typealias UnqualifiedIdentityNames = (
+  SigningAnchor, CodeIdentity, CDHash, AuditTokenFields, CodeID
 )
