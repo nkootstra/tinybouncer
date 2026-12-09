@@ -35,7 +35,8 @@ less than its sender meant.
   `lifetime`, `enabled` and `notes`. A `profile` there is an unknown field, and `null` is not a way
   to leave a field as it is. `notes` may hold at most 1,000 Unicode scalars and `rationale` 500;
   more is `invalidRequest`, checked after the caller's role, and the schema states the same caps
-  as `maxLength`.
+  as `maxLength`. The service keeps at most 10,000 rules, as many as a rules file holds; adding
+  one more is `invalidRequest`, also checked after the caller's role.
 - `explainVerdict` names only `connection`, which names only `codeID`, `path`, `hostname`,
   `address`, `port`, `protocol`, `direction` and `owner`; the last three default to `tcp`,
   `outgoing` and `me`. After the caller's role the service refuses as `invalidRequest` a
@@ -51,7 +52,7 @@ Tests: `requestsWithUnknownOrMissingFieldsAreRefused`, `listAuditRefusesWhatItDo
 `removeRuleRefusesWhatACallerMayNotSay`, `updateRuleRefusesWhatACallerMayNotSay` and
 `explainVerdictRefusesWhatACallerMayNotSay` in `RequestCodingTests.swift`;
 `connectionsThatCannotBeExplainedAreRefused` in `ExplainVerdictTests.swift`;
-`longTextIsRefusedAtTheCap`
+`longTextIsRefusedAtTheCap` and `rulesAreCappedAtWhatAFileHolds`
 in `AddRuleTests.swift`, `schemaCapsWhatTheServiceCaps` and `schemaBoundsTheAuditLimit` in
 `SchemaTests.swift`;
 `malformedRequestEnvelopesAreRefused` and `requestForAnotherAPIVersionIsUnsupported` in

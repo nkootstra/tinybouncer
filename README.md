@@ -464,7 +464,7 @@ yet; the format is, in `RulesFile` (`Sources/ControlAPI/RulesFile.swift`), with 
 A file is read strictly: a key or value this release does not know, another `format` or a newer
 `formatVersion` refuses the whole file, naming where, such as `rules[1].definition.remote`. No
 rule is skipped, since skipping a deny rule would let its traffic through. A file holds at most
-10,000 rules. See [docs/compatibility.md](docs/compatibility.md#rules-files).
+10,000 rules, and the firewall keeps no more than that: adding one more is refused. See [docs/compatibility.md](docs/compatibility.md#rules-files).
 
 ## Use with AI agents
 
