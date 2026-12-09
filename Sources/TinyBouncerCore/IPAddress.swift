@@ -26,6 +26,12 @@ public enum IPAddress: Hashable, Sendable {
     }
   }
 
+  /// The IPv4 address inside an IPv4-mapped IPv6 address (`::ffff:192.0.2.1`).
+  var mappedIPv4: IPAddress? {
+    guard case .v6(let value) = self, value >> 32 == 0xFFFF else { return nil }
+    return .v4(UInt32(truncatingIfNeeded: value))
+  }
+
   /// Keeps the first `prefixLength` bits and clears the rest.
   func masked(toPrefix prefixLength: Int) -> IPAddress {
     // Smart shifts yield zero when shifting by the full width, so /0 needs no special case.
@@ -107,8 +113,8 @@ extension IPAddress: CustomStringConvertible {
     case .v4(let value):
       return (0..<4).map { String(value >> (24 - 8 * $0) & 0xFF) }.joined(separator: ".")
     case .v6(let value):
-      if value >> 32 == 0xFFFF {
-        return "::ffff:" + IPAddress.v4(UInt32(truncatingIfNeeded: value)).description
+      if let ipv4 = mappedIPv4 {
+        return "::ffff:\(ipv4)"
       }
       let groups = (0..<8).map { UInt16(truncatingIfNeeded: value >> (112 - 16 * $0)) }
       let (start, length) = longestZeroRun(groups)
