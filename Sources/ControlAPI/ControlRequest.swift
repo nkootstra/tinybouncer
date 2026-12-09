@@ -2,8 +2,8 @@ import Foundation
 import TinyBouncerCore
 
 /// The name of a Control API call, as it appears in a request's `call` field and in
-/// `Capabilities`.
-public enum Call: String, Hashable, Sendable, Codable, CaseIterable {
+/// `ServiceCapabilities`.
+public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
   case getStatus
   case getVersion
   case getCapabilities
@@ -11,7 +11,7 @@ public enum Call: String, Hashable, Sendable, Codable, CaseIterable {
   case getRule
 
   /// The least powerful role allowed to make this call.
-  public var minimumRole: Role {
+  public var minimumRole: CallerRole {
     switch self {
     case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule: .reader
     }
@@ -23,16 +23,16 @@ public enum Call: String, Hashable, Sendable, Codable, CaseIterable {
 /// On the wire: an object whose `call` field names the call, next to that call's parameters, such
 /// as `{"call": "getRule", "id": "…"}`. Decoding refuses fields the call does not define, so a
 /// request cannot carry a role or anything else the service would have to ignore.
-public enum Request: Hashable, Sendable {
+public enum ControlRequest: Hashable, Sendable {
   case getStatus
   case getVersion
   case getCapabilities
-  /// The rules that pass `filter`, oldest first; rules created in the same second are ordered by
+  /// The rules that pass `query`, oldest first; rules created in the same second are ordered by
   /// id, so the same rules always list in the same order.
-  case listRules(RuleFilter)
+  case listRules(RuleQuery)
   case getRule(id: UUID)
 
-  public var call: Call {
+  public var call: ControlCall {
     switch self {
     case .getStatus: .getStatus
     case .getVersion: .getVersion
@@ -42,22 +42,22 @@ public enum Request: Hashable, Sendable {
     }
   }
 
-  public var minimumRole: Role { call.minimumRole }
+  public var minimumRole: CallerRole { call.minimumRole }
 
   /// Whether a caller with `role` may make this request: the only role check a call needs.
-  public func isPermitted(role: Role) -> Bool {
+  public func isPermitted(role: CallerRole) -> Bool {
     role >= minimumRole
   }
 }
 
-extension Request: Codable {
+extension ControlRequest: Codable {
   private enum CodingKeys: String, CodingKey {
-    case call, filter, id
+    case call, query, id
   }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    let call = try container.decode(Call.self, forKey: .call)
+    let call = try container.decode(ControlCall.self, forKey: .call)
     switch call {
     case .getStatus:
       try decoder.refuseKeys(except: [CodingKeys.call])
@@ -69,8 +69,8 @@ extension Request: Codable {
       try decoder.refuseKeys(except: [CodingKeys.call])
       self = .getCapabilities
     case .listRules:
-      try decoder.refuseKeys(except: [CodingKeys.call, .filter])
-      self = .listRules(try container.decodeIfPresent(RuleFilter.self, forKey: .filter) ?? .init())
+      try decoder.refuseKeys(except: [CodingKeys.call, .query])
+      self = .listRules(try container.decodeIfPresent(RuleQuery.self, forKey: .query) ?? .init())
     case .getRule:
       try decoder.refuseKeys(except: [CodingKeys.call, .id])
       self = .getRule(id: try container.decode(UUID.self, forKey: .id))
@@ -83,8 +83,8 @@ extension Request: Codable {
     switch self {
     case .getStatus, .getVersion, .getCapabilities:
       break
-    case .listRules(let filter):
-      try container.encode(filter, forKey: .filter)
+    case .listRules(let query):
+      try container.encode(query, forKey: .query)
     case .getRule(let id):
       try container.encode(id, forKey: .id)
     }
@@ -92,8 +92,8 @@ extension Request: Codable {
 }
 
 /// Narrows `listRules` to the rules whose fields equal every criterion that is set. An empty
-/// filter passes every rule.
-public struct RuleFilter: Hashable, Sendable {
+/// query passes every rule.
+public struct RuleQuery: Hashable, Sendable {
   public var action: RuleAction?
   public var origin: RuleOrigin?
   public var enabled: Bool?
@@ -112,7 +112,7 @@ public struct RuleFilter: Hashable, Sendable {
   }
 }
 
-extension RuleFilter: Codable {
+extension RuleQuery: Codable {
   private enum CodingKeys: String, CodingKey, CaseIterable {
     case action, origin, enabled, approved
   }

@@ -12,9 +12,10 @@ public func controlAPISchema() -> Data {
       "Tiny Bouncer Control API version \(ControlAPI.apiVersion): a request envelope or a response envelope."
     )
     .document(defining: [
-      RequestEnvelope.self, Request.self, Call.self, RuleFilter.self, Role.self,
-      ResponseEnvelope.self, Response.self, ControlError.self, Status.self, FilterState.self,
-      OperationMode.self, ExtensionHealth.self, Version.self, Capabilities.self,
+      RequestEnvelope.self, ControlRequest.self, ControlCall.self, RuleQuery.self, CallerRole.self,
+      ResponseEnvelope.self, ControlResponse.self, ControlError.self, FirewallStatus.self,
+      FilterState.self,
+      OperationMode.self, ExtensionHealth.self, ServiceVersion.self, ServiceCapabilities.self,
       Rule.self, ProcessMatch.self, OwnerMatch.self, RemoteMatch.self, PortMatch.self,
       ProtocolMatch.self, DirectionMatch.self, RuleAction.self, RulePriority.self,
       RuleLifetime.self, RuleOrigin.self,
@@ -22,11 +23,11 @@ public func controlAPISchema() -> Data {
     .serialized
 }
 
-/// The JSON Schema of `Status` as a document of its own, with the types it refers to under
+/// The JSON Schema of `FirewallStatus` as a document of its own, with the types it refers to under
 /// `$defs`: the output schema of the MCP server's `get_status` tool. Canonical bytes, like
 /// `controlAPISchema()`.
 package func statusSchema() -> Data {
-  Status.jsonSchema
+  FirewallStatus.jsonSchema
     .document(defining: [FilterState.self, OperationMode.self, ExtensionHealth.self])
     .serialized
 }
@@ -36,25 +37,25 @@ extension RequestEnvelope: JSONSchemaDescribing {
 
   static var jsonSchema: JSONSchema {
     .object(
-      ["apiVersion": .constant(ControlAPI.apiVersion), "request": .ref(Request.self)],
+      ["apiVersion": .constant(ControlAPI.apiVersion), "request": .ref(ControlRequest.self)],
       required: ["apiVersion", "request"]
     ).described("A request on its way to the service.")
   }
 }
 
-extension Request: JSONSchemaDescribing {
+extension ControlRequest: JSONSchemaDescribing {
   static let definitionName = "Request"
 
   static var jsonSchema: JSONSchema {
     .oneOf(
-      Call.allCases.map { call in
+      ControlCall.allCases.map { call in
         var properties: [String: JSONSchema] = ["call": .constant(call.rawValue)]
         var required = ["call"]
         switch call {
         case .getStatus, .getVersion, .getCapabilities:
           break
         case .listRules:
-          properties["filter"] = .ref(RuleFilter.self)
+          properties["query"] = .ref(RuleQuery.self)
         case .getRule:
           properties["id"] = .uuid
           required.append("id")
@@ -66,16 +67,16 @@ extension Request: JSONSchemaDescribing {
   }
 }
 
-extension Call: JSONSchemaDescribing {
+extension ControlCall: JSONSchemaDescribing {
   static let definitionName = "Call"
 
   static var jsonSchema: JSONSchema {
-    .enumeration(of: Call.self).described("The name of a Control API call.")
+    .enumeration(of: ControlCall.self).described("The name of a Control API call.")
   }
 }
 
-extension RuleFilter: JSONSchemaDescribing {
-  static let definitionName = "RuleFilter"
+extension RuleQuery: JSONSchemaDescribing {
+  static let definitionName = "RuleQuery"
 
   static var jsonSchema: JSONSchema {
     .object([
@@ -87,11 +88,11 @@ extension RuleFilter: JSONSchemaDescribing {
   }
 }
 
-extension Role: JSONSchemaDescribing {
+extension CallerRole: JSONSchemaDescribing {
   static let definitionName = "Role"
 
   static var jsonSchema: JSONSchema {
-    .enumeration(of: Role.self).described("Caller roles, from least to most powerful.")
+    .enumeration(of: CallerRole.self).described("Caller roles, from least to most powerful.")
   }
 }
 
@@ -101,7 +102,7 @@ extension ResponseEnvelope: JSONSchemaDescribing {
   static var jsonSchema: JSONSchema {
     .oneOf([
       .object(
-        ["apiVersion": .constant(ControlAPI.apiVersion), "response": .ref(Response.self)],
+        ["apiVersion": .constant(ControlAPI.apiVersion), "response": .ref(ControlResponse.self)],
         required: ["apiVersion", "response"]),
       .object(
         ["apiVersion": .constant(ControlAPI.apiVersion), "error": .ref(ControlError.self)],
@@ -110,7 +111,7 @@ extension ResponseEnvelope: JSONSchemaDescribing {
   }
 }
 
-extension Response: JSONSchemaDescribing {
+extension ControlResponse: JSONSchemaDescribing {
   static let definitionName = "Response"
 
   static var jsonSchema: JSONSchema {
@@ -118,9 +119,9 @@ extension Response: JSONSchemaDescribing {
       CodingKeys.allCases.map { key in
         let value: JSONSchema =
           switch key {
-          case .status: .ref(Status.self)
-          case .version: .ref(Version.self)
-          case .capabilities: .ref(Capabilities.self)
+          case .status: .ref(FirewallStatus.self)
+          case .version: .ref(ServiceVersion.self)
+          case .capabilities: .ref(ServiceCapabilities.self)
           case .rules: .array(of: .ref(Rule.self))
           case .rule: .ref(Rule.self)
           }
@@ -140,7 +141,7 @@ extension ControlError: JSONSchemaDescribing {
           switch code {
           case .notPermitted:
             (
-              ["requiredRole": .ref(Role.self)],
+              ["requiredRole": .ref(CallerRole.self)],
               "The caller's role is below the role the call needs."
             )
           case .needsApproval:
@@ -166,7 +167,7 @@ extension ControlError: JSONSchemaDescribing {
   }
 }
 
-extension Status: JSONSchemaDescribing {
+extension FirewallStatus: JSONSchemaDescribing {
   static let definitionName = "Status"
 
   static var jsonSchema: JSONSchema {
@@ -212,7 +213,7 @@ extension ExtensionHealth: JSONSchemaDescribing {
   }
 }
 
-extension Version: JSONSchemaDescribing {
+extension ServiceVersion: JSONSchemaDescribing {
   static let definitionName = "Version"
 
   static var jsonSchema: JSONSchema {
@@ -223,11 +224,11 @@ extension Version: JSONSchemaDescribing {
   }
 }
 
-extension Capabilities: JSONSchemaDescribing {
+extension ServiceCapabilities: JSONSchemaDescribing {
   static let definitionName = "Capabilities"
 
   static var jsonSchema: JSONSchema {
-    .object(["calls": .array(of: .ref(Call.self))], required: ["calls"])
+    .object(["calls": .array(of: .ref(ControlCall.self))], required: ["calls"])
       .described("The calls this service supports.")
   }
 }

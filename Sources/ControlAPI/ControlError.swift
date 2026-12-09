@@ -8,7 +8,7 @@ import TinyBouncerCore
 /// branch on them.
 public enum ControlError: Error, Hashable, Sendable {
   /// The caller's role is below the role the call needs.
-  case notPermitted(requiredRole: Role)
+  case notPermitted(requiredRole: CallerRole)
   /// The change would widen access, so it was filed as a proposal for a person to approve.
   case needsApproval(proposalID: UUID)
   /// The rule or other item the request names does not exist.
@@ -37,7 +37,8 @@ extension ControlError: Codable {
     switch try container.decode(Code.self, forKey: .code) {
     case .notPermitted:
       try decoder.refuseKeys(except: [CodingKeys.code, .requiredRole])
-      self = .notPermitted(requiredRole: try container.decode(Role.self, forKey: .requiredRole))
+      self = .notPermitted(
+        requiredRole: try container.decode(CallerRole.self, forKey: .requiredRole))
     case .needsApproval:
       try decoder.refuseKeys(except: [CodingKeys.code, .proposalID])
       self = .needsApproval(proposalID: try container.decode(UUID.self, forKey: .proposalID))

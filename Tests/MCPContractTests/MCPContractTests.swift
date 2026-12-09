@@ -33,9 +33,9 @@ private func text(of result: CallTool.Result) -> String? {
   return text
 }
 
-private func status(in result: CallTool.Result) throws -> Status {
+private func status(in result: CallTool.Result) throws -> FirewallStatus {
   let structured = try #require(result.structuredContent)
-  return try JSONDecoder().decode(Status.self, from: JSONEncoder().encode(structured))
+  return try JSONDecoder().decode(FirewallStatus.self, from: JSONEncoder().encode(structured))
 }
 
 /// JSON with sorted keys, so equal values print the same text whatever order an object came in.
@@ -176,7 +176,7 @@ private let hostile = client(
 }
 
 private struct StubTransport: ControlTransport {
-  let result: Result<ControlAPI.Response, ControlError>
+  let result: Result<ControlResponse, ControlError>
 
   func send(_ request: Data) async throws(ControlError) -> Data {
     try! JSONEncoder().encode(ResponseEnvelope(result))

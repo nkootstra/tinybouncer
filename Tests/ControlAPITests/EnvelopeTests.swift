@@ -68,7 +68,7 @@ func errorsKeepTheirCodes(error: ControlError, json: String) throws {
 }
 
 @Test func responseEnvelopeCarriesTheAPIVersion() throws {
-  let envelope = ResponseEnvelope(.success(.version(Version(productVersion: "0.1.0"))))
+  let envelope = ResponseEnvelope(.success(.version(ServiceVersion(productVersion: "0.1.0"))))
   let json = try compactJSON(envelope)
   #expect(
     json == #"{"apiVersion":1,"response":{"version":{"apiVersion":1,"productVersion":"0.1.0"}}}"#)
@@ -88,6 +88,7 @@ func responseEnvelopeHoldsExactlyOneOutcome(json: String) {
 /// An older client talking to a newer service ignores calls it does not know instead of failing,
 /// so it can still use the ones it does.
 @Test func capabilitiesIgnoreCallsTheClientDoesNotKnow() throws {
-  let capabilities = try decode(Capabilities.self, #"{"calls":["getStatus","listConnections"]}"#)
+  let capabilities = try decode(
+    ServiceCapabilities.self, #"{"calls":["getStatus","listConnections"]}"#)
   #expect(capabilities.calls == [.getStatus])
 }

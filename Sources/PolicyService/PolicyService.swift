@@ -23,16 +23,16 @@ public actor PolicyService {
   /// Never throws: oversized or unreadable input becomes `invalidRequest`, another API version
   /// becomes `unsupportedVersion`, and a request above `role` becomes `notPermitted` before the
   /// service looks at its parameters.
-  public func handle(_ bytes: Data, role: Role) -> Data {
+  public func handle(_ bytes: Data, role: CallerRole) -> Data {
     encode(ResponseEnvelope(answer(bytes, role: role)))
   }
 
-  private func answer(_ bytes: Data, role: Role) -> Result<Response, ControlError> {
+  private func answer(_ bytes: Data, role: CallerRole) -> Result<ControlResponse, ControlError> {
     guard bytes.count <= Self.maximumRequestSize else {
       return .failure(
         .invalidRequest(reason: "The request is larger than \(Self.maximumRequestSize) bytes"))
     }
-    let request: Request
+    let request: ControlRequest
     do {
       request = try JSONDecoder().decode(RequestEnvelope.self, from: bytes).request
     } catch let error as ControlError {
@@ -50,20 +50,20 @@ public actor PolicyService {
 
   // No default case: a new call does not compile until it is answered here, which is what keeps
   // `getCapabilities` truthful.
-  private func answer(_ request: Request) -> Result<Response, ControlError> {
+  private func answer(_ request: ControlRequest) -> Result<ControlResponse, ControlError> {
     switch request {
     case .getStatus:
       .success(
         .status(
-          Status(
+          FirewallStatus(
             filter: state.filter, mode: state.mode, activeProfile: state.activeProfile,
             extensionHealth: state.extensionHealth, productVersion: state.productVersion)))
     case .getVersion:
-      .success(.version(Version(productVersion: state.productVersion)))
+      .success(.version(ServiceVersion(productVersion: state.productVersion)))
     case .getCapabilities:
-      .success(.capabilities(Capabilities(calls: Set(Call.allCases))))
-    case .listRules(let filter):
-      .success(.rules(state.rules.filter(filter.passes).sorted(by: Self.listOrder)))
+      .success(.capabilities(ServiceCapabilities(calls: Set(ControlCall.allCases))))
+    case .listRules(let query):
+      .success(.rules(state.rules.filter(query.passes).sorted(by: Self.listOrder)))
     case .getRule(let id):
       state.rules.first { $0.id == id }.map { .success(.rule($0)) } ?? .failure(.notFound)
     }
@@ -86,7 +86,7 @@ public actor PolicyService {
   }
 }
 
-extension RuleFilter {
+extension RuleQuery {
   fileprivate func passes(_ rule: Rule) -> Bool {
     (action.map { $0 == rule.action } ?? true)
       && (origin.map { $0 == rule.origin } ?? true)

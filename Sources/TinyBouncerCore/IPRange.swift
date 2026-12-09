@@ -3,11 +3,11 @@
 /// Host bits are cleared on creation, so `192.168.1.77/24` is the same range as `192.168.1.0/24`.
 public struct IPRange: Hashable, Sendable {
   /// The first address of the range.
-  public let network: IPAddress
+  public let network: InternetAddress
   /// How many leading bits every address in the range shares: 0...32 for IPv4, 0...128 for IPv6.
   public let prefixLength: Int
 
-  public init?(network: IPAddress, prefixLength: Int) {
+  public init?(network: InternetAddress, prefixLength: Int) {
     guard (0...network.bitWidth).contains(prefixLength) else { return nil }
     self.network = network.masked(toPrefix: prefixLength)
     self.prefixLength = prefixLength
@@ -16,7 +16,7 @@ public struct IPRange: Hashable, Sendable {
   /// Parses `address/prefix`, or a bare address as a range of one.
   public init?(_ text: some StringProtocol) {
     let parts = text.split(separator: "/", omittingEmptySubsequences: false)
-    guard parts.count <= 2, let address = IPAddress(parts[0]) else { return nil }
+    guard parts.count <= 2, let address = InternetAddress(parts[0]) else { return nil }
     guard parts.count == 2 else {
       self.init(network: address, prefixLength: address.bitWidth)
       return
@@ -30,7 +30,7 @@ public struct IPRange: Hashable, Sendable {
   }
 
   /// Whether `address` is in this range; an IPv4 range never contains an IPv6 address or vice versa.
-  public func contains(_ address: IPAddress) -> Bool {
+  public func contains(_ address: InternetAddress) -> Bool {
     address.bitWidth == network.bitWidth && address.masked(toPrefix: prefixLength) == network
   }
 }
