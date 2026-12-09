@@ -4,7 +4,7 @@ Open-source macOS application firewall. People, scripts and AI agents control it
 Control API; the `tinybouncer` CLI and the `tinybouncer-mcp` server, and later the menu-bar app,
 are thin clients of it. It enforces no rules yet: `Apps/` holds only a development app and system
 extension that drop one test hostname, unwired to the rules or the Control API; the real extension,
-the installer and menu-bar apps, Identity's resolver and the store's history tables are planned.
+the installer and menu-bar apps and the store's history tables are planned.
 
 ## Modules (`Package.swift`)
 
@@ -30,7 +30,8 @@ the installer and menu-bar apps, Identity's resolver and the store's history tab
   migrations, and `SQLitePolicyStore`, the policy service's store; nothing running uses it yet.
   Builds on Linux with `libsqlite3-dev`.
 - Identity: code identity and the `codeID` forms, pure (no Security or libproc), builds on Linux;
-  its macOS resolver is planned. Its public types go on the `NameClashTests` list too.
+  IdentityResolver looks it up from an audit token on macOS (empty elsewhere), and nothing calls it
+  yet. The public types of both go on the `NameClashTests` list too.
 
 - ExtensionLogic, AppLogic: the pure decisions of the development extension and app in `Apps/`
   (Xcode project, thin shells; `make app` builds it unsigned on macOS, in CI too). Build on Linux.
@@ -102,6 +103,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `SQLitePolicyStore.swift` → `PolicyStoreTests.swift`
 - Code identity, `codeID` forms, identity issues and their severity, interpreters, the identity
   cache: `Identity` → `IdentityTests`
+- Audit token to code identity, its checks and their depth: `IdentityResolver` →
+  `IdentityResolverTests` (macOS only)
 - Development filter and its countdown: `ExtensionLogic`, `AppLogic` → `ExtensionLogicTests`,
   `AppLogicTests`; the shells in `Apps/` have no tests
 - Public type names: `NameClashTests`, which does not compile on a clash

@@ -17,6 +17,7 @@ let package = Package(
     // from its container app.
     .library(name: "ExtensionLogic", targets: ["ExtensionLogic"]),
     .library(name: "AppLogic", targets: ["AppLogic"]),
+    .library(name: "IdentityResolver", targets: ["IdentityResolver"]),
     .executable(name: "tinybouncer", targets: ["tinybouncer"]),
     .executable(name: "tinybouncer-mcp", targets: ["tinybouncer-mcp"]),
   ],
@@ -51,9 +52,16 @@ let package = Package(
       swiftSettings: settings
     ),
     .target(name: "UntrustedText", swiftSettings: settings),
-    // The pure part of mapping a process to its code identity; the macOS lookup comes with the
-    // system extension. Builds on Linux.
+    // The pure part of mapping a process to its code identity. Builds on Linux.
     .target(name: "Identity", swiftSettings: settings),
+    // The macOS lookup from an audit token to a code identity, with the Security framework. Its
+    // sources are inside `#if os(macOS)`, so on Linux it builds to an empty module.
+    .target(
+      name: "IdentityResolver",
+      dependencies: ["Identity"],
+      swiftSettings: settings,
+      linkerSettings: [.linkedLibrary("bsm", .when(platforms: [.macOS]))]
+    ),
     // The system extension's decisions, kept out of the Xcode target so they build and are tested
     // on Linux too.
     .target(name: "ExtensionLogic", dependencies: ["TinyBouncerCore"], swiftSettings: settings),
@@ -156,12 +164,16 @@ let package = Package(
     ),
     .testTarget(name: "IdentityTests", dependencies: ["Identity"], swiftSettings: settings),
     .testTarget(
+      name: "IdentityResolverTests", dependencies: ["IdentityResolver", "Identity"],
+      swiftSettings: settings),
+    .testTarget(
       name: "ExtensionLogicTests", dependencies: ["ExtensionLogic"], swiftSettings: settings),
     .testTarget(name: "AppLogicTests", dependencies: ["AppLogic"], swiftSettings: settings),
     .testTarget(
       name: "NameClashTests",
       dependencies: [
-        "AppLogic", "ControlAPI", "ExtensionLogic", "Identity", "TinyBouncerCore",
+        "AppLogic", "ControlAPI", "ExtensionLogic", "Identity", "IdentityResolver",
+        "TinyBouncerCore",
         "TinyBouncerService",
         "TinyBouncerStore",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),

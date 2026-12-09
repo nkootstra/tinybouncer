@@ -54,7 +54,8 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `UntrustedText` | Escapes and shortens untrusted strings before they are shown |
 | `TinyBouncerCLI` | The `tinybouncer` commands |
 | `TinyBouncerMCP` | The MCP server and its tools |
-| `Identity` | The code identity rules name a process by (`TEAMID/…`, `apple/…`, `cdhash/…`), for the system extension; the macOS lookup that fills it is not built yet |
+| `Identity` | The code identity rules name a process by (`TEAMID/…`, `apple/…`, `cdhash/…`), for the system extension |
+| `IdentityResolver` | Looks up that identity on macOS from a process's audit token with the Security framework; nothing calls it yet |
 | `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log, which nothing running uses yet |
 | `ExtensionLogic` | What the development system extension decides for each new connection |
 | `AppLogic` | The development app's countdown that removes a new filter unless it is kept |
@@ -70,8 +71,8 @@ releases work together: requests are checked strictly, answers are read tolerant
 tested.
 
 Not built yet: a system extension that enforces the rules and serves the Control API, the
-installer and menu-bar apps, the store's tables for rules and history, and mapping a connection to
-the code that made it.
+installer and menu-bar apps, the store's tables for rules and history, and asking which code made
+each connection.
 
 ## Requirements
 
