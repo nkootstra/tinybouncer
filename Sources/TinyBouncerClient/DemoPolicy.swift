@@ -1,7 +1,7 @@
 import ControlAPI
 import Foundation
-import PolicyService
 import TinyBouncerCore
+import TinyBouncerService
 
 extension PolicyState {
   /// What the fake extension serves under `TINYBOUNCER_FAKE=1`: fictional apps, reserved example

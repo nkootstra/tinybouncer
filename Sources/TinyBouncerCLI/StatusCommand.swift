@@ -1,6 +1,6 @@
 import ArgumentParser
 import ControlAPI
-import ControlClient
+import TinyBouncerClient
 import UntrustedText
 
 struct StatusCommand: ClientCommand {

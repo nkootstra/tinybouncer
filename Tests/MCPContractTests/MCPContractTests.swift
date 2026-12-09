@@ -1,10 +1,10 @@
 import ControlAPI
-import ControlClient
 import Foundation
 import MCP
-import PolicyService
 import Testing
+import TinyBouncerClient
 import TinyBouncerMCP
+import TinyBouncerService
 
 private let demo = ControlClient(environment: ["TINYBOUNCER_FAKE": "1"], caller: .mcp)
 private let noExtension = ControlClient(environment: [:], caller: .mcp)

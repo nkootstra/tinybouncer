@@ -1,7 +1,7 @@
 import ControlAPI
 import Foundation
-import PolicyService
 import Testing
+import TinyBouncerService
 
 private let state = PolicyState(
   rules: [], filter: .running, mode: .alert, extensionHealth: .healthy, productVersion: "0.1.0")

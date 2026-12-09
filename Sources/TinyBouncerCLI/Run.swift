@@ -1,6 +1,6 @@
 import ArgumentParser
 import ControlAPI
-import ControlClient
+import TinyBouncerClient
 
 /// Runs the `tinybouncer` command line `arguments` (without the program name) and returns the
 /// exit code.

@@ -1,6 +1,6 @@
-import ControlClient
 import Foundation
 import MCP
+import TinyBouncerClient
 import UntrustedText
 
 /// The `tinybouncer-mcp` server: the tools in `ToolDefinition.all`, served over MCP.

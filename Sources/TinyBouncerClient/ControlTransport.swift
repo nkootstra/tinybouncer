@@ -1,6 +1,6 @@
 import ControlAPI
 import Foundation
-import PolicyService
+import TinyBouncerService
 
 /// Carries an encoded request envelope to the service and brings back the encoded response
 /// envelope. Failing to reach the service is `ControlError.unavailable`.
