@@ -3,21 +3,54 @@ import Foundation
 /// A value in an answer from the service that a newer service may extend: a firewall mode, filter
 /// state or extension health, or the role an error names.
 ///
-/// Decoding never fails on it. A value this version does not know, or a known kind of value it
-/// cannot read, is kept as it came, as `unknown`, and encodes back unchanged. The enum itself stays
-/// closed, so code that acts on a value has to decide what to do with one it does not know.
-public enum Open<Known: Codable & Hashable & Sendable>: Hashable, Sendable {
+/// A value this version does not know, or a known kind of value it cannot read, is kept as it
+/// came, as `unknown`, and encodes back unchanged, as long as `Known` allows it in that place (see
+/// `ExtensibleValue`); anything else fails to decode. The enum itself stays closed, so code that
+/// acts on a value has to decide what to do with one it does not know.
+public enum Open<Known: ExtensibleValue>: Hashable, Sendable {
   case known(Known)
   case unknown(JSONValue)
+}
+
+/// A type whose values a newer service may extend, and what such a service may send in its place.
+///
+/// A string enum gets new values, never a new type: a newer value is still a string, and anything
+/// else in its place is an answer that cannot be read. A union of forms may gain forms of any
+/// shape, so it implements `allowsUnknown(_:)` to accept every value.
+public protocol ExtensibleValue: Codable, Hashable, Sendable {
+  /// Whether `value`, which this version cannot read as `Self`, may be kept as unknown.
+  static func allowsUnknown(_ value: JSONValue) -> Bool
+}
+
+extension ExtensibleValue where Self: RawRepresentable, RawValue == String {
+  public static func allowsUnknown(_ value: JSONValue) -> Bool {
+    if case .string = value { true } else { false }
+  }
+}
+
+extension OperationMode: ExtensibleValue {}
+extension ExtensionHealth: ExtensibleValue {}
+extension CallerRole: ExtensibleValue {}
+
+extension FilterState: ExtensibleValue {
+  /// Every value: a newer service may describe filtering in a form of any shape.
+  public static func allowsUnknown(_ value: JSONValue) -> Bool { true }
 }
 
 extension Open: Codable {
   public init(from decoder: any Decoder) throws {
     if let known = try? Known(from: decoder) {
       self = .known(known)
-    } else {
-      self = .unknown(try JSONValue(from: decoder))
+      return
     }
+    let value = try JSONValue(from: decoder)
+    guard Known.allowsUnknown(value) else {
+      throw DecodingError.dataCorrupted(
+        .init(
+          codingPath: decoder.codingPath,
+          debugDescription: "Not a value of \(Known.self) or a newer one: \(value)"))
+    }
+    self = .unknown(value)
   }
 
   public func encode(to encoder: any Encoder) throws {

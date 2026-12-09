@@ -34,6 +34,13 @@ A client reads an answer from a newer service as far as it can.
 - A status's `filter`, `mode` and `extensionHealth`, and the `requiredRole` of `notPermitted`, are
   `Open` values: a value the client does not know, or a known kind of value it cannot read, is kept
   as `unknown` with the JSON as it came, and is written back unchanged.
+- A newer service adds values to `mode`, `extensionHealth` and `requiredRole`; it does not change
+  their type. An unknown value there must be a string. A status whose `mode` or `extensionHealth`
+  is a number, object, array, boolean or null cannot be read, and the call fails with
+  `undecodableAnswer`; a `notPermitted` error whose `requiredRole` is not a string is
+  `unrecognized`, like any error whose details the client cannot read. `filter` may gain forms of
+  any shape, so any JSON value there is kept as `unknown`. The schema says the same: an unknown
+  `mode`, `extensionHealth` or `requiredRole` is `{"type": "string"}`, an unknown `filter` is `{}`.
 - An error code the client does not know, or a known one whose details it cannot read, becomes
   `unrecognized` with that code.
 - Call names in `getCapabilities` that the client does not know are skipped.
@@ -44,9 +51,11 @@ A client reads an answer from a newer service as far as it can.
 Every other enum, such as a rule's `origin`, is closed: an unknown value fails the call.
 
 Tests: `schemaAndDecoderAgreeOnEveryExtension` in `CompatibilityTests.swift` adds an unknown key to
-every object and an unknown value at every enum position of every sample, and checks that the
-schema and the real decoder agree and that what is read is the original or keeps the unknown part;
-`unknownStatusValuesAreKeptAsReceived`, `errorsFromANewerServiceAreRead` and
+every object and an unknown value at every enum position of every sample, puts a number, object,
+array, null and boolean at every place that keeps unknown values, and checks that the schema and
+the real decoder agree and that what is read is the original or keeps the unknown part;
+`unknownStatusValuesAreKeptAsReceived`, `statusValuesOfAnotherTypeAreRefused`,
+`errorsFromANewerServiceAreRead` and
 `capabilitiesIgnoreCallsTheClientDoesNotKnow` in `EnvelopeTests.swift`; `badAnswersSurfaceAsErrors`
 and `newCallsInCapabilitiesAreSkipped` in `ControlClientTests.swift`.
 
@@ -78,6 +87,7 @@ A client finds the calls a service supports with `getCapabilities` instead of co
 | Answer from a newer service | CLI | MCP server |
 | --- | --- | --- |
 | Unknown `filter`, `mode` or `extensionHealth` | Exit 0; the table shows `unknown: <JSON>`, escaped; `--json` passes the value on as received | Structured content as received; text marked `unknown`, escaped |
+| A `mode` or `extensionHealth` that is not a string | Exit 1, `undecodableAnswer` | Tool error `undecodableAnswer` |
 | Unknown fields | Ignored | Ignored |
 | Unknown error code | Exit 1, naming the code, escaped | Tool error `unrecognized`, naming the code, escaped |
 | A rule with an unknown criterion or value | That call fails: exit 1, `undecodableAnswer` | No tool returns rules yet |

@@ -88,7 +88,9 @@ no system extension, and the parts marked "planned" do not exist.
   `Tests/ControlAPITests/CallerRoleTests.swift`
 - Control API wire format, API version and error codes: `Sources/ControlAPI`, guarded by
   `Tests/ControlAPITests/RequestCodingTests.swift` and `Tests/ControlAPITests/EnvelopeTests.swift`.
-  A value a newer service may extend is an `Open<Known>` (`known` or `unknown` with the raw JSON);
+  A value a newer service may extend is an `Open<Known>` (`known` or `unknown` with the raw JSON),
+  where `Known: ExtensibleValue` says what may stand in for it: only a string for a string enum,
+  anything for `FilterState`;
   `unrecognized` and `undecodableAnswer` are errors only a client makes
 - Public type names of ControlAPI and TinyBouncerCore: none may also exist in Foundation, MCP,
   ArgumentParser, Network or SwiftUI, guarded by `Tests/NameClashTests`, which does not compile
