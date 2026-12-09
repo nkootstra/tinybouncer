@@ -90,6 +90,8 @@ struct Output {
         + "with --help."
     case .unavailable:
       "The Tiny Bouncer extension is not running: start Tiny Bouncer."
+    case .storeUnavailable:
+      "Tiny Bouncer is running but cannot save changes, so nothing was changed: reads still work."
     case .unsupportedVersion:
       "This tool and the Tiny Bouncer extension speak different Control API versions: "
         + "install matching releases."

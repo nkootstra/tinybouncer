@@ -242,6 +242,8 @@ extension ControlError: JSONSchemaDescribing {
             (["reason": .string], "The request could not be read or its parameters make no sense.")
           case .unavailable:
             ([:], "The system extension is not running.")
+          case .storeUnavailable:
+            ([:], "The service is running but cannot save changes, so it made none.")
           case .unsupportedVersion:
             (
               ["requested": .integer, "supported": .array(of: .integer)],

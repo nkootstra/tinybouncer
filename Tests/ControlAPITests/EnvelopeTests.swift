@@ -62,6 +62,7 @@ func malformedRequestEnvelopesAreRefused(json: String) {
     .invalidRequest(reason: "Unknown field"), #"{"code":"invalidRequest","reason":"Unknown field"}"#
   ),
   (.unavailable, #"{"code":"unavailable"}"#),
+  (.storeUnavailable, #"{"code":"storeUnavailable"}"#),
   (
     .unsupportedVersion(requested: 2, supported: [1]),
     #"{"code":"unsupportedVersion","requested":2,"supported":[1]}"#

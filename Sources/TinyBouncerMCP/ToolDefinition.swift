@@ -206,6 +206,12 @@ struct ToolResult: Hashable, Sendable {
         "unavailable",
         "the Tiny Bouncer extension is not running. A person must start Tiny Bouncer."
       )
+    case .storeUnavailable:
+      (
+        "storeUnavailable",
+        "Tiny Bouncer is running but cannot save changes, so nothing was changed; reads still "
+          + "work. A person must fix Tiny Bouncer's storage."
+      )
     case .unsupportedVersion:
       (
         "unsupportedVersion",
