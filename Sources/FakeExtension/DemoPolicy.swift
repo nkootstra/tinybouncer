@@ -74,4 +74,36 @@ extension PolicyState {
     ],
     filter: .running, mode: .alert, activeProfile: "Work", extensionHealth: .healthy,
     productVersion: "0.0.0-fake")
+
+  /// The audit log `tinybouncer-demo` starts with, oldest first, as the write gate would have
+  /// recorded it: the fictional agent proposing the rule it suggested, a person approving that
+  /// proposal, and the agent filing the proposal that still waits. Every name, session and client
+  /// is fictional.
+  public static let demoAudit: [AuditEntry] = {
+    let suggested = demo.rules[3]
+    let approvedProposal = UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000102")!
+    let agent = AuditActor(
+      identity: CallerIdentity(
+        kind: .mcp, name: "example-agent",
+        session: UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000201")!),
+      role: .agent, claimedClient: ClaimedClient(name: "Example Agent", version: "1.0"))
+    let person = AuditActor(
+      identity: CallerIdentity(
+        kind: .cli, name: "cli", session: UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000202")!),
+      role: .editor)
+    return [
+      AuditEntry(
+        id: UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000401")!,
+        at: suggested.createdAt.addingTimeInterval(-600), actor: agent, action: .addRule,
+        result: .proposed, proposalID: approvedProposal),
+      AuditEntry(
+        id: UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000402")!,
+        at: suggested.createdAt, actor: person, action: .approveProposal, result: .applied,
+        ruleID: suggested.id, proposalID: approvedProposal, after: suggested),
+      AuditEntry(
+        id: UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000403")!,
+        at: demo.proposals[0].createdAt, actor: agent, action: .addRule, result: .proposed,
+        proposalID: demo.proposals[0].id),
+    ]
+  }()
 }

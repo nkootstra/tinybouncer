@@ -172,14 +172,30 @@ func theNextPageIsNamed(arguments: [String], expected: String) async throws {
   #expect(try decode(ControlResponse.self, from: json.stdout) == response)
 }
 
-/// The demo's log starts empty with each run, like the rest of its state.
-@Test(arguments: [["audit"], ["audit", "--verbose"]])
-func theDemoLogStartsEmpty(arguments: [String]) async throws {
-  let outcome = await invoke(arguments, client: ControlClient.fake(.cli))
-  #expect(outcome.exitCode == 0)
-  #expect(outcome.stdout == "No audit entries.\n")
-  let json = await invoke(arguments, client: ControlClient.fake(.cli), terminal: false)
-  #expect(try decode(ControlResponse.self, from: json.stdout) == .audit([]))
+/// The demo's log starts with its few fictional entries on each run, newest first, and pages
+/// back through them like any other.
+@Test func theDemoLogStartsWithItsFictionalEntries() async throws {
+  let firstPage = await invoke(["audit", "--limit", "2"], client: ControlClient.fake(.cli))
+  #expect(firstPage.exitCode == 0)
+  #expect(
+    firstPage.stdout.split(separator: "\n").map { $0.split(separator: " ").prefix(2) } == [
+      ["TIME", "ACTOR"], ["2026-01-01T05:00:00Z", "example-agent"],
+      ["2026-01-01T03:00:00Z", "cli"],
+      ["Older", "entries:"],
+    ])
+  let json = await invoke(["audit"], client: ControlClient.fake(.cli), terminal: false)
+  #expect(try ids(in: json.stdout) == [id(403), id(402), id(401)])
+  let rest = await invoke(
+    ["audit", "--before", "6F0C6E2A-0B1D-4B8E-9C11-000000000402"],
+    client: ControlClient.fake(.cli), terminal: false)
+  #expect(try ids(in: rest.stdout) == [id(401)])
+}
+
+private func ids(in json: String) throws -> [UUID]? {
+  guard case .audit(let entries, _) = try decode(ControlResponse.self, from: json) else {
+    return nil
+  }
+  return entries.map(\.id)
 }
 
 private let sessionText = "6F0C6E2A-0B1D-4B8E-9C11-000000000201"

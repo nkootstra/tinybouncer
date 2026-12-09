@@ -27,8 +27,8 @@ public actor PolicyService {
   /// service clears it.
   private var writeLimit = WriteLimit()
 
-  /// A service whose rules, proposals, audit log, mode and filter start as `state` holds them and
-  /// are kept in an `InMemoryPolicyStore`, gone with the process.
+  /// A service whose rules, proposals, mode and filter start as `state` holds them, its audit log
+  /// as `audit` does, oldest first, all kept in an `InMemoryPolicyStore`, gone with the process.
   ///
   /// - Parameters:
   ///   - now: The clock the service dates what it makes by. Tests pass a fixed one.
@@ -36,6 +36,7 @@ public actor PolicyService {
   ///   - serviceSession: The `session` of the service's own audit entries.
   public init(
     state: PolicyState,
+    audit: [AuditEntry] = [],
     now: @escaping @Sendable () -> Date = { Date() },
     newID: @escaping @Sendable () -> UUID = { UUID() },
     serviceSession: UUID = UUID()
@@ -43,7 +44,8 @@ public actor PolicyService {
     let store = InMemoryPolicyStore(
       StoredPolicy(
         rules: state.rules, proposals: state.proposals, mode: state.mode, filter: state.filter,
-        agentAccess: state.agentAccess))
+        agentAccess: state.agentAccess),
+      audit: audit)
     var state = state
     state.adopt(store.load())
     self.init(loaded: state, store: store, now: now, newID: newID, serviceSession: serviceSession)

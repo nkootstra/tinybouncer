@@ -43,9 +43,12 @@ extension ControlClient {
   }
 
   /// A client of a fake extension in this process serving `state`, which answers as `caller`.
+  /// The demo state starts with the demo's audit log, any other state with an empty one.
   public static func fake(_ caller: Caller, state: PolicyState = .demo) -> ControlClient {
-    ControlClient(
-      transport: InProcessTransport(service: PolicyService(state: state), caller: caller))
+    let audit = state == .demo ? PolicyState.demoAudit : []
+    return ControlClient(
+      transport: InProcessTransport(
+        service: PolicyService(state: state, audit: audit), caller: caller))
   }
 }
 

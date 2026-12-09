@@ -469,18 +469,19 @@ log it shows cannot be read (`auditPage.unreadable` in `--json`), and `status` s
 line saying it is damaged while the rules still apply. New entries are still recorded.
 
 ```sh
-swift run --quiet tinybouncer-demo audit --since 24h
+swift run --quiet tinybouncer-demo audit --limit 2
+swift run --quiet tinybouncer-demo audit --before 6F0C6E2A-0B1D-4B8E-9C11-000000000402
 swift run --quiet tinybouncer-demo audit --verbose
 ```
 
-The demo's log starts empty on each run, like the rest of its state, so both print
-`No audit entries.` With entries, the table reads:
+The demo's log starts on each run with three fictional entries, like the rest of its state. The
+first command prints:
 
 ```text
-TIME                  ACTOR    KIND     ROLE   ACTION          RESULT    RULE                                  PROPOSAL                              CLAIMS TO BE
-2026-09-21T16:13:20Z  service  service         expireProposal  expired                                         6F0C6E2A-0B1D-4B8E-9C11-000000000031
-2026-09-21T15:13:20Z  mcp      mcp      agent  removeRule      proposed  6F0C6E2A-0B1D-4B8E-9C11-000000000002  6F0C6E2A-0B1D-4B8E-9C11-000000000031  Example Harness 2.1.0
-2026-09-21T14:13:20Z  cli      cli      agent  addRule         applied   6F0C6E2A-0B1D-4B8E-9C11-000000000021
+TIME                  ACTOR          KIND  ROLE    ACTION           RESULT    RULE                                  PROPOSAL                              CLAIMS TO BE
+2026-01-01T05:00:00Z  example-agent  mcp   agent   addRule          proposed                                        6F0C6E2A-0B1D-4B8E-9C11-000000000101  Example Agent 1.0
+2026-01-01T03:00:00Z  cli            cli   editor  approveProposal  applied   6F0C6E2A-0B1D-4B8E-9C11-000000000004  6F0C6E2A-0B1D-4B8E-9C11-000000000102
+Older entries: run again with --before 6F0C6E2A-0B1D-4B8E-9C11-000000000402 and the same options.
 ```
 
 ## Rules files
