@@ -73,7 +73,8 @@ no system extension, and the parts marked "planned" do not exist.
 - TinyBouncerCLI (`Sources/TinyBouncerCLI`): the `tinybouncer` commands, built on
   swift-argument-parser, and `run(arguments:console:client:serveMCP:)`, which parses, runs a
   command and returns the exit code. Each command maps onto one Control API call, except `mcp`,
-  which serves the MCP server in-process. A write (`rules add`, `update`, `remove`) exits 0 when
+  which serves the MCP server in-process, and `proposals approve`, which reads the proposal first
+  and refuses, without approving, one holding a change this version cannot read. A write (`rules add`, `update`, `remove`) exits 0 when
   the change was made or for a dry run, 4 when it was filed as a proposal, 1 for an outcome it
   does not know; its `--file` is read with the Control API's own decoders (`RuleFile.swift`), so a
   file is refused, naming the place, before anything is sent. `run` asks for a client per caller kind: `.cli` for the

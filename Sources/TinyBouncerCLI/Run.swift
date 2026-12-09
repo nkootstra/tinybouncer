@@ -95,13 +95,14 @@ public enum CommandLineTool: Sendable {
 }
 
 private let commands: [any ParsableCommand.Type] = [
-  StatusCommand.self, RulesCommand.self, SchemaCommand.self,
+  StatusCommand.self, RulesCommand.self, ProposalsCommand.self, SchemaCommand.self,
 ]
 
 private let version = "\(ControlClient.toolVersion) (Control API \(apiVersion))"
 
 private let commandsDiscussion = """
-  Commands other than mcp map one-to-one onto Control API calls. Output is JSON when --json is \
+  Commands other than mcp map one-to-one onto Control API calls, except proposals approve, which \
+  reads the proposal first. Output is JSON when --json is \
   passed or standard output is not a terminal. Exit codes: 0 success, 1 other failure, 2 usage \
   error, 3 not permitted, 4 needs a person's approval, 5 extension not running.
   """

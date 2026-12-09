@@ -96,6 +96,27 @@ func stub(_ result: Result<ControlResponse, ControlError>) -> (ControlClient, St
   return (ControlClient(transport: transport), transport)
 }
 
+/// The service on the other end of the transport, answering each call with the result given for
+/// it and `unavailable` to the rest, and keeping every request it was sent.
+final class ScriptedTransport: ControlTransport {
+  let results: [ControlCall: Result<ControlResponse, ControlError>]
+  private let sent = Mutex<[ControlRequest]>([])
+
+  init(_ results: [ControlCall: Result<ControlResponse, ControlError>]) {
+    self.results = results
+  }
+
+  var requests: [ControlRequest] { sent.withLock { $0 } }
+
+  func send(_ request: Data) async throws(ControlError) -> Data {
+    guard let request = try? JSONDecoder().decode(RequestEnvelope.self, from: request).request
+    else { throw .invalidRequest(reason: "Not a request") }
+    sent.withLock { $0.append(request) }
+    let result = results[request.call] ?? .failure(.unavailable)
+    return try! JSONEncoder().encode(ResponseEnvelope(result))
+  }
+}
+
 /// The repository's root, where the README and the examples it names live.
 let repositoryRoot = URL(filePath: #filePath)
   .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
