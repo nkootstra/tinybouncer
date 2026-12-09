@@ -24,7 +24,9 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   proposals, and list the audit log of every write so far. `tinybouncer rules add`, `rules update`
   and `rules remove` make rule changes, `tinybouncer proposals` reads and decides proposals and
   `tinybouncer audit` lists the audit log. The MCP server has a tool for each of these except
-  approving and rejecting a proposal, which only a person does.
+  approving and rejecting a proposal, which only a person does. The Control API also sets the mode
+  and pauses and resumes filtering, through the same gate: `tinybouncer mode set`, `filter pause`
+  and `filter resume`.
   The audit log is kept in memory for now and holds the latest 10,000 entries.
 - **The audit log says who, and how sure it is.** Each entry records the caller in three tiers:
   verified by the host (kind, name, a session per connection, and the user and code signature),
@@ -135,6 +137,9 @@ ID                                    ACTION  PRIORITY  STATE     PROCESS       
 | `tinybouncer rules add --file <path>` | Add the rule in a JSON file (`-` for standard input), or propose it when it would let more traffic through |
 | `tinybouncer rules update <id> --if-revision <n>` | Change a rule: `--enable`, `--disable`, `--notes <text>`, or `--file` with a JSON `set` object; proposed when it would let more traffic through |
 | `tinybouncer rules remove <id> --if-revision <n>` | Remove a rule, or propose removing it when that would let more traffic through |
+| `tinybouncer mode set <mode>` | Set the mode, `silentDeny`, `alert` or `silentAllow`: made at once toward `silentDeny`, proposed otherwise |
+| `tinybouncer filter pause --minutes <n>` | Allow every connection for 1 to 1440 minutes; proposed unless the firewall gives you a person's role |
+| `tinybouncer filter resume` | End a pause now; no command turns the filter off |
 | `tinybouncer proposals list` | The proposals, oldest first, with who asked, until when, and their changes in a few words. Filter with `--status pending\|approved\|rejected\|expired` |
 | `tinybouncer proposals show <id>` | Who asked, their reason labelled as their words, and every change in full |
 | `tinybouncer proposals approve <id>` | Make every change of a pending proposal, or none; needs the `editor` role |
@@ -205,6 +210,16 @@ The fourth line is filed as a proposal for a person; ids and times differ on eac
 Proposed: a person must approve this change before it takes effect; nothing changed yet.
 Proposal 2B1F0E57-3C1D-4D6A-9E0B-7A51C1D2E3F4 waits until 2026-12-10T09:00:00Z.
 Audit entry 8D2C4F6A-1B3E-4A5C-8D7E-9F0A1B2C3D4E.
+```
+
+The mode and the filter change the same way, with `--why` and `--dry-run`. A move toward
+`silentDeny` and a resume are made at once; any other move of the mode, and every pause, is filed
+as a proposal. A pause filed as a proposal starts when a person approves it.
+
+```sh
+swift run --quiet tinybouncer-demo mode set silentDeny --why "Lock down"
+swift run --quiet tinybouncer-demo mode set silentAllow  # exits 4
+swift run --quiet tinybouncer-demo filter pause --minutes 30 --why "Installing an update"  # exits 4
 ```
 
 ### Proposals
