@@ -11,7 +11,8 @@ struct RulesCommand: ParsableCommand {
     abstract: "Read and change the firewall rules.",
     subcommands: [
       ListRulesCommand.self, ShowRuleCommand.self, AddRuleCommand.self, UpdateRuleCommand.self,
-      RemoveRuleCommand.self, ExplainVerdictCommand.self,
+      RemoveRuleCommand.self, ExplainVerdictCommand.self, ExportRulesCommand.self,
+      ImportRulesCommand.self,
     ])
 
   func run() throws {
@@ -80,7 +81,8 @@ struct AddRuleCommand: ClientCommand {
     commandName: "add",
     abstract: "Add a rule, or propose it when it would let more traffic through.",
     discussion: """
-      Calls addRule. The file holds one JSON object: "definition", the rule's criteria as in the \
+      Calls addRule. The file holds one rule, not a rules file, which `rules import` takes: \
+      one JSON object: "definition", the rule's criteria as in the \
       Control API's schema (tinybouncer schema), and optionally "lifetime" ("forever" or \
       {"until": "<ISO 8601 date>"}), "enabled" (true) and "notes" (""). A key this version does \
       not know is refused. A change that only takes traffic away is made at once; one that may \

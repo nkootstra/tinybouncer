@@ -62,6 +62,57 @@ enum ChangeText {
     }
   }
 
+  /// Prints the outcome of an import as `show` prints a change's, with the same exit codes, and
+  /// how many rules it added and skipped.
+  static func show(_ outcome: ImportOutcome, output: Output) throws(ControlError) -> Int32 {
+    let response = ControlResponse.imported(outcome)
+    let rules = RulesFileText.rules(outcome.added)
+    let skipped =
+      outcome.skipped == 0
+      ? "" : "Skipped \(RulesFileText.rules(outcome.skipped)) there already.\n"
+    switch outcome.status {
+    case .known(.applied):
+      guard let made = outcome.rules else { throw .undecodableAnswer }
+      try output.show(
+        response,
+        text: RuleText.table(made) + "\nImported \(rules).\n" + skipped + audit(outcome.auditID))
+      return ExitStatus.success
+    case .known(.proposed):
+      guard let proposal = outcome.proposal else { throw .undecodableAnswer }
+      try output.show(
+        response,
+        text: """
+          Proposed: a person must approve this import before any of its \(rules) takes effect; \
+          nothing changed yet.
+          Proposal \(proposal.id.uuidString) waits until \(proposal.expiresAt.iso8601Text).
+
+          """ + skipped + audit(outcome.auditID))
+      return ExitStatus.proposed
+    case .known(.wouldApply):
+      try output.show(
+        response,
+        text: "Would import \(rules) (\(effect(outcome.effect))). " + skipped
+          + "Dry run: nothing was changed.\n")
+      return ExitStatus.success
+    case .known(.wouldPropose):
+      try output.show(
+        response,
+        text: "Would propose importing \(rules) (\(effect(outcome.effect))): a person would "
+          + "have to approve them. " + skipped + "Dry run: nothing was changed.\n")
+      return ExitStatus.success
+    case .unknown:
+      try output.showFailing(
+        response,
+        text: """
+          The Tiny Bouncer extension answered with an outcome this tool does not know \
+          (\(TerminalText.sanitized(outcome.status.shown(\.rawValue)))), so whether anything \
+          changed is unclear: check with `tinybouncer rules list`, and install matching releases.
+
+          """)
+      return ExitStatus.failure
+    }
+  }
+
   /// What an applied change did: the rule it acted on, or the mode or filter state it left. The
   /// field the change acts on must be there.
   private static func applied(_ outcome: ChangeOutcome, of kind: Kind) throws(ControlError)

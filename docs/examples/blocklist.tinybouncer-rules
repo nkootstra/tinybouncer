@@ -1,0 +1,41 @@
+{
+  "$schema" : "https://raw.githubusercontent.com/nkootstra/tinybouncer/main/Schemas/tinybouncer-rules.schema.json",
+  "format" : "tinybouncer-rules",
+  "formatVersion" : 1,
+  "rules" : [
+    {
+      "definition" : {
+        "action" : "deny",
+        "direction" : "outgoing",
+        "owner" : "anyone",
+        "ports" : "any",
+        "priority" : "normal",
+        "process" : "any",
+        "protocol" : "any",
+        "remote" : {
+          "domain" : "ads.example.net"
+        }
+      },
+      "enabled" : true,
+      "lifetime" : "forever",
+      "notes" : "Fictional ad network"
+    },
+    {
+      "definition" : {
+        "action" : "deny",
+        "direction" : "both",
+        "owner" : "anyone",
+        "ports" : "any",
+        "priority" : "high",
+        "process" : "any",
+        "protocol" : "any",
+        "remote" : {
+          "domain" : "tracking.example.net"
+        }
+      },
+      "enabled" : true,
+      "lifetime" : "forever",
+      "notes" : ""
+    }
+  ]
+}
