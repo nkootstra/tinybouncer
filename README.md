@@ -208,6 +208,7 @@ ID                                    ACTION  PRIORITY  STATE     PROCESS       
 | `tinybouncer rules add --file <path>` | Add the rule in a JSON file (`-` for standard input), or propose it when it would let more traffic through |
 | `tinybouncer rules update <id> --if-revision <n>` | Change a rule: `--enable`, `--disable`, `--notes <text>`, or `--file` with a JSON `set` object; proposed when it would let more traffic through |
 | `tinybouncer rules remove <id> --if-revision <n>` | Remove a rule, or propose removing it when that would let more traffic through |
+| `tinybouncer rules explain --host <name> \| --ip <addr> --port <n>` | What the firewall would do with a connection now and why: the deciding rule, mode or filter, the rules that lost and the step each lost on, and the rules not in force that would cover it. Describe the app with `--app <code ID or /path>`, and the traffic with `--protocol tcp\|udp`, `--direction out\|in` and `--owner me\|system\|otherUser`; exits 0 whatever the verdict |
 | `tinybouncer mode set <mode>` | Set the mode, `silentDeny`, `alert` or `silentAllow`: made at once toward `silentDeny`, proposed otherwise |
 | `tinybouncer filter pause --minutes <n>` | Allow every connection for 1 to 1440 minutes; proposed unless the firewall gives you a person's role |
 | `tinybouncer filter resume` | End a pause now; no command turns the filter off |
@@ -246,6 +247,33 @@ Exit codes, defined in
 | 3 | Not permitted |
 | 4 | Filed as a proposal that needs a person's approval; nothing changed yet. The answer goes to standard output, as for 0 |
 | 5 | Extension not running |
+
+### Explaining a verdict
+
+`rules explain` asks what the firewall would do with a connection that need not exist, from the
+same evaluation that decides real ones. A rule about a code ID does not cover a connection
+described only by its path, nor the reverse. In the demo, the blocklist rule beats the browser's
+allow rule:
+
+```sh
+swift run --quiet tinybouncer-demo rules explain --app TEAMID/com.example.browser --host ads.tracking.example.net --port 443
+swift run --quiet tinybouncer-demo rules explain --ip 2001:db8::5 --port 53 --protocol udp --direction in --owner system
+```
+
+```text
+Verdict     deny
+Decided by  rule 6F0C6E2A-0B1D-4B8E-9C11-000000000002, revision 1
+Mode        alert
+Filter      running
+
+Other rules that cover it, best first:
+ID                                    REVISION  ACTION  LOST ON
+6F0C6E2A-0B1D-4B8E-9C11-000000000001  1         allow   priority
+```
+
+`LOST ON` is the first precedence step on which the deciding rule beats that one. The second
+command finds no rule in force, so the mode decides, and lists the demo's disabled rule as one
+that would cover the connection.
 
 ### Changing rules
 

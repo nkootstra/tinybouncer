@@ -11,7 +11,7 @@ struct RulesCommand: ParsableCommand {
     abstract: "Read and change the firewall rules.",
     subcommands: [
       ListRulesCommand.self, ShowRuleCommand.self, AddRuleCommand.self, UpdateRuleCommand.self,
-      RemoveRuleCommand.self,
+      RemoveRuleCommand.self, ExplainVerdictCommand.self,
     ])
 
   func run() throws {
