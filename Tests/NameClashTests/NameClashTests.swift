@@ -3,6 +3,7 @@ import ControlAPI
 import Foundation
 import MCP
 import TinyBouncerCore
+import TinyBouncerService
 
 #if canImport(Network)
   import Network
@@ -11,8 +12,8 @@ import TinyBouncerCore
   import SwiftUI
 #endif
 
-// Every public type of ControlAPI and TinyBouncerCore, named without its module next to the
-// modules the clients and the system extension import alongside them. If any of those modules
+// Every public type of ControlAPI, TinyBouncerCore and TinyBouncerService, named without its
+// module next to the modules the clients and the system extension import alongside them. If any of those modules
 // declares the same name, the lookup is ambiguous and this target does not compile. Type
 // positions, not `.self` expressions: an expression can fall back on one candidate and hide the
 // clash.
@@ -28,5 +29,7 @@ private typealias UnqualifiedNames = (
   RemoteMatch, DNSName, PortMatch, PortRange, ProtocolMatch, DirectionMatch, InternetAddress,
   IPRange,
   ConnectionAttempt, ProcessIdentity, ProcessOwner, NetworkProtocol, Direction, Decision,
-  PrecedenceStep, FilterState, OperationMode, PolicySnapshot, Evaluation
+  PrecedenceStep, FilterState, OperationMode, PolicySnapshot, Evaluation,
+  // TinyBouncerService
+  PolicyService, PolicyState, Caller
 )

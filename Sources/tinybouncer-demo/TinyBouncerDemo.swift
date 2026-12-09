@@ -11,7 +11,7 @@ enum TinyBouncerDemo {
   static func main() async {
     let code = await run(
       arguments: Array(CommandLine.arguments.dropFirst()), console: .standard, tool: .demo,
-      client: { .fake(role: $0.fakeRole) },
+      client: { .fake($0) },
       serveMCP: { await MCPServer(client: $0, servesDemoData: true).serveStandardIO() })
     exit(code)
   }

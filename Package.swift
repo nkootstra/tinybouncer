@@ -121,7 +121,7 @@ let package = Package(
     .testTarget(
       name: "NameClashTests",
       dependencies: [
-        "ControlAPI", "TinyBouncerCore",
+        "ControlAPI", "TinyBouncerCore", "TinyBouncerService",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
         .product(name: "MCP", package: "swift-sdk"),
       ],

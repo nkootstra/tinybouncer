@@ -5,27 +5,37 @@ import TinyBouncerCore
 /// The service behind the Control API: reads a request envelope and writes the response envelope.
 ///
 /// The host that receives the bytes, such as the system extension's XPC listener or the in-process
-/// fake, decides the caller's role from who the caller is and passes it in; a request has no say
-/// in it.
+/// fake, decides who the caller is and passes it in as a `Caller`; a request has no say in it.
 public actor PolicyService {
   /// The largest request envelope, in bytes, the service reads. Every request today is far
   /// smaller; the cap keeps a hostile caller from making the service parse megabytes.
   public static let maximumRequestSize = 64 * 1024
 
-  private let state: PolicyState
+  private var state: PolicyState
+  private let now: @Sendable () -> Date
+  private let newID: @Sendable () -> UUID
 
-  public init(state: PolicyState) {
+  /// - Parameters:
+  ///   - now: The clock the service dates what it makes by. Tests pass a fixed one.
+  ///   - newID: Where the ids of what the service makes come from. Tests pass a counter.
+  public init(
+    state: PolicyState,
+    now: @escaping @Sendable () -> Date = { Date() },
+    newID: @escaping @Sendable () -> UUID = { UUID() }
+  ) {
     self.state = state
+    self.now = now
+    self.newID = newID
   }
 
-  /// Answers one encoded `RequestEnvelope` with an encoded `ResponseEnvelope`.
+  /// Answers one encoded `RequestEnvelope` from `caller` with an encoded `ResponseEnvelope`.
   ///
   /// Never throws: oversized or unreadable input becomes `invalidRequest`, another API version
   /// becomes `unsupportedVersion`, a call this version does not know becomes `unsupportedCall`,
-  /// and a request above `role` becomes `notPermitted` before the service looks at its
+  /// and a request above the caller's role becomes `notPermitted` before the service looks at its
   /// parameters.
-  public func handle(_ bytes: Data, role: CallerRole) -> Data {
-    encode(ResponseEnvelope(answer(bytes, role: role)))
+  public func handle(_ bytes: Data, caller: Caller) -> Data {
+    encode(ResponseEnvelope(answer(bytes, role: caller.role)))
   }
 
   private func answer(_ bytes: Data, role: CallerRole) -> Result<ControlResponse, ControlError> {
