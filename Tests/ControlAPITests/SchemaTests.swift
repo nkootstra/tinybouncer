@@ -80,6 +80,17 @@ private func sampleEnvelopes() throws -> [Data] {
   #expect(validator.alternatives.subtracting(taken).sorted() == [])
 }
 
+/// The MCP server's `get_status` output schema is cut from the same definitions, so it cannot
+/// drift from the Control API's.
+@Test func everyStatusMatchesTheStatusSchema() throws {
+  let validator = try SchemaValidator(schema: JSON(statusSchema()))
+  var taken: Set<String> = []
+  for status in sampleStatuses {
+    taken.formUnion(try validator.validate(JSON(JSONEncoder().encode(status))))
+  }
+  #expect(validator.alternatives.subtracting(taken).sorted() == [])
+}
+
 @Test func schemaRefusesAStatedRole() throws {
   let validator = try SchemaValidator(schema: JSON(controlAPISchema()))
   let request = #"{"apiVersion":1,"request":{"call":"getStatus","role":"admin"}}"#

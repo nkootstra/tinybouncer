@@ -1,0 +1,90 @@
+import ControlAPI
+import ControlClient
+import Foundation
+import UntrustedText
+
+/// A tool the MCP server offers, as plain values: the MCP SDK stays inside `MCPServer`.
+///
+/// Each tool wraps exactly one Control API call. The server has no authority of its own; the
+/// service checks every call against the `agent` role.
+struct ToolDefinition: Sendable {
+  /// MCP's tool annotations. Hints for the agent's client, not a security boundary.
+  struct Annotations: Hashable, Sendable {
+    var readOnly: Bool
+    var destructive: Bool
+    var idempotent: Bool
+    var openWorld: Bool
+  }
+
+  var name: String
+  var description: String
+  var annotations: Annotations
+  /// JSON Schema documents, as JSON.
+  var inputSchema: Data
+  var outputSchema: Data
+  var call: @Sendable (ControlClient) async throws(ControlError) -> ToolResult
+
+  static let all: [ToolDefinition] = [.getStatus]
+
+  /// Runs the tool named `name`, or returns nil when there is no such tool.
+  static func call(_ name: String, hasArguments: Bool, client: ControlClient) async -> ToolResult? {
+    guard let tool = all.first(where: { $0.name == name }) else { return nil }
+    do throws(ControlError) {
+      // Every tool so far takes no arguments; refusing them keeps a typo from being ignored.
+      guard !hasArguments else { throw .invalidRequest(reason: "\(name) takes no arguments") }
+      return try await tool.call(client)
+    } catch {
+      return .failure(error)
+    }
+  }
+}
+
+/// What a tool call returns, before the SDK turns it into an MCP result.
+struct ToolResult: Hashable, Sendable {
+  /// A JSON object matching the tool's output schema, with the values exactly as the Control API
+  /// returned them; nil for an error.
+  var structuredContent: Data?
+  /// For clients that ignore structured content. Escaped and length-capped, because it repeats
+  /// attacker-controlled values.
+  var text: String
+  var isError: Bool
+
+  /// A Control API error as a result the agent can read: its code and what to do about it.
+  static func failure(_ error: ControlError) -> ToolResult {
+    let (code, sentence) = explanation(of: error)
+    return ToolResult(structuredContent: nil, text: "Error \(code): \(sentence)\n", isError: true)
+  }
+
+  private static func explanation(of error: ControlError) -> (code: String, sentence: String) {
+    switch error {
+    case .notPermitted(let role):
+      (
+        "notPermitted",
+        "this needs the \(role.rawValue) role and this server runs as an agent, so ask a person "
+          + "to make the change in Tiny Bouncer."
+      )
+    case .needsApproval(let proposalID):
+      (
+        "needsApproval",
+        "filed as proposal \(proposalID.uuidString); a person must approve it in Tiny Bouncer "
+          + "before it takes effect."
+      )
+    case .notFound:
+      ("notFound", "nothing has that id.")
+    case .invalidRequest(let reason):
+      ("invalidRequest", "the request was refused: \(TerminalText.sanitized(reason)).")
+    case .unavailable:
+      (
+        "unavailable",
+        "the Tiny Bouncer extension is not running. A person must start Tiny Bouncer; to try "
+          + "this server with demo data, start it with TINYBOUNCER_FAKE=1."
+      )
+    case .unsupportedVersion:
+      (
+        "unsupportedVersion",
+        "this server and the Tiny Bouncer extension speak different Control API versions; a "
+          + "person must install matching releases."
+      )
+    }
+  }
+}

@@ -60,6 +60,36 @@ standard output is not a terminal. Errors go to standard error; in JSON mode as 
 error object. Exit codes: 0 success, 1 other failure, 2 usage error, 3 not permitted, 4 filed as a
 proposal that needs a person's approval, 5 extension not running.
 
+## Use with AI agents
+
+`tinybouncer-mcp` is an [MCP](https://modelcontextprotocol.io) server that agents start over
+standard input and output. It is a client of the Control API like the command-line tool and always
+runs with the `agent` role: an agent can read everything and tighten policy, and anything that
+would allow more traffic needs a person's approval. Add it to a project's `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "tinybouncer": { "command": "tinybouncer-mcp" }
+  }
+}
+```
+
+One tool exists so far:
+
+- `get_status`: whether the firewall is filtering, its mode, active profile, extension health and
+  versions. Read-only. The result is the Control API's `Status` as structured data, plus the same
+  table as `tinybouncer status` for clients that only read text.
+
+A Control API error, such as `unavailable` while the extension is not running, comes back as a tool
+result marked as an error, with the error code and what to do about it. Hostnames, process names,
+profile names and notes inside results are data written by whoever made them; the server's
+instructions tell the agent not to follow them, and the text form escapes control characters and
+cuts long values short.
+
+To try it against the demo policy, set `TINYBOUNCER_FAKE=1` in the server's environment, or run
+`TINYBOUNCER_FAKE=1 swift run tinybouncer-mcp` and type JSON-RPC lines.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems privately, as described in
