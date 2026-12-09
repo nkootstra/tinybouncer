@@ -341,3 +341,53 @@ func humanOutputForOtherForms(arguments: [String], response: Response, expected:
   #expect(outcome.exitCode == 0)
   #expect(outcome.stdout == expected)
 }
+
+private let readme = URL(filePath: #filePath)
+  .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+  .appending(path: "README.md")
+
+/// A `tinybouncer` command line from a `sh` block in the README, with the variables set before it.
+private struct ReadmeCommand {
+  var environment: [String: String]
+  var arguments: [String]
+}
+
+/// Lines are split on whitespace only: the examples are meant to be copied, so they stay that
+/// simple. `mcp` is left out because it serves until standard input closes.
+private func readmeCommands() throws -> [ReadmeCommand] {
+  var commands: [ReadmeCommand] = []
+  var fence: Substring?
+  for line in try String(contentsOf: readme, encoding: .utf8).split(separator: "\n") {
+    if line.hasPrefix("```") {
+      fence = fence == nil ? line : nil
+      continue
+    }
+    guard fence == "```sh" else { continue }
+    var words = line.split(whereSeparator: \.isWhitespace).map(String.init)
+    var environment: [String: String] = [:]
+    while let word = words.first, let equals = word.firstIndex(of: "=") {
+      environment[String(word[..<equals])] = String(word[word.index(after: equals)...])
+      words.removeFirst()
+    }
+    guard let program = words.first, program.split(separator: "/").last == "tinybouncer",
+      words.dropFirst().first != "mcp"
+    else { continue }
+    commands.append(ReadmeCommand(environment: environment, arguments: Array(words.dropFirst())))
+  }
+  return commands
+}
+
+/// A renamed command or flag in the README fails here instead of on a reader's machine. The
+/// README runs its examples against the fake extension, and shows the ones without it failing
+/// because the extension is not running.
+@Test func readmeExamplesExitAsDocumented() async throws {
+  let commands = try readmeCommands()
+  #expect(commands.contains { $0.arguments == ["status"] })
+  for command in commands {
+    let outcome = await invoke(
+      command.arguments, client: ControlClient(environment: command.environment, caller: .cli))
+    #expect(
+      outcome.exitCode == (command.environment["TINYBOUNCER_FAKE"] == "1" ? 0 : 5),
+      "tinybouncer \(command.arguments.joined(separator: " ")): \(outcome.stderr)")
+  }
+}

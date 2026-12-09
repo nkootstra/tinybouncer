@@ -72,7 +72,8 @@ no system extension, and the parts marked "planned" do not exist.
 - CLI commands, flags, output formats (table on a terminal, JSON otherwise), escaping of rule text
   on a terminal, and exit codes: `Sources/TinyBouncerCLI`, with the exit codes in
   `ExitStatus.swift`, guarded by `Tests/TinyBouncerCLITests`; that `tinybouncer mcp` gets a
-  client for the `.mcp` caller kind is guarded there too
+  client for the `.mcp` caller kind is guarded there too. The same tests run every `tinybouncer`
+  line in the README's `sh` blocks: exit 0 with `TINYBOUNCER_FAKE=1`, exit 5 without it
 - MCP tools (names, descriptions, annotations, input and output schemas), the server's name,
   version and instructions, tool results (structured data plus escaped text) and how Control API
   errors become tool errors: `Sources/TinyBouncerMCP`, guarded by `Tests/MCPContractTests`, which
