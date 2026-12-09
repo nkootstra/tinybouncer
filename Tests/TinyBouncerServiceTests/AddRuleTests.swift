@@ -178,3 +178,31 @@ private func propose(_ number: Int, to service: ServiceUnderTest, dryRun: Bool =
   #expect(outcome.status == .known(.proposed))
   #expect(try await propose(102, to: service) == .failure(.tooManyProposals))
 }
+
+/// The service keeps at most as many rules as a rules file holds, so one file can hold them all:
+/// the last one fits, one more is refused, dry run or not, and the rules stay as they were.
+@Test func rulesAreCappedAtWhatAFileHolds() async throws {
+  let rules = (1..<PolicyState.maximumRules).map { number in
+    Rule(
+      id: TestIDs.id(100_000 + number),
+      definition: sampleDefinition(action: .deny, remote: .host(DNSName("h\(number).example"))),
+      lifetime: .forever, enabled: true, origin: .user, createdBy: "test", createdAt: createdAt)
+  }
+  #expect(PolicyState.maximumRules == RulesFile.maximumRules)
+  let service = ServiceUnderTest(rules: rules)
+  guard
+    case .success(.change(let last)) = try await service.send(
+      .addRule(newRule(.deny)), as: .agent)
+  else {
+    Issue.record("The last rule that fits was refused")
+    return
+  }
+  #expect(last.status == .known(.applied))
+  let full = ControlError.invalidRequest(reason: "the firewall keeps at most 10000 rules")
+  for dryRun in [true, false] {
+    #expect(
+      try await service.send(.addRule(newRule(.deny, remote: .any), dryRun: dryRun), as: .agent)
+        == .failure(full))
+  }
+  #expect(try await service.rules().count == PolicyState.maximumRules)
+}
