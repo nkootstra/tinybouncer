@@ -54,6 +54,7 @@ swift run tinybouncer --help
   `--origin user|alert|agent|import|blocklist`, `--enabled` or `--disabled`, and `--approved` or
   `--unapproved`.
 - `schema`: the same bytes as `Schemas/control-api.schema.json`.
+- `mcp`: the MCP server for AI agents; see [Use with AI agents](#use-with-ai-agents).
 
 Output is a table on a terminal and JSON, in the Control API's encoding, with `--json` or when
 standard output is not a terminal. Errors go to standard error; in JSON mode as the Control API's
@@ -62,17 +63,24 @@ proposal that needs a person's approval, 5 extension not running.
 
 ## Use with AI agents
 
-`tinybouncer-mcp` is an [MCP](https://modelcontextprotocol.io) server that agents start over
-standard input and output. It is a client of the Control API like the command-line tool and always
-runs with the `agent` role: an agent can read everything and tighten policy, and anything that
-would allow more traffic needs a person's approval. Add it to a project's `.mcp.json`:
+`tinybouncer mcp` runs an [MCP](https://modelcontextprotocol.io) server that agents start over
+standard input and output; the `tinybouncer-mcp` executable is the same server on its own. It is a
+client of the Control API like the command-line tool and always runs with the `agent` role: an
+agent can read everything and tighten policy, and anything that would allow more traffic needs a
+person's approval. Add it to a project's `.mcp.json`:
 
 ```json
 {
   "mcpServers": {
-    "tinybouncer": { "command": "tinybouncer-mcp" }
+    "tinybouncer": { "command": "tinybouncer", "args": ["mcp"] }
   }
 }
+```
+
+or, for Claude Code:
+
+```sh
+claude mcp add tinybouncer -- tinybouncer mcp
 ```
 
 One tool exists so far:

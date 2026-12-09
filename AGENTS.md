@@ -21,17 +21,19 @@ clients of it. The project is in early development; the parts marked "planned" d
   otherwise every call fails with `unavailable` until the extension transport exists. The CLI and
   the MCP server both run as `agent`.
 - TinyBouncerCLI (`Sources/TinyBouncerCLI`): the `tinybouncer` commands, built on
-  swift-argument-parser, and `run(arguments:client:console:)`, which parses, runs a command and
-  returns the exit code. Each command maps onto one Control API call. The `tinybouncer` executable
-  (`Sources/tinybouncer`) only calls `run` with the process's client and console.
+  swift-argument-parser, and `run(arguments:console:client:serveMCP:)`, which parses, runs a
+  command and returns the exit code. Each command maps onto one Control API call, except `mcp`,
+  which serves the MCP server in-process. `run` asks for a client per caller kind: `.cli` for the
+  commands, `.mcp` for `mcp`, so the server never gets the CLI's role. The `tinybouncer`
+  executable (`Sources/tinybouncer`) only calls `run` with the process's environment and console.
 - UntrustedText (`Sources/UntrustedText`): `TerminalText`, which escapes and length-caps
   attacker-controlled strings (hostnames, process paths, notes) before the clients show them as
   text. Swift standard library only.
 - TinyBouncerMCP (`Sources/TinyBouncerMCP`): the MCP server. Each tool is a `ToolDefinition`, a
   plain value wrapping exactly one Control API call; `MCPServer.swift` is the only file that
   imports the MCP Swift SDK (pinned to 0.12.1; its 1.0 changes the API). The `tinybouncer-mcp`
-  executable (`Sources/tinybouncer-mcp`) serves it over stdio with an `.mcp` client, so it always
-  runs as `agent`. Standard output carries only MCP messages.
+  executable (`Sources/tinybouncer-mcp`) and `tinybouncer mcp` serve it over stdio with an `.mcp`
+  client, so it always runs as `agent`. Standard output carries only MCP messages.
 - Planned, in the same Swift package: Identity (maps a flow to a code identity) and Store (SQLite
   for rules, proposals, audit log and history).
 - Planned, as app bundles: the system extension that hosts the filter and serves the Control API,
@@ -65,7 +67,8 @@ clients of it. The project is in early development; the parts marked "planned" d
   encoded variant against it
 - CLI commands, flags, output formats (table on a terminal, JSON otherwise), escaping of rule text
   on a terminal, and exit codes: `Sources/TinyBouncerCLI`, with the exit codes in
-  `ExitStatus.swift`, guarded by `Tests/TinyBouncerCLITests`
+  `ExitStatus.swift`, guarded by `Tests/TinyBouncerCLITests`; that `tinybouncer mcp` gets a
+  client for the `.mcp` caller kind is guarded there too
 - MCP tools (names, descriptions, annotations, input and output schemas), the server's name,
   version and instructions, tool results (structured data plus escaped text) and how Control API
   errors become tool errors: `Sources/TinyBouncerMCP`, guarded by `Tests/MCPContractTests`, which

@@ -33,7 +33,12 @@ private func invoke(
   let stderr = Capture()
   let console = Console(
     isTerminal: terminal, standardOutput: stdout.append, standardError: stderr.append)
-  let code = await run(arguments: arguments, client: client, console: console)
+  let code = await run(
+    arguments: arguments, console: console, client: { _ in client },
+    serveMCP: { _ in
+      Issue.record("Only `tinybouncer mcp` serves MCP")
+      return 1
+    })
   return Outcome(exitCode: code, stdout: stdout.text, stderr: stderr.text)
 }
 
@@ -139,6 +144,7 @@ private let helpCases: [([String], Int32, String)] = [
   (["rules", "list", "--help"], 0, "--unapproved"),
   (["status", "--help"], 0, "--json"),
   (["schema", "--help"], 0, "USAGE: tinybouncer schema"),
+  (["mcp", "--help"], 0, "USAGE: tinybouncer mcp"),
   (["help", "status"], 0, "USAGE: tinybouncer status"),
   (["--version"], 0, "Control API 1"),
   ([], 2, "Usage: tinybouncer"),
@@ -184,6 +190,45 @@ private struct StubTransport: ControlTransport {
   func send(_ request: Data) async throws(ControlError) -> Data {
     try! JSONEncoder().encode(ResponseEnvelope(result))
   }
+}
+
+/// A client whose answers say which caller kind it was made for.
+private func client(for kind: CallerKind) -> ControlClient {
+  ControlClient(
+    transport: StubTransport(
+      result: .success(
+        .status(
+          Status(
+            filter: .running, mode: .alert, extensionHealth: .healthy,
+            productVersion: "\(kind)")))))
+}
+
+/// `tinybouncer mcp` serves with a client made for the MCP server and never touches the CLI's,
+/// which may one day get a role above agent. The other commands get the CLI's.
+@Test(arguments: [
+  (["mcp"], [CallerKind.mcp], "mcp" as String?),
+  (["status"], [.cli], nil),
+])
+func eachCommandGetsTheClientOfItsCallerKind(
+  arguments: [String], requested: [CallerKind], served: String?
+) async {
+  let kinds = Mutex<[CallerKind]>([])
+  let servedWith = Mutex<String?>(nil)
+  let console = Console(isTerminal: false, standardOutput: { _ in }, standardError: { _ in })
+  let code = await run(
+    arguments: arguments, console: console,
+    client: { kind in
+      kinds.withLock { $0.append(kind) }
+      return client(for: kind)
+    },
+    serveMCP: { client in
+      let version = try? await client.status().productVersion
+      servedWith.withLock { $0 = version }
+      return 0
+    })
+  #expect(code == 0)
+  #expect(kinds.withLock { $0 } == requested)
+  #expect(servedWith.withLock { $0 } == served)
 }
 
 /// The exit codes are a contract with scripts: one per kind of failure.
