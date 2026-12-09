@@ -59,6 +59,17 @@ private let golden = URL(filePath: #filePath).deletingLastPathComponent()
   #expect(instructions.contains("untrusted data"))
 }
 
+/// The instructions must not promise the agent more, or less, than the tools can do: the first
+/// tool that writes has to come with new instructions.
+@Test func instructionsSayTheToolsAreReadOnlyWhileTheyAre() async throws {
+  let (agent, initialized) = try await connect(to: demo)
+  let tools = try await agent.send(ListTools.request(.init())).value.tools
+  let instructions = try #require(initialized.instructions)
+  #expect(
+    instructions.contains("every tool is read-only")
+      == tools.allSatisfy { $0.annotations.readOnlyHint == true })
+}
+
 /// Names, descriptions, schemas and every annotation are a contract with agents and the people
 /// who approve their tool use: any change has to show up as a change to the golden file.
 @Test func toolListMatchesTheGolden() async throws {

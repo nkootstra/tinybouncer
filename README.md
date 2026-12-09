@@ -17,9 +17,9 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   nothing an agent does bypasses the checks a person faces.
 - **The verdict path stays local.** The filter decides each connection from rules held in memory,
   with no network or disk access, and never waits on an agent or a cloud service.
-- **Agents propose, people approve what widens access.** An agent can read everything and can
-  tighten policy on its own. Anything that allows more traffic becomes a proposal that a person
-  confirms.
+- **Agents propose, people approve what widens access.** An agent will be able to read everything
+  and tighten policy on its own, and anything that allows more traffic will become a proposal that
+  a person confirms. Today the Control API has only read calls.
 
 Traffic data stays on your devices. Tiny Bouncer does not decrypt TLS and has no cloud service.
 
@@ -142,9 +142,10 @@ Exit codes, defined in
 
 `tinybouncer mcp` runs an [MCP](https://modelcontextprotocol.io) server over standard input and
 output; the `tinybouncer-mcp` executable is the same server on its own. It is a client of the
-Control API like the command-line tool and always runs with the `agent` role: an agent can read
-everything and tighten policy, and anything that would allow more traffic needs a person's
-approval.
+Control API like the command-line tool and always runs with the `agent` role. For now it is
+read-only: its tools report the firewall's state and change nothing. The `agent` role is meant to
+let an agent tighten policy later, with anything that would allow more traffic waiting for a
+person's approval; no tool does that yet.
 
 There is no installer, so point the agent at the built executable by its absolute path. Until the
 system extension exists, keep `TINYBOUNCER_FAKE=1` in the server's environment; without it every
