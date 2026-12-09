@@ -302,7 +302,8 @@ public final class SQLitePolicyStore: PolicyStore {
     return ProposalRecord(
       id: proposal.id, changes: changes, rationale: proposal.rationale,
       requester: Caller(role: stored.requester.role, identity: stored.requester.identity),
-      createdAt: proposal.createdAt, expiresAt: proposal.expiresAt, status: known,
+      origin: stored.origin, createdAt: proposal.createdAt, expiresAt: proposal.expiresAt,
+      status: known,
       resolvedBy: proposal.resolvedBy, resolvedAt: proposal.resolvedAt)
   }
 
@@ -465,7 +466,8 @@ public final class SQLitePolicyStore: PolicyStore {
   private static func proposalValues(_ record: ProposalRecord) throws -> [StoreValue] {
     let stored = StoredProposal(
       proposal: record.proposal,
-      requester: StoredRequester(role: record.requester.role, identity: record.requester.identity))
+      requester: StoredRequester(role: record.requester.role, identity: record.requester.identity),
+      origin: record.origin)
     return [
       .text(record.id.uuidString), .text(record.status.rawValue),
       .integer(seconds(record.createdAt)), .integer(seconds(record.expiresAt)),
@@ -491,11 +493,13 @@ public final class SQLitePolicyStore: PolicyStore {
   }
 }
 
-/// A proposal as the store keeps it: the wire `Proposal`, and the caller that asked, whose role
-/// the wire form leaves out.
+/// A proposal as the store keeps it: the wire `Proposal`, the caller that asked, whose role the
+/// wire form leaves out, and the origin of the rules approving it makes, such as `import`, left
+/// out when they take the requester's.
 private struct StoredProposal: Codable {
   var proposal: Proposal
   var requester: StoredRequester
+  var origin: RuleOrigin?
 }
 
 private struct StoredRequester: Codable {

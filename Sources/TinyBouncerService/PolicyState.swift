@@ -10,9 +10,9 @@ import TinyBouncerCore
 /// them. The service keeps the rules, proposals and audit log in a `PolicyStore` as well, and
 /// commits what each request changed there before it answers.
 ///
-/// The rules, the mode and the filter change only through `apply`, which takes only what the write
-/// gate authorized, and a proposal only through `file`, `approve`, `reject` and
-/// `expireProposals`; besides, `endPause` marks a pause that has ended as running. Each of those
+/// The rules, the mode and the filter change only through `apply` and `applyImport`, which take
+/// only what the write gate authorized, and a proposal only through `file`, `fileImport`,
+/// `approve`, `reject` and `expireProposals`; besides, `endPause` marks a pause that has ended as running. Each of those
 /// appends the audit entries for what it did in the same step, so nothing changes without an
 /// entry. The one exception is the start of a degraded service, which records nothing because it
 /// can save nothing.
@@ -123,7 +123,8 @@ public struct PolicyState: Hashable, Sendable {
   /// order: the rule it added or updated, the rule as it was removed, the mode it set or the filter
   /// state it left; and the audit entry recording each. An update keeps the rule's id, origin,
   /// author and date and raises its revision by one. A pause ends `minutes` after `now`, in whole
-  /// seconds. The only code that changes the rules and the mode, and with `endPause` the filter.
+  /// seconds. With `applyImport`, which makes only new rules, the only code that changes the rules
+  /// and the mode, and with `endPause` the filter.
   package mutating func apply(
     _ changes: [AuthorizedChange], by actor: Caller, claiming client: ClaimedClient?, at now: Date,
     newID: () -> UUID
@@ -236,16 +237,79 @@ public struct PolicyState: Hashable, Sendable {
     _ change: PolicyChange, rationale: String, by requester: Caller,
     claiming client: ClaimedClient?, at now: Date, newID: () -> UUID
   ) -> (proposal: ProposalRecord, auditID: UUID) {
-    let proposal = ProposalRecord(
-      id: newID(), changes: [change], rationale: rationale, requester: requester, createdAt: now,
-      expiresAt: now.wholeSeconds + Proposal.lifetime)
-    proposals.append(proposal)
+    let proposal = file(
+      [change], origin: nil, rationale: rationale, by: requester, at: now, newID: newID)
     let auditID = record(
       AuditEntry(
         id: newID(), at: now, actor: requester.auditActor(claiming: client),
         action: change.auditAction, result: .proposed, ruleID: change.ruleID,
         proposalID: proposal.id))
     return (proposal, auditID)
+  }
+
+  /// Files the new rules of an import as one pending proposal from `requester`, whose rules have
+  /// origin `import` once a person approves it, and records the import once, with how many rules
+  /// it holds and how many entries were `skipped`.
+  package mutating func fileImport(
+    _ changes: [PolicyChange], skipped: Int, rationale: String, by requester: Caller,
+    claiming client: ClaimedClient?, at now: Date, newID: () -> UUID
+  ) -> (proposal: ProposalRecord, auditID: UUID) {
+    let proposal = file(
+      changes, origin: .import, rationale: rationale, by: requester, at: now, newID: newID)
+    var entry = AuditEntry(
+      id: newID(), at: now, actor: requester.auditActor(claiming: client), action: .importRules,
+      result: .proposed, proposalID: proposal.id)
+    entry.added = changes.count
+    entry.skipped = skipped
+    return (proposal, record(entry))
+  }
+
+  private mutating func file(
+    _ changes: [PolicyChange], origin: RuleOrigin?, rationale: String, by requester: Caller,
+    at now: Date, newID: () -> UUID
+  ) -> ProposalRecord {
+    let proposal = ProposalRecord(
+      id: newID(), changes: changes, rationale: rationale, requester: requester, origin: origin,
+      createdAt: now, expiresAt: now.wholeSeconds + Proposal.lifetime)
+    proposals.append(proposal)
+    return proposal
+  }
+
+  /// Makes every new rule of an import, or none, on `actor`'s request, and records the import
+  /// once, with how many rules it made and how many entries were `skipped`; or throws, as `apply`
+  /// does, and changes nothing. Returns the rules made, in order, and the audit entry's id.
+  package mutating func applyImport(
+    _ changes: [AuthorizedChange], skipped: Int, by actor: Caller,
+    claiming client: ClaimedClient?, at now: Date, newID: () -> UUID
+  ) throws(ControlError) -> (rules: [Rule], auditID: UUID) {
+    let next = try making(changes, at: now, newID: newID)
+    var made: [Rule] = []
+    for (_, touched) in next.touched {
+      // An import holds only new rules; answering beats crashing if that ever changes.
+      guard case .added(let rule) = touched else { throw .unavailable }
+      made.append(rule)
+    }
+    rules = next.state.rules
+    var entry = AuditEntry(
+      id: newID(), at: now, actor: actor.auditActor(claiming: client), action: .importRules,
+      result: .applied)
+    entry.added = made.count
+    entry.skipped = skipped
+    return (made, record(entry))
+  }
+
+  /// Records that the gate refused `caller` an import of `added` new rules with `skipped`
+  /// entries; nothing else changes.
+  package mutating func recordImportRefusal(
+    added: Int, skipped: Int, by caller: Caller, claiming client: ClaimedClient?, at now: Date,
+    newID: () -> UUID
+  ) {
+    var entry = AuditEntry(
+      id: newID(), at: now, actor: caller.auditActor(claiming: client), action: .importRules,
+      result: .refused)
+    entry.added = added
+    entry.skipped = skipped
+    record(entry)
   }
 
   /// Records that the gate refused `caller`, which claimed to be `client`, the `change`; nothing
@@ -423,6 +487,9 @@ public struct ProposalRecord: Identifiable, Hashable, Sendable {
   public let changes: [PolicyChange]
   public let rationale: String
   public let requester: Caller
+  /// The `origin` of the rules approving it makes, such as `import`; nil for the requester's own,
+  /// `agent` below editor and `user` from it.
+  public let origin: RuleOrigin?
   /// Whole seconds.
   public let createdAt: Date
   /// Whole seconds.
@@ -432,14 +499,15 @@ public struct ProposalRecord: Identifiable, Hashable, Sendable {
   public internal(set) var resolvedAt: Date?
 
   public init(
-    id: UUID, changes: [PolicyChange], rationale: String, requester: Caller, createdAt: Date,
-    expiresAt: Date, status: ProposalStatus = .pending, resolvedBy: String? = nil,
-    resolvedAt: Date? = nil
+    id: UUID, changes: [PolicyChange], rationale: String, requester: Caller,
+    origin: RuleOrigin? = nil, createdAt: Date, expiresAt: Date, status: ProposalStatus = .pending,
+    resolvedBy: String? = nil, resolvedAt: Date? = nil
   ) {
     self.id = id
     self.changes = changes
     self.rationale = rationale
     self.requester = requester
+    self.origin = origin
     self.createdAt = createdAt.wholeSeconds
     self.expiresAt = expiresAt.wholeSeconds
     self.status = status

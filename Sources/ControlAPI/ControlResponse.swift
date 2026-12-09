@@ -29,6 +29,8 @@ public enum ControlResponse: Hashable, Sendable {
   case explanation(VerdictExplanation)
   /// The answer to `exportRules`.
   case export(RulesExport)
+  /// The answer to `importRules`.
+  case imported(ImportOutcome)
 }
 
 extension ControlResponse: Codable {
@@ -36,6 +38,7 @@ extension ControlResponse: Codable {
   package enum CodingKeys: String, CodingKey, CaseIterable {
     case status, version, capabilities, rules, rule, change, proposals, proposal, resolution
     case audit, explanation, export
+    case imported = "import"
   }
 
   /// Ignores keys it does not know; of those it knows, there must be exactly one.
@@ -61,6 +64,7 @@ extension ControlResponse: Codable {
     case .explanation:
       self = .explanation(try container.decode(VerdictExplanation.self, forKey: key))
     case .export: self = .export(try container.decode(RulesExport.self, forKey: key))
+    case .imported: self = .imported(try container.decode(ImportOutcome.self, forKey: key))
     }
   }
 
@@ -79,6 +83,7 @@ extension ControlResponse: Codable {
     case .audit(let entries): try container.encode(entries, forKey: .audit)
     case .explanation(let explanation): try container.encode(explanation, forKey: .explanation)
     case .export(let export): try container.encode(export, forKey: .export)
+    case .imported(let outcome): try container.encode(outcome, forKey: .imported)
     }
   }
 }
@@ -236,5 +241,109 @@ extension RulesExport: Codable {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(file, forKey: .file)
     try container.encode(leftOut, forKey: .leftOut)
+  }
+}
+
+/// What the service did with an import, or would do with it in a dry run.
+///
+/// On the wire: `{"status": "applied", "rules": […], "added": 3, "skipped": 1}`,
+/// `{"status": "proposed", "proposal": {…}, …}`, or for a dry run `{"status": "wouldApply" |
+/// "wouldPropose", "effect": "tightening" | "widening", …}`. `added` counts the rules the import
+/// made, filed or would make, `skipped` the entries it left out because a rule or an earlier
+/// entry has them already. An import made or filed names the `auditID` of the one audit entry
+/// that records it. Read like a `ChangeOutcome`: a newer `status` or `effect` is kept as unknown,
+/// fields this version does not know are ignored, and a known status without the field it names
+/// cannot be read.
+public struct ImportOutcome: Hashable, Sendable {
+  public var status: Open<ChangeStatus>
+  public var effect: Open<ChangeEffect>?
+  /// The rules made, in the order of their entries in the file, once applied.
+  public var rules: [Rule]?
+  /// The proposal that holds every rule, once filed.
+  public var proposal: Proposal?
+  public var added: Int
+  public var skipped: Int
+  /// The audit entry that records the import; nil for a dry run, which is not recorded.
+  public var auditID: UUID?
+
+  public static func applied(_ rules: [Rule], skipped: Int, auditID: UUID? = nil)
+    -> ImportOutcome
+  {
+    ImportOutcome(
+      status: .known(.applied), rules: rules, added: rules.count, skipped: skipped,
+      auditID: auditID)
+  }
+
+  public static func proposed(_ proposal: Proposal, skipped: Int, auditID: UUID? = nil)
+    -> ImportOutcome
+  {
+    ImportOutcome(
+      status: .known(.proposed), proposal: proposal, added: proposal.changes.count,
+      skipped: skipped, auditID: auditID)
+  }
+
+  public static func wouldApply(_ effect: ChangeEffect, added: Int, skipped: Int) -> ImportOutcome {
+    ImportOutcome(
+      status: .known(.wouldApply), effect: .known(effect), added: added, skipped: skipped)
+  }
+
+  public static func wouldPropose(_ effect: ChangeEffect, added: Int, skipped: Int)
+    -> ImportOutcome
+  {
+    ImportOutcome(
+      status: .known(.wouldPropose), effect: .known(effect), added: added, skipped: skipped)
+  }
+
+  public init(
+    status: Open<ChangeStatus>, effect: Open<ChangeEffect>? = nil, rules: [Rule]? = nil,
+    proposal: Proposal? = nil, added: Int, skipped: Int, auditID: UUID? = nil
+  ) {
+    self.status = status
+    self.effect = effect
+    self.rules = rules
+    self.proposal = proposal
+    self.added = added
+    self.skipped = skipped
+    self.auditID = auditID
+  }
+}
+
+extension ImportOutcome: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case status, effect, rules, proposal, added, skipped, auditID
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      status: try container.decode(Open<ChangeStatus>.self, forKey: .status),
+      effect: try container.decodeUnlessAbsent(Open<ChangeEffect>.self, forKey: .effect),
+      rules: try container.decodeUnlessAbsent([Rule].self, forKey: .rules),
+      proposal: try container.decodeUnlessAbsent(Proposal.self, forKey: .proposal),
+      added: try container.decode(Int.self, forKey: .added),
+      skipped: try container.decode(Int.self, forKey: .skipped),
+      auditID: try container.decodeUnlessAbsent(UUID.self, forKey: .auditID))
+    let named: CodingKeys? =
+      switch status {
+      case .known(.applied): rules == nil ? .rules : nil
+      case .known(.proposed): proposal == nil ? .proposal : nil
+      case .known(.wouldApply), .known(.wouldPropose): effect == nil ? .effect : nil
+      case .unknown: nil
+      }
+    if let named {
+      throw DecodingError.keyNotFound(
+        named, .init(codingPath: decoder.codingPath, debugDescription: "Missing for the status"))
+    }
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(status, forKey: .status)
+    try container.encodeIfPresent(effect, forKey: .effect)
+    try container.encodeIfPresent(rules, forKey: .rules)
+    try container.encodeIfPresent(proposal, forKey: .proposal)
+    try container.encode(added, forKey: .added)
+    try container.encode(skipped, forKey: .skipped)
+    try container.encodeIfPresent(auditID, forKey: .auditID)
   }
 }

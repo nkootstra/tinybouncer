@@ -175,7 +175,7 @@ public actor PolicyService {
       .getProposal, .listAudit, .explainVerdict, .exportRules:
       false
     case .addRule, .removeRule, .updateRule, .approveProposal, .rejectProposal, .setMode,
-      .pauseFilter, .resumeFilter:
+      .pauseFilter, .resumeFilter, .importRules:
       true
     }
   }
@@ -253,6 +253,11 @@ public actor PolicyService {
       explain(connection, on: state, at: now)
     case .exportRules:
       exportRules(state.rules)
+    case .importRules(let file, let rationale, let dryRun):
+      importRules(
+        file, on: &state, rationale: rationale, dryRun: dryRun, from: caller, claiming: client,
+        at: now
+      ).map(ControlResponse.imported)
     }
   }
 
@@ -310,14 +315,15 @@ public actor PolicyService {
         return .success(
           try state.reject(id, by: caller, claiming: client, at: now, newID: newID))
       }
-      var authorized: [AuthorizedChange] = []
-      for change in record.changes {
-        switch authorize(change, authority: caller.role, requester: record.requester, on: state) {
-        case .apply(let change): authorized.append(change)
-        // Unreachable while approving needs editor, who may make every change; refused, not made.
-        case .propose: return .failure(.notPermitted(requiredRole: .known(.editor)))
-        case .refuse(let role): return .failure(.notPermitted(requiredRole: .known(role)))
-        }
+      let authorized: [AuthorizedChange]
+      switch authorize(
+        record.changes, authority: caller.role, requester: record.requester,
+        origin: record.origin, on: state)
+      {
+      case .apply(let changes): authorized = changes
+      // Unreachable while approving needs editor, who may make every change; refused, not made.
+      case .propose: return .failure(.notPermitted(requiredRole: .known(.editor)))
+      case .refuse(let role): return .failure(.notPermitted(requiredRole: .known(role)))
       }
       return .success(
         try state.approve(
@@ -384,6 +390,126 @@ public actor PolicyService {
         change, rationale: rationale, by: caller, claiming: client, at: now, newID: newID)
       return .success(.proposed(filed.proposal.proposal, auditID: filed.auditID))
     }
+  }
+
+  /// Adds the new rules of `file` as one unit through the gate, or files them as one proposal; a
+  /// dry run stops short of either. Checks run in the same order with or without `dryRun`: the
+  /// caps on the caller's text and each entry's notes, then the entries against the rules and
+  /// each other, then that something is new and fits, then the gate, then the cap on pending
+  /// proposals.
+  private func importRules(
+    _ file: RulesFile, on state: inout PolicyState, rationale: String, dryRun: Bool,
+    from caller: Caller, claiming client: ClaimedClient?, at now: Date
+  ) -> Result<ImportOutcome, ControlError> {
+    if let refusal = Self.refusal(
+      ofLength: rationale, "rationale", atMost: Proposal.maximumRationaleLength)
+    {
+      return .failure(refusal)
+    }
+    for (index, entry) in file.rules.enumerated() {
+      if let refusal = Self.refusal(
+        ofLength: entry.notes, "rules[\(index)].notes", atMost: NewRule.maximumNotesLength)
+      {
+        return .failure(refusal)
+      }
+    }
+    let changes: [PolicyChange]
+    let skipped: Int
+    do {
+      (changes, skipped) = try Self.newRules(in: file, beside: state.rules)
+    } catch {
+      return .failure(error)
+    }
+    guard !changes.isEmpty else {
+      return .failure(
+        .invalidRequest(
+          reason: file.rules.isEmpty
+            ? "the file holds no rules"
+            : "nothing to import: every rule in the file is there already"))
+    }
+    guard state.rules.count + changes.count <= PolicyState.maximumRules else {
+      return .failure(
+        .invalidRequest(
+          reason: "the firewall keeps at most \(PolicyState.maximumRules) rules: it has "
+            + "\(state.rules.count) and the file adds \(changes.count)"))
+    }
+    let effect = effect(of: changes, on: state)
+    switch authorize(
+      changes, authority: caller.role, requester: caller, origin: .import, on: state)
+    {
+    case .refuse(let role):
+      // Unreachable while importing needs agent and the gate refuses only below it; recorded, as
+      // every refusal of the gate is, should that change.
+      if !dryRun {
+        state.recordImportRefusal(
+          added: changes.count, skipped: skipped, by: caller, claiming: client, at: now,
+          newID: newID)
+      }
+      return .failure(.notPermitted(requiredRole: .known(role)))
+    case .apply(let authorized):
+      if dryRun {
+        return .success(.wouldApply(effect, added: changes.count, skipped: skipped))
+      }
+      do {
+        let applied = try state.applyImport(
+          authorized, skipped: skipped, by: caller, claiming: client, at: now, newID: newID)
+        return .success(.applied(applied.rules, skipped: skipped, auditID: applied.auditID))
+      } catch {
+        return .failure(error)
+      }
+    case .propose:
+      guard
+        state.proposals.count(where: { $0.asOf(now).status == .pending }) < Proposal.maximumPending
+      else {
+        return .failure(.tooManyProposals)
+      }
+      if dryRun {
+        return .success(.wouldPropose(effect, added: changes.count, skipped: skipped))
+      }
+      let filed = state.fileImport(
+        changes, skipped: skipped, rationale: rationale, by: caller, claiming: client, at: now,
+        newID: newID)
+      return .success(.proposed(filed.proposal.proposal, skipped: skipped, auditID: filed.auditID))
+    }
+  }
+
+  /// The entries of `file` to add as new rules, in order, and how many were skipped because a rule
+  /// in `rules`, or an earlier entry, has the same definition, lifetime and enabled state. Throws
+  /// `alreadyExists` for an entry whose definition a rule has with another lifetime or enabled
+  /// state, as `addRule` would, and `invalidRequest` for two such entries in the file: an import
+  /// never changes a rule, and which entry to keep is not the service's guess.
+  private static func newRules(in file: RulesFile, beside rules: [Rule]) throws(ControlError)
+    -> (changes: [PolicyChange], skipped: Int)
+  {
+    var existing: [RuleDefinition: Rule] = [:]
+    for rule in rules where existing[rule.definition] == nil {
+      existing[rule.definition] = rule
+    }
+    var earlier: [RuleDefinition: (index: Int, rule: NewRule)] = [:]
+    var changes: [PolicyChange] = []
+    var skipped = 0
+    for (index, entry) in file.rules.enumerated() {
+      let new = NewRule(
+        definition: entry.definition, lifetime: entry.lifetime.ruleLifetime,
+        enabled: entry.enabled, notes: entry.notes)
+      if let rule = existing[new.definition] {
+        guard rule.lifetime == new.lifetime, rule.enabled == new.enabled else {
+          throw .alreadyExists(ruleID: rule.id)
+        }
+        skipped += 1
+      } else if let first = earlier[new.definition] {
+        guard first.rule.lifetime == new.lifetime, first.rule.enabled == new.enabled else {
+          throw .invalidRequest(
+            reason: "rules[\(first.index)] and rules[\(index)] have the same definition but "
+              + "another lifetime or enabled state")
+        }
+        skipped += 1
+      } else {
+        earlier[new.definition] = (index, new)
+        changes.append(.addRule(new))
+      }
+    }
+    return (changes, skipped)
   }
 
   /// Newest first, read from the store: the reverse of the order entries were recorded in, which a

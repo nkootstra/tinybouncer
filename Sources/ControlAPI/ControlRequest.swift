@@ -22,6 +22,7 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
   case resumeFilter
   case explainVerdict
   case exportRules
+  case importRules
 
   /// The least powerful role allowed to make this call.
   public var minimumRole: CallerRole {
@@ -30,7 +31,8 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
       .getProposal, .listAudit, .explainVerdict, .exportRules:
       .reader
     // Whether the change is made or filed as a proposal is the write gate's decision.
-    case .addRule, .removeRule, .updateRule, .setMode, .pauseFilter, .resumeFilter: .agent
+    case .addRule, .removeRule, .updateRule, .setMode, .pauseFilter, .resumeFilter, .importRules:
+      .agent
     // A person's decision: only roles that may make any change on their own may make it.
     case .approveProposal, .rejectProposal: .editor
     }
@@ -103,6 +105,18 @@ public enum ControlRequest: Hashable, Sendable {
   /// The rules as a rules file, to share or keep, with the ids of the rules a file cannot hold.
   /// See `RulesExport`.
   case exportRules
+  /// Adds the rules of `file` that are not there yet, all in one step through the write gate, or
+  /// files them all as one proposal when one of them would widen access and the caller may not do
+  /// that on its own, as `addRule` does; never some of them. It never removes or changes a rule.
+  ///
+  /// An entry whose definition, lifetime and enabled state a rule has already, or an earlier entry
+  /// has, is skipped and counted. An entry whose definition a rule has, or an earlier entry has,
+  /// with another lifetime or enabled state refuses the whole import: `alreadyExists`, or
+  /// `invalidRequest` within the file. So does a file with nothing new, notes beyond
+  /// `NewRule.maximumNotesLength`, or more rules than the service keeps. The rules made have
+  /// origin `import`. `rationale` and `dryRun` may be left out, as in `addRule`; the request,
+  /// file included, must fit in the service's request size.
+  case importRules(RulesFile, rationale: String = "", dryRun: Bool = false)
 
   public var call: ControlCall {
     switch self {
@@ -124,6 +138,7 @@ public enum ControlRequest: Hashable, Sendable {
     case .resumeFilter: .resumeFilter
     case .explainVerdict: .explainVerdict
     case .exportRules: .exportRules
+    case .importRules: .importRules
     }
   }
 
@@ -138,7 +153,7 @@ public enum ControlRequest: Hashable, Sendable {
 extension ControlRequest: Codable {
   private enum CodingKeys: String, CodingKey {
     case call, query, id, definition, lifetime, enabled, notes, rationale, dryRun, ifRevision, set
-    case mode, minutes, connection
+    case mode, minutes, connection, file
   }
 
   private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
@@ -240,6 +255,12 @@ extension ControlRequest: Codable {
     case .exportRules:
       try decoder.refuseKeys(except: [CodingKeys.call])
       self = .exportRules
+    case .importRules:
+      try decoder.refuseKeys(except: [CodingKeys.call, .file, .rationale, .dryRun])
+      self = .importRules(
+        try container.decode(RulesFile.self, forKey: .file),
+        rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
+        dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
     }
   }
 
@@ -287,6 +308,10 @@ extension ControlRequest: Codable {
       try container.encode(dryRun, forKey: .dryRun)
     case .explainVerdict(let connection):
       try container.encode(connection, forKey: .connection)
+    case .importRules(let file, let rationale, let dryRun):
+      try container.encode(file, forKey: .file)
+      try container.encode(rationale, forKey: .rationale)
+      try container.encode(dryRun, forKey: .dryRun)
     }
   }
 }

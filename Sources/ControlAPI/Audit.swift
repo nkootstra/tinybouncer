@@ -3,7 +3,7 @@ import TinyBouncerCore
 
 /// One write the service recorded: who did what, what came of it, and the rule as it was before
 /// and after where a rule changed, or the mode or the filter state before and after where that
-/// changed.
+/// changed, or for an import how many rules it added and skipped.
 ///
 /// The service records every write call that reaches the gate and every change to a proposal's
 /// status: a change made, filed as a proposal or refused, and a proposal approved, rejected or
@@ -41,6 +41,10 @@ public struct AuditEntry: Identifiable, Hashable, Sendable {
   public var beforeFilter: Open<FilterState>?
   /// The filter state after a pause, a resume or the end of a pause.
   public var afterFilter: Open<FilterState>?
+  /// For an import: the rules it made or filed.
+  public var added: Int?
+  /// For an import: the entries it left out because a rule or an earlier entry has them already.
+  public var skipped: Int?
   private var storedAt: WholeSecondDate
 
   public init(
@@ -68,7 +72,7 @@ public struct AuditEntry: Identifiable, Hashable, Sendable {
 extension AuditEntry: Codable {
   private enum CodingKeys: String, CodingKey {
     case id, actor, action, result, ruleID, proposalID, before, after, beforeMode, afterMode
-    case beforeFilter, afterFilter
+    case beforeFilter, afterFilter, added, skipped
     case storedAt = "at"
   }
 
@@ -88,6 +92,8 @@ extension AuditEntry: Codable {
     afterMode = try container.decodeUnlessAbsent(Open<OperationMode>.self, forKey: .afterMode)
     beforeFilter = try container.decodeUnlessAbsent(Open<FilterState>.self, forKey: .beforeFilter)
     afterFilter = try container.decodeUnlessAbsent(Open<FilterState>.self, forKey: .afterFilter)
+    added = try container.decodeUnlessAbsent(Int.self, forKey: .added)
+    skipped = try container.decodeUnlessAbsent(Int.self, forKey: .skipped)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -105,6 +111,8 @@ extension AuditEntry: Codable {
     try container.encodeIfPresent(afterMode, forKey: .afterMode)
     try container.encodeIfPresent(beforeFilter, forKey: .beforeFilter)
     try container.encodeIfPresent(afterFilter, forKey: .afterFilter)
+    try container.encodeIfPresent(added, forKey: .added)
+    try container.encodeIfPresent(skipped, forKey: .skipped)
   }
 }
 
@@ -187,6 +195,9 @@ public enum AuditAction: String, Hashable, Sendable, Codable, CaseIterable {
   case rejectProposal
   /// A proposal nobody approved or rejected reached its `expiresAt`.
   case expireProposal
+  /// An import of a rules file: one entry for all of its rules, with how many were added and
+  /// skipped.
+  case importRules
 }
 
 /// What came of a recorded write. A newer service may add values; a client keeps one it does not

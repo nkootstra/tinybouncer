@@ -81,8 +81,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `ControlAPITests/SchemaTests.swift`, validator in `SchemaValidation`
 - Rules file (`.tinybouncer-rules`): `ControlAPI/RulesFile.swift` →
   `ControlAPITests/RulesFileTests.swift`, `CompatibilityTests.swift`
-- Exporting rules as a rules file: `RulesExport` in `ControlAPI`, `PolicyService.swift` →
-  `TinyBouncerServiceTests/ExportRulesTests.swift`
+- Exporting and importing rules files: `RulesExport`, `ImportOutcome`, `PolicyService.swift` →
+  `TinyBouncerServiceTests/ExportRulesTests.swift`, `ImportRulesTests.swift`
 - Request handling, size cap, version, role check before anything else:
   `TinyBouncerService/PolicyService.swift` → `TinyBouncerServiceTests/PolicyServiceTests.swift`
 - Committing each request through a store, reads when it refuses: `TinyBouncerService/PolicyStore.swift`,

@@ -1791,7 +1791,8 @@
               "expirePause",
               "approveProposal",
               "rejectProposal",
-              "expireProposal"
+              "expireProposal",
+              "importRules"
             ],
             "type": "string"
           },
@@ -1834,7 +1835,7 @@
             "type": "object"
           },
           "AuditEntry": {
-            "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed, the mode before and after where the mode changed, or the filter state before and after where a pause began or ended.",
+            "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed, the mode before and after where the mode changed, or the filter state before and after where a pause began or ended; for an import, how many rules it added and how many entries it skipped.",
             "properties": {
               "action": {
                 "anyOf": [
@@ -1848,6 +1849,9 @@
               },
               "actor": {
                 "$ref": "#/$defs/AuditActor"
+              },
+              "added": {
+                "type": "integer"
               },
               "after": {
                 "$ref": "#/$defs/Rule"
@@ -1916,6 +1920,9 @@
               "ruleID": {
                 "format": "uuid",
                 "type": "string"
+              },
+              "skipped": {
+                "type": "integer"
               }
             },
             "required": [

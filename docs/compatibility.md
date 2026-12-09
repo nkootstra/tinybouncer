@@ -43,6 +43,12 @@ less than its sender meant.
   connection without a hostname or an address, `tcp` or `udp` without a port, `icmp` with one, a
   `hostname` over 254 Unicode scalars and a `codeID` or `path` over 1,024; the schema states the
   caps. A later version may explain a recorded connection under a key beside `connection`.
+- `importRules` names `file`, a rules file read as strictly as one on disk (see
+  [Rules files](#rules-files)), besides `rationale` and `dryRun`; a profile, origin or anything
+  else is an unknown field. The request, file included, must fit in the 64 KiB a request may
+  hold, so a file the service exports may be too large to import in one request. Each entry's
+  `notes` is capped at 1,000 Unicode scalars as in `addRule`, which the file format itself does
+  not cap.
 
 Tests: `requestsWithUnknownOrMissingFieldsAreRefused`, `listAuditRefusesWhatItDoesNotKnow`,
 `malformedClaimsAreRefused`, `claimsAreCappedInUnicodeScalars` and
@@ -50,8 +56,9 @@ Tests: `requestsWithUnknownOrMissingFieldsAreRefused`, `listAuditRefusesWhatItDo
 `aClaimOverTheCapIsAnInvalidEnvelope` in `ClaimedClientTests.swift`,
 `unknownCallsAreUnsupported`, `addRuleRefusesWhatACallerMayNotSay`,
 `removeRuleRefusesWhatACallerMayNotSay`, `updateRuleRefusesWhatACallerMayNotSay` and
-`explainVerdictRefusesWhatACallerMayNotSay` in `RequestCodingTests.swift`;
-`connectionsThatCannotBeExplainedAreRefused` in `ExplainVerdictTests.swift`;
+`explainVerdictRefusesWhatACallerMayNotSay` and `importRulesRefusesWhatACallerMayNotSay` in
+`RequestCodingTests.swift`; `connectionsThatCannotBeExplainedAreRefused` in
+`ExplainVerdictTests.swift`; `importTextIsRefusedAtTheCap` in `ImportRulesTests.swift`;
 `longTextIsRefusedAtTheCap` and `rulesAreCappedAtWhatAFileHolds`
 in `AddRuleTests.swift`, `schemaCapsWhatTheServiceCaps` and `schemaBoundsTheAuditLimit` in
 `SchemaTests.swift`;
@@ -65,13 +72,15 @@ in `CompatibilityTests.swift`.
 A client reads an answer from a newer service as far as it can.
 
 - Fields it does not know are ignored: in the response envelope, the response, every error, the
-  status, the version, the capabilities, a rule record, the outcome of a change, a proposal, the
+  status, the version, the capabilities, a rule record, the outcome of a change or an import, a
+  proposal, the
   resolution of one, an audit entry, its actor, the caller's identity and each part of it, a
   recorded claim, an explanation and each rule in it, and an export of the rules, though not the
   rules file it holds. The `auditID` of an outcome or a resolution is such a
   field: a client reads an answer without it, from an older service, as it reads one with it.
 - A status's `filter`, `mode`, `extensionHealth` and `storeIssue`, the `requiredRole` of `notPermitted`, the
-  `status` of `notPending`, the `status`, `effect`, `mode` and `filter` of a change's outcome, a
+  `status` of `notPending`, the `status`, `effect`, `mode` and `filter` of a change's outcome,
+  the `status` and `effect` of an import's outcome, a
   proposal's `status` and each of its `changes`, the `role`, `action`, `result`, `beforeMode`,
   `afterMode`, `beforeFilter` and `afterFilter` of an audit entry, the `kind` of a caller's
   identity, and the `verdict`, `decidedBy`, `mode`, `filter` and `storeIssue` of an explanation
@@ -80,18 +89,19 @@ A client reads an answer from a newer service as far as it can.
   known kind of value it cannot read, is kept as `unknown` with the JSON as it came, and is
   written back unchanged.
 - A newer service adds values to `mode`, `extensionHealth`, `storeIssue`, `requiredRole`, the `status`,
-  `effect` and `mode` of an outcome, a proposal or `notPending`, an audit entry's `role`,
-  `action`, `result`, `beforeMode` and `afterMode`, an identity's `kind`, and an explanation's
-  `verdict`, `decidedBy`, `mode`, `storeIssue`, `lostOn` and `inactiveBecause`; it does not
-  change their type. An explanation whose known `decidedBy` is `rule` without a `rule` cannot be
-  read. An unknown
+  `effect` and `mode` of an outcome, an import's outcome, a proposal or `notPending`, an audit
+  entry's `role`, `action`, `result`, `beforeMode` and `afterMode`, an identity's `kind`, and an
+  explanation's `verdict`, `decidedBy`, `mode`, `storeIssue`, `lostOn` and `inactiveBecause`; it
+  does not change their type. An explanation whose known `decidedBy` is `rule` without a `rule`
+  cannot be read. An unknown
   value there must be a string. A status whose `mode` or `extensionHealth` is a number, object,
   array, boolean or null cannot be read, and the call fails with `undecodableAnswer`; a
   `notPermitted` error whose `requiredRole`, or a `notPending` error whose `status`, is not a
   string is `unrecognized`, like any error whose details the client cannot read. An outcome whose
-  known `status` lacks the field it names (`rule`, `mode` or `filter` for `applied`, `proposal`
-  for `proposed`, `effect` for a dry run) cannot be read. A filter state, in a status, an outcome,
-  an audit entry or an explanation, and a proposal's changes may gain forms of any
+  known `status` lacks the field it names (`rule`, `mode` or `filter` for `applied`, `rules` for
+  an applied import, `proposal` for `proposed`, `effect` for a dry run) cannot be read. A filter
+  state, in a status, an outcome, an audit entry or an explanation, and a proposal's changes may
+  gain forms of any
   shape, so any JSON value there is kept as `unknown`. The schema says the same: an unknown value
   at a string place is `{"type": "string"}`, an unknown `filter` or change is `{}`.
 - An error code the client does not know, or a known one whose details it cannot read, becomes
@@ -201,6 +211,18 @@ until an app quits or the user logs out, so those are left out, never widened, a
 `leftOut`. The file holds no more than 10,000 rules; a service holding more refuses the export with
 `invalidRequest` rather than cut the file short.
 
+`importRules` only adds. An entry whose definition, lifetime and enabled state a rule has already,
+or an earlier entry has, is skipped and counted in `skipped`; notes do not count. An entry whose
+definition a rule has with another lifetime or enabled state refuses the whole import with
+`alreadyExists`, as `addRule` would, and two such entries in one file refuse it with
+`invalidRequest`: the import never changes a rule and does not guess which entry is meant. A file
+with nothing new is `invalidRequest`, as an update that changes nothing is, and so is one that
+would take the rules past 10,000. What is new goes through the write gate as one unit: made in one
+step when the caller may make all of it, otherwise filed whole as one proposal, never in part. The
+rules it makes have origin `import`, approved or not, and one audit entry records the import with
+`action` `importRules` and how many rules were `added` and `skipped`; approving its proposal is
+recorded as any approval is, one entry per rule.
+
 Tests: `rulesFilesAreRefusedWhole`, `aFileMayHoldTheMaximumNumberOfRules` and
 `entriesWithoutOptionalKeysTakeTheirDefaults` in `RulesFileTests.swift`;
 `everyRulesFileDefinitionIsClosed` and `rulesFileSchemaAndDecoderAgreeOnEveryExtension` in
@@ -209,7 +231,9 @@ listed one, `format` and `formatVersion` included, and checks that the schema in
 [`Schemas/tinybouncer-rules.schema.json`](../Schemas/tinybouncer-rules.schema.json) and the reader
 both refuse each; `schemaAndDecoderAgreeOnEveryExtension` does the same for the file in an export;
 `exportHoldsEveryRuleAFileCanHold` and `moreRulesThanAFileHoldsAreNotExported` in
-`ExportRulesTests.swift`.
+`ExportRulesTests.swift`; `entriesThereAlreadyAreSkipped`, `clashingEntriesRefuseTheWholeImport`,
+`anImportThatMayWidenIsProposedWhole` and `exportImportExportRoundTrips` in
+`ImportRulesTests.swift`.
 
 ## What changes the API version
 
