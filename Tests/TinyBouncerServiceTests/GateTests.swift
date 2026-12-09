@@ -240,3 +240,58 @@ func approvalKeepsTheRequestersProvenance(approver: CallerRole) throws {
   #expect(authorized.origin == .agent)
   #expect(authorized.createdBy == "example-agent")
 }
+
+private func addRule(_ action: RuleAction, at host: String) -> PolicyChange {
+  .addRule(NewRule(definition: definition(action, remote: .host(DNSName(host)))))
+}
+
+/// Several changes made as one are tightening only when there is one that tightens, or only new
+/// rules that each do. Anything else waits for a person, even changes that would each tighten
+/// alone, such as removing an allow rule and adding a deny rule.
+@Test func aBatchTightensOnlyAsNewDenyRules() {
+  let allow = Rule(
+    id: UUID(), definition: definition(.allow, remote: .any), lifetime: .forever, enabled: true,
+    origin: .user, createdBy: "person", createdAt: Date(timeIntervalSince1970: 0))
+  let state = PolicyState(
+    rules: [allow], filter: .running, mode: .alert, extensionHealth: .healthy,
+    productVersion: "0.1.0")
+  let removal = PolicyChange.removeRule(id: allow.id, ifRevision: 1)
+  let rows: [([PolicyChange], ChangeEffect)] = [
+    ([addRule(.deny, at: "a.example")], .tightening),
+    ([removal], .tightening),
+    ([addRule(.deny, at: "a.example"), addRule(.deny, at: "b.example")], .tightening),
+    ([addRule(.deny, at: "a.example"), addRule(.allow, at: "b.example")], .widening),
+    ([addRule(.ask, at: "a.example"), addRule(.deny, at: "b.example")], .widening),
+    ([removal, addRule(.deny, at: "a.example")], .widening),
+    ([.resumeFilter, .setMode(.silentDeny)], .widening),
+    ([], .widening),
+  ]
+  for (changes, expected) in rows {
+    #expect(effect(of: changes, on: state) == expected, "\(changes)")
+  }
+}
+
+/// The gate decides on a batch as one: every change is made, or all of them are filed together,
+/// or the caller is refused. The rules keep the provenance of the caller that asked.
+@Test(arguments: CallerRole.allCases)
+func gateDecidesOnABatchAsOne(role: CallerRole) throws {
+  let requester = Caller(role: role, name: "caller-\(role)")
+  let row = try #require(table[role])
+  let tightening = [addRule(.deny, at: "a.example"), addRule(.deny, at: "b.example")]
+  let widening = tightening + [addRule(.allow, at: "c.example")]
+  for (changes, expected) in [(tightening, row.tightening), (widening, row.widening)] {
+    let decided: Expected =
+      switch authorize(changes, authority: role, requester: requester, on: state) {
+      case .apply(let authorized):
+        {
+          #expect(authorized.map(\.change) == changes)
+          #expect(authorized.allSatisfy { $0.createdBy == requester.name })
+          #expect(Set(authorized.map(\.origin)).count == 1)
+          return .apply(origin: authorized[0].origin)
+        }()
+      case .propose: .propose
+      case .refuse(let required): .refuse(required)
+      }
+    #expect(decided == expected)
+  }
+}

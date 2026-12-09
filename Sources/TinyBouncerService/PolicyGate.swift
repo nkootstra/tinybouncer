@@ -89,10 +89,27 @@ private func updateTightens(from before: Rule, to after: Rule) -> Bool {
   return false
 }
 
-/// What the gate decided for a change.
-package enum Authorization: Sendable {
+/// Whether `changes`, made together in order, can only take traffic away from what `state`
+/// allows.
+///
+/// Tightening when it holds one change that tightens, or only `addRule` changes that each do: whether
+/// a rule tightens depends on its action alone, not on the state the changes before it leave, and
+/// each new deny rule either wins a connection, whose verdict becomes deny, or changes nothing.
+/// Anything else, such as two changes where the second is classified on a state the first has
+/// changed, is widening until someone shows otherwise. An empty batch is widening too.
+package func effect(of changes: [PolicyChange], on state: PolicyState) -> ChangeEffect {
+  if changes.count == 1 { return effect(of: changes[0], on: state) }
+  let tightens = changes.allSatisfy { change in
+    guard case .addRule = change else { return false }
+    return effect(of: change, on: state) == .tightening
+  }
+  return !changes.isEmpty && tightens ? .tightening : .widening
+}
+
+/// What the gate decided for a change, or for several made as one: `Granted` is what it may make.
+package enum Authorization<Granted: Sendable>: Sendable {
   /// The change may be made now.
-  case apply(AuthorizedChange)
+  case apply(Granted)
   /// The change must wait for a person: the caller may file proposals but not make it.
   case propose
   /// The caller may neither make the change nor propose it; `requiredRole` could.
@@ -125,9 +142,25 @@ package struct AuthorizedChange: Sendable {
 /// change; `reader` is refused.
 package func authorize(
   _ change: PolicyChange, authority: CallerRole, requester: Caller, on state: PolicyState
-) -> Authorization {
+) -> Authorization<AuthorizedChange> {
+  switch authorize([change], authority: authority, requester: requester, on: state) {
+  case .apply(let authorized):
+    // One change in, one out: `authorize` below grants each change it is given.
+    .apply(authorized[0])
+  case .propose: .propose
+  case .refuse(let role): .refuse(requiredRole: role)
+  }
+}
+
+/// Decides whether `changes`, asked for together by `requester`, are made on the authority of
+/// `authority` as one unit: all of them are made, or all are filed in one proposal, or the caller
+/// is refused; never some of them. The unit needs what its `effect` needs, as `authorize` for one
+/// change does.
+package func authorize(
+  _ changes: [PolicyChange], authority: CallerRole, requester: Caller, on state: PolicyState
+) -> Authorization<[AuthorizedChange]> {
   let needed: CallerRole =
-    switch effect(of: change, on: state) {
+    switch effect(of: changes, on: state) {
     case .tightening: .agent
     case .widening: .editor
     }
@@ -135,7 +168,9 @@ package func authorize(
     return authority >= .agent ? .propose : .refuse(requiredRole: .agent)
   }
   return .apply(
-    AuthorizedChange(
-      change: change, origin: requester.role >= .editor ? .user : .agent,
-      createdBy: requester.identity.name))
+    changes.map { change in
+      AuthorizedChange(
+        change: change, origin: requester.role >= .editor ? .user : .agent,
+        createdBy: requester.identity.name)
+    })
 }

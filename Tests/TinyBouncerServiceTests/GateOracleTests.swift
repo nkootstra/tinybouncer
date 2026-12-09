@@ -271,6 +271,85 @@ private func judge(
   }
 }
 
+/// The oracle for several changes made as one, as an import makes them: for random rules, modes,
+/// filter states, connections and times, a batch of new rules an `agent` may make on its own
+/// never lets a connection further up deny < ask < allow than before, all of its rules made in one
+/// `PolicyState.apply`. Every other batch an agent asks for waits for a person. Checked by hand to
+/// fail when the batch `effect` calls a batch tightening once its first rule is a deny rule.
+@Test func batchesAnAgentMayMakeNeverLetMoreThrough() throws {
+  var generator = SeededGenerator(state: 0x6261_7463_6865_7321)
+  let agent = Caller(role: .agent, name: "example-agent")
+  var applied = 0
+  var proposed = 0
+  var lowered = 0
+  var proposedWithADeny = 0
+  for trial in 0..<6000 {
+    let mode = generator.pick(OperationMode.allCases)
+    let filter = generator.pick([FilterState.running, .running, .off, .paused(until: start)])
+    let rules = (0..<Int.random(in: 0...8, using: &generator)).map { _ in randomRule(&generator) }
+    let state = PolicyState(
+      rules: rules, filter: filter, mode: mode, activeProfile: generator.pick([nil, "Work"]),
+      extensionHealth: .healthy, productVersion: "0.1.0")
+    // Mostly deny rules, so that many batches are made and some hold one rule that is not.
+    let changes = (0..<Int.random(in: 1...5, using: &generator)).map { _ in
+      var definition = randomDefinition(&generator)
+      definition.action = generator.pick([.deny, .deny, .deny, .deny, .allow, .ask])
+      return PolicyChange.addRule(
+        NewRule(
+          definition: definition, lifetime: randomLifetime(&generator),
+          enabled: Int.random(in: 0..<10, using: &generator) > 0))
+    }
+    let allDeny = changes.allSatisfy { change in
+      if case .addRule(let rule) = change { rule.definition.action == .deny } else { false }
+    }
+    switch authorize(changes, authority: .agent, requester: agent, on: state) {
+    case .refuse:
+      Issue.record("an agent was refused \(changes)")
+    case .propose:
+      #expect(!allDeny, "a batch of deny rules waited for a person")
+      proposed += 1
+      if changes.contains(where: { change in
+        if case .addRule(let rule) = change { rule.definition.action == .deny } else { false }
+      }) {
+        proposedWithADeny += 1
+      }
+    case .apply(let authorized):
+      #expect(authorized.map(\.change) == changes)
+      var after = state
+      do {
+        _ = try after.apply(
+          authorized, by: agent, claiming: nil, at: start, newID: { UUID() })
+      } catch {
+        // A rule of the batch is there already, or twice in it: nothing changes.
+        guard case .alreadyExists = error else { throw error }
+        continue
+      }
+      applied += 1
+      let snapshots = [state, after].map {
+        PolicySnapshot(
+          rules: $0.rules, activeProfile: $0.activeProfile, mode: $0.mode, filter: $0.filter,
+          generation: trial)
+      }
+      var lowers = false
+      for connection in connections {
+        let now = moment(&generator)
+        let before = openness(snapshots[0].evaluate(connection, at: now).verdict)
+        let changed = openness(snapshots[1].evaluate(connection, at: now).verdict)
+        #expect(
+          changed <= before, "\(changes) let \(connection) through more in \(mode), \(filter)")
+        lowers = lowers || changed < before
+      }
+      if lowers { lowered += 1 }
+    }
+  }
+  // The oracle has something to judge: batches made, some of which tighten, and batches that
+  // wait although they hold deny rules too.
+  #expect(applied > 1000)
+  #expect(lowered > 100)
+  #expect(proposed > 1000)
+  #expect(proposedWithADeny > 500)
+}
+
 /// A random change that acts on no rule, against a state in `mode` with `filter`: a move to
 /// another mode, a pause, sooner or later than one that is on, or a resume. The changes are made
 /// at `start`, so a pause that ends then is over, and a pause or resume of a filter that is off or
