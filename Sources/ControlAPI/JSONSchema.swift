@@ -1,0 +1,172 @@
+import Foundation
+
+/// A JSON Schema (draft 2020-12) built from the few keywords the Control API needs.
+struct JSONSchema: Sendable {
+  private var keywords: [String: CanonicalJSON]
+
+  private init(_ keywords: [String: CanonicalJSON]) {
+    self.keywords = keywords
+  }
+
+  static let string = JSONSchema(["type": "string"])
+  static let integer = JSONSchema(["type": "integer"])
+  static let boolean = JSONSchema(["type": "boolean"])
+  static let uuid = JSONSchema(["type": "string", "format": "uuid"])
+  /// ISO 8601 in UTC with second precision.
+  static let dateTime = JSONSchema(["type": "string", "format": "date-time"])
+
+  /// An object with exactly these properties, of which `required` must be present.
+  static func object(_ properties: [String: JSONSchema], required: [String] = []) -> JSONSchema {
+    var keywords: [String: CanonicalJSON] = [
+      "type": "object",
+      "properties": .object(properties.mapValues(\.json)),
+      "additionalProperties": false,
+    ]
+    if !required.isEmpty {
+      keywords["required"] = .array(required.map(CanonicalJSON.string))
+    }
+    return JSONSchema(keywords)
+  }
+
+  static func array(of items: JSONSchema) -> JSONSchema {
+    JSONSchema(["type": "array", "items": items.json])
+  }
+
+  static func constant(_ value: String) -> JSONSchema {
+    JSONSchema(["const": .string(value)])
+  }
+
+  static func constant(_ value: Int) -> JSONSchema {
+    JSONSchema(["const": .integer(value)])
+  }
+
+  static func enumeration(_ values: [String]) -> JSONSchema {
+    JSONSchema(["type": "string", "enum": .array(values.map(CanonicalJSON.string))])
+  }
+
+  /// The raw values of a string enum, in declaration order.
+  static func enumeration<Value: CaseIterable & RawRepresentable>(of _: Value.Type) -> JSONSchema
+  where Value.RawValue == String {
+    enumeration(Value.allCases.map(\.rawValue))
+  }
+
+  /// Exactly one of `schemas` must match.
+  static func oneOf(_ schemas: [JSONSchema]) -> JSONSchema {
+    JSONSchema(["oneOf": .array(schemas.map(\.json))])
+  }
+
+  /// A reference to the definition of `type` in the document's `$defs`.
+  static func ref(_ type: any JSONSchemaDescribing.Type) -> JSONSchema {
+    JSONSchema(["$ref": .string("#/$defs/\(type.definitionName)")])
+  }
+
+  func described(_ text: String) -> JSONSchema {
+    var copy = self
+    copy.keywords["description"] = .string(text)
+    return copy
+  }
+
+  /// This schema as a whole document, with `definitions` under `$defs` for `ref` to point at.
+  func document(defining definitions: [any JSONSchemaDescribing.Type]) -> CanonicalJSON {
+    var keywords = keywords
+    keywords["$schema"] = "https://json-schema.org/draft/2020-12/schema"
+    keywords["$defs"] = .object(
+      Dictionary(uniqueKeysWithValues: definitions.map { ($0.definitionName, $0.jsonSchema.json) }))
+    return .object(keywords)
+  }
+
+  private var json: CanonicalJSON { .object(keywords) }
+}
+
+/// A type with a definition in the Control API schema.
+protocol JSONSchemaDescribing {
+  static var jsonSchema: JSONSchema { get }
+}
+
+extension JSONSchemaDescribing {
+  /// The key of this type's definition in `$defs`.
+  static var definitionName: String { String(describing: Self.self) }
+}
+
+/// A JSON value written out the same way on every platform: object keys sorted by their UTF-8
+/// bytes, two-space indentation, `/` left unescaped, integers only and a trailing newline.
+/// `JSONEncoder` does not promise byte-identical output across Foundation implementations.
+enum CanonicalJSON: Sendable, ExpressibleByStringLiteral, ExpressibleByBooleanLiteral {
+  case string(String)
+  case integer(Int)
+  case boolean(Bool)
+  case array([CanonicalJSON])
+  case object([String: CanonicalJSON])
+
+  init(stringLiteral value: String) {
+    self = .string(value)
+  }
+
+  init(booleanLiteral value: Bool) {
+    self = .boolean(value)
+  }
+
+  var serialized: Data {
+    var text = ""
+    write(to: &text, indent: "")
+    text += "\n"
+    return Data(text.utf8)
+  }
+
+  private func write(to text: inout String, indent: String) {
+    let inner = indent + "  "
+    switch self {
+    case .string(let value):
+      Self.writeString(value, to: &text)
+    case .integer(let value):
+      text += String(value)
+    case .boolean(let value):
+      text += value ? "true" : "false"
+    case .array(let elements):
+      guard !elements.isEmpty else {
+        text += "[]"
+        return
+      }
+      text += "[\n"
+      for (index, element) in elements.enumerated() {
+        text += inner
+        element.write(to: &text, indent: inner)
+        text += index == elements.count - 1 ? "\n" : ",\n"
+      }
+      text += indent + "]"
+    case .object(let members):
+      guard !members.isEmpty else {
+        text += "{}"
+        return
+      }
+      let keys = members.keys.sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) }
+      text += "{\n"
+      for (index, key) in keys.enumerated() {
+        text += inner
+        Self.writeString(key, to: &text)
+        text += ": "
+        members[key]?.write(to: &text, indent: inner)
+        text += index == keys.count - 1 ? "\n" : ",\n"
+      }
+      text += indent + "}"
+    }
+  }
+
+  private static func writeString(_ value: String, to text: inout String) {
+    text += "\""
+    for scalar in value.unicodeScalars {
+      switch scalar {
+      case "\"": text += "\\\""
+      case "\\": text += "\\\\"
+      case "\n": text += "\\n"
+      case "\r": text += "\\r"
+      case "\t": text += "\\t"
+      case _ where scalar.value < 0x20:
+        let hex = String(scalar.value, radix: 16)
+        text += "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
+      default: text.unicodeScalars.append(scalar)
+      }
+    }
+    text += "\""
+  }
+}

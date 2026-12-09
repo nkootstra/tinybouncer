@@ -1,0 +1,26 @@
+/// Any key of a JSON object, so decoding can see keys a type does not define.
+private struct AnyKey: CodingKey {
+  let stringValue: String
+  let intValue: Int? = nil
+
+  init(stringValue: String) {
+    self.stringValue = stringValue
+  }
+
+  init?(intValue: Int) {
+    nil
+  }
+}
+
+extension Decoder {
+  /// Throws when the object being decoded has a key outside `allowed`. Synthesized decoding drops
+  /// unknown keys, which would let a caller send fields the service silently ignores.
+  func refuseKeys<Key: CodingKey>(except allowed: [Key]) throws {
+    let names = Set(allowed.map(\.stringValue))
+    let container = try container(keyedBy: AnyKey.self)
+    if let unknown = container.allKeys.first(where: { !names.contains($0.stringValue) }) {
+      throw DecodingError.dataCorrupted(
+        .init(codingPath: codingPath + [unknown], debugDescription: "Unknown field"))
+    }
+  }
+}

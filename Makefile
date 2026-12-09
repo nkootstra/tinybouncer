@@ -2,7 +2,7 @@
 JOBS ?= $(shell n=$$(getconf _NPROCESSORS_ONLN); echo $$(( n > 1 ? n / 2 : 1 )))
 SWIFT_SOURCES := Package.swift Sources Tests
 
-.PHONY: check lint format test hooks
+.PHONY: check lint format test schema hooks
 
 check: lint test
 
@@ -15,6 +15,11 @@ format:
 test:
 	swift build --build-tests -j $(JOBS)
 	swift test --skip-build
+
+# Regenerates Schemas/control-api.schema.json; the same test fails `make check` when it is stale.
+schema:
+	swift build --build-tests -j $(JOBS)
+	TINYBOUNCER_WRITE_SCHEMA=1 swift test --skip-build --filter committedSchemaIsUpToDate
 
 hooks:
 	git config core.hooksPath .githooks
