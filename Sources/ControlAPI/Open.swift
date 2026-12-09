@@ -31,6 +31,7 @@ extension ExtensibleValue where Self: RawRepresentable, RawValue == String {
 
 extension OperationMode: ExtensibleValue {}
 extension ExtensionHealth: ExtensibleValue {}
+extension StoreIssue: ExtensibleValue {}
 extension CallerRole: ExtensibleValue {}
 
 extension FilterState: ExtensibleValue {

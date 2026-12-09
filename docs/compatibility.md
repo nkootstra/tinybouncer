@@ -60,14 +60,14 @@ A client reads an answer from a newer service as far as it can.
   resolution of one, an audit entry, its actor, the caller's identity and each part of it, and a
   recorded claim. The `auditID` of an outcome or a resolution is such a
   field: a client reads an answer without it, from an older service, as it reads one with it.
-- A status's `filter`, `mode` and `extensionHealth`, the `requiredRole` of `notPermitted`, the
+- A status's `filter`, `mode`, `extensionHealth` and `storeIssue`, the `requiredRole` of `notPermitted`, the
   `status` of `notPending`, the `status` and `effect` of a change's outcome, a proposal's
   `status` and each of its `changes`, the `role`, `action` and `result` of an audit entry and
   the `kind` of a caller's identity are
   `Open` values: a value the client does not know, or a
   known kind of value it cannot read, is kept as `unknown` with the JSON as it came, and is
   written back unchanged.
-- A newer service adds values to `mode`, `extensionHealth`, `requiredRole`, the `status` and
+- A newer service adds values to `mode`, `extensionHealth`, `storeIssue`, `requiredRole`, the `status` and
   `effect` of an outcome, a proposal or `notPending`, an audit entry's `role`, `action` and
   `result`, and an identity's `kind`; it does not change their type. An unknown
   value there must be a string. A status whose `mode` or `extensionHealth` is a number, object,
