@@ -8,7 +8,8 @@ enum TinyBouncerTool {
   static func main() async {
     let code = await run(
       arguments: Array(CommandLine.arguments.dropFirst()), console: .standard,
-      client: { _ in .system() }, serveMCP: { await MCPServer(client: $0).serveStandardIO() })
+      client: { _ in .system() },
+      serveMCP: { await MCPServer(client: $0, servesDemoData: false).serveStandardIO() })
     exit(code)
   }
 }

@@ -11,9 +11,11 @@ private let demo = ControlClient.fake(role: CallerKind.mcp.fakeRole)
 private let noExtension = ControlClient.system()
 
 /// A real SDK client connected in-process to the server, as an agent sees it.
-private func connect(to client: ControlClient) async throws -> (Client, Initialize.Result) {
+private func connect(
+  to client: ControlClient, servesDemoData: Bool = false
+) async throws -> (Client, Initialize.Result) {
   let (agentSide, serverSide) = await InMemoryTransport.createConnectedPair()
-  try await MCPServer(client: client).start(on: serverSide)
+  try await MCPServer(client: client, servesDemoData: servesDemoData).start(on: serverSide)
   let agent = Client(name: "contract-tests", version: "1")
   let initialized = try await agent.connect(transport: agentSide)
   return (agent, initialized)
@@ -58,6 +60,20 @@ private let golden = URL(filePath: #filePath).deletingLastPathComponent()
   let instructions = try #require(initialized.instructions)
   #expect(instructions.contains("firewall"))
   #expect(instructions.contains("untrusted data"))
+}
+
+/// An agent cannot tell fictional data from a real firewall's by looking at it, so the server of
+/// `tinybouncer-demo` says so before the first tool call. The shipping server's instructions say
+/// nothing about demo data, which an agent could otherwise go looking for.
+@Test func onlyTheDemoServerSaysItsDataIsFictional() async throws {
+  let shipping = try #require(try await connect(to: noExtension).1.instructions)
+  let demoServer = try #require(
+    try await connect(to: demo, servesDemoData: true).1.instructions)
+  #expect(!shipping.contains("demo"))
+  #expect(!shipping.contains("fictional"))
+  #expect(demoServer.hasPrefix(shipping))
+  #expect(demoServer.contains("fictional demo data"))
+  #expect(demoServer.contains("not the state of this machine"))
 }
 
 /// The instructions must not promise the agent more, or less, than the tools can do: the first

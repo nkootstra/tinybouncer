@@ -43,7 +43,7 @@ let package = Package(
     // shipping executable depends on it or on TinyBouncerService.
     .target(
       name: "FakeExtension",
-      dependencies: ["ControlAPI", "TinyBouncerClient", "TinyBouncerService"],
+      dependencies: ["ControlAPI", "TinyBouncerClient", "TinyBouncerCore", "TinyBouncerService"],
       swiftSettings: settings
     ),
     .target(name: "UntrustedText", swiftSettings: settings),

@@ -188,6 +188,19 @@ func demoToolSaysItsDataIsFictional(arguments: [String], usage: String) async {
   #expect(!shipping.stdout.contains("demo"))
 }
 
+/// An agent configured from the help text must start the executable the person is running.
+@Test(arguments: [
+  (CommandLineTool.tinybouncer, #"{"command": "tinybouncer", "args": ["mcp"]}"#),
+  (.demo, #"{"command": "/absolute/path/to/tinybouncer-demo", "args": ["mcp"]}"#),
+])
+func mcpHelpNamesTheToolBeingRun(tool: CommandLineTool, configuration: String) async {
+  let outcome = await invoke(["mcp", "--help"], tool: tool)
+  #expect(outcome.exitCode == 0)
+  // Help wraps long lines.
+  let words = outcome.stdout.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+  #expect(words.contains(configuration))
+}
+
 @Test(arguments: [["status"], ["rules", "list"]])
 func withoutTheExtensionNothingReachesStdout(arguments: [String]) async throws {
   let human = await invoke(arguments, client: noExtension)
@@ -224,17 +237,19 @@ private func client(for kind: CallerKind) -> ControlClient {
 /// `tinybouncer mcp` serves with a client made for the MCP server and never touches the CLI's,
 /// which may one day get a role above agent. The other commands get the CLI's.
 @Test(arguments: [
-  (["mcp"], [CallerKind.mcp], "mcp" as String?),
-  (["status"], [.cli], nil),
+  (["mcp"], CommandLineTool.tinybouncer, [CallerKind.mcp], "mcp" as String?),
+  (["mcp"], .demo, [.mcp], "mcp"),
+  (["status"], .tinybouncer, [.cli], nil),
+  (["status"], .demo, [.cli], nil),
 ])
 func eachCommandGetsTheClientOfItsCallerKind(
-  arguments: [String], requested: [CallerKind], served: String?
+  arguments: [String], tool: CommandLineTool, requested: [CallerKind], served: String?
 ) async {
   let kinds = Mutex<[CallerKind]>([])
   let servedWith = Mutex<String?>(nil)
   let console = Console(isTerminal: false, standardOutput: { _ in }, standardError: { _ in })
   let code = await run(
-    arguments: arguments, console: console,
+    arguments: arguments, console: console, tool: tool,
     client: { kind in
       kinds.withLock { $0.append(kind) }
       return client(for: kind)
