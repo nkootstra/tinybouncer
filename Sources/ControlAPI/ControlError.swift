@@ -1,4 +1,5 @@
 import Foundation
+import TinyBouncerCore
 
 /// Why the Control API did not carry out a request.
 ///
