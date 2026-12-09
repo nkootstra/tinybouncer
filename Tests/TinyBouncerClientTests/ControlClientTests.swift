@@ -178,6 +178,26 @@ func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
   await #expect(throws: ControlError.unavailable) { try await client.approveProposal(id: id(1)) }
   await #expect(throws: ControlError.unavailable) { try await client.rejectProposal(id: id(1)) }
   await #expect(throws: ControlError.unavailable) { try await client.audit() }
+  await #expect(throws: ControlError.unavailable) { try await client.setMode(.silentDeny) }
+}
+
+/// The fake serves a change of the mode through the gate as well: an agent's move toward
+/// silentDeny is made and the status shows it, a move the other way is proposed.
+@Test(arguments: CallerKind.allCases)
+func fakeServesModeChanges(caller: CallerKind) async throws {
+  let client = ControlClient.fake(caller)
+  #expect(try await client.status().mode == .known(.alert))
+  #expect(try await client.setMode(.silentDeny, dryRun: true) == .wouldApply(.tightening))
+  let applied = try await client.setMode(.silentDeny, rationale: "Lock down")
+  #expect(applied.status == .known(.applied))
+  #expect(applied.mode == .known(.silentDeny))
+  #expect(try await client.status().mode == .known(.silentDeny))
+  let proposed = try await client.setMode(.silentAllow)
+  #expect(proposed.proposal?.changes == [.known(.setMode(.silentAllow))])
+  #expect(try await client.status().mode == .known(.silentDeny))
+  await #expect(throws: ControlError.invalidRequest(reason: "the mode is silentDeny already")) {
+    try await client.setMode(.silentDeny)
+  }
 }
 
 /// A person approving the demo's proposal gets a rule that still says the fictional agent asked

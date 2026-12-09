@@ -24,6 +24,7 @@ private func sampleRequest(for call: ControlCall) -> ControlRequest {
   case .approveProposal: .approveProposal(id: UUID())
   case .rejectProposal: .rejectProposal(id: UUID())
   case .listAudit: .listAudit(AuditQuery())
+  case .setMode: .setMode(.silentDeny)
   }
 }
 

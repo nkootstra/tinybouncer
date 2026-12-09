@@ -128,7 +128,8 @@ public enum ChangeEffect: String, Hashable, Sendable, Codable, CaseIterable {
 
 /// What the service did with a requested change, or would do with it in a dry run.
 public enum ChangeStatus: String, Hashable, Sendable, Codable, CaseIterable {
-  /// The change was made: `rule` is the rule it added or updated, or the rule as it was removed.
+  /// The change was made: `rule` is the rule it added or updated, or the rule as it was removed;
+  /// for a change of the mode, `mode` is the mode now.
   case applied
   /// The change was filed for a person to approve: `proposal` is the proposal.
   case proposed
@@ -144,8 +145,8 @@ extension ChangeStatus: ExtensibleValue {}
 
 /// The answer to a call that changes the policy.
 ///
-/// On the wire: `{"status": "applied", "rule": {…}}`, `{"status": "proposed", "proposal": {…}}`,
-/// or for a dry run `{"status": "wouldApply" | "wouldPropose", "effect": "tightening" |
+/// On the wire: `{"status": "applied", "rule": {…}}`, or `{"status": "applied", "mode": "alert"}`
+/// for a change of the mode, `{"status": "proposed", "proposal": {…}}`, or for a dry run `{"status": "wouldApply" | "wouldPropose", "effect": "tightening" |
 /// "widening"}`. A change that was made or filed also names the `auditID` of the audit entry
 /// that records it. A newer `status` or `effect` is kept as unknown, and fields this version does
 /// not know are ignored; a known status without the field it names cannot be read.
@@ -153,12 +154,18 @@ public struct ChangeOutcome: Hashable, Sendable {
   public var status: Open<ChangeStatus>
   public var effect: Open<ChangeEffect>?
   public var rule: Rule?
+  /// The mode once a change of the mode was applied.
+  public var mode: Open<OperationMode>?
   public var proposal: Proposal?
   /// The audit entry that records the change; nil for a dry run, which is not recorded.
   public var auditID: UUID?
 
   public static func applied(_ rule: Rule, auditID: UUID? = nil) -> ChangeOutcome {
     ChangeOutcome(status: .known(.applied), rule: rule, auditID: auditID)
+  }
+
+  public static func applied(mode: OperationMode, auditID: UUID? = nil) -> ChangeOutcome {
+    ChangeOutcome(status: .known(.applied), mode: .known(mode), auditID: auditID)
   }
 
   public static func proposed(_ proposal: Proposal, auditID: UUID? = nil) -> ChangeOutcome {
@@ -175,11 +182,12 @@ public struct ChangeOutcome: Hashable, Sendable {
 
   public init(
     status: Open<ChangeStatus>, effect: Open<ChangeEffect>? = nil, rule: Rule? = nil,
-    proposal: Proposal? = nil, auditID: UUID? = nil
+    mode: Open<OperationMode>? = nil, proposal: Proposal? = nil, auditID: UUID? = nil
   ) {
     self.status = status
     self.effect = effect
     self.rule = rule
+    self.mode = mode
     self.proposal = proposal
     self.auditID = auditID
   }
@@ -187,20 +195,22 @@ public struct ChangeOutcome: Hashable, Sendable {
 
 extension ChangeOutcome: Codable {
   private enum CodingKeys: String, CodingKey {
-    case status, effect, rule, proposal, auditID
+    case status, effect, rule, mode, proposal, auditID
   }
 
+  /// An `applied` outcome names what the change acted on: `rule` or `mode`.
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     self.init(
       status: try container.decode(Open<ChangeStatus>.self, forKey: .status),
       effect: try container.decodeUnlessAbsent(Open<ChangeEffect>.self, forKey: .effect),
       rule: try container.decodeUnlessAbsent(Rule.self, forKey: .rule),
+      mode: try container.decodeUnlessAbsent(Open<OperationMode>.self, forKey: .mode),
       proposal: try container.decodeUnlessAbsent(Proposal.self, forKey: .proposal),
       auditID: try container.decodeUnlessAbsent(UUID.self, forKey: .auditID))
     let named: CodingKeys? =
       switch status {
-      case .known(.applied): rule == nil ? .rule : nil
+      case .known(.applied): rule == nil && mode == nil ? .rule : nil
       case .known(.proposed): proposal == nil ? .proposal : nil
       case .known(.wouldApply), .known(.wouldPropose): effect == nil ? .effect : nil
       case .unknown: nil
@@ -216,15 +226,15 @@ extension ChangeOutcome: Codable {
     try container.encode(status, forKey: .status)
     try container.encodeIfPresent(effect, forKey: .effect)
     try container.encodeIfPresent(rule, forKey: .rule)
+    try container.encodeIfPresent(mode, forKey: .mode)
     try container.encodeIfPresent(proposal, forKey: .proposal)
     try container.encodeIfPresent(auditID, forKey: .auditID)
   }
 }
 
-/// A proposal after a person approved or rejected it, with the rule each of its changes acted on,
-/// in the order of its changes: the rule a change added or updated, or the rule as a change removed
-/// it. None
-/// when it was rejected. `auditID` names the audit entry that records the resolution: for an
+/// A proposal after a person approved or rejected it, with the rule each of its rule changes acted
+/// on, in the order of its changes: the rule a change added or updated, or the rule as a change
+/// removed it. A change of the mode acts on no rule. None when it was rejected. `auditID` names the audit entry that records the resolution: for an
 /// approval, the entry for its first change, the others following it. Fields this version does
 /// not know are ignored.
 public struct ProposalResolution: Hashable, Sendable {

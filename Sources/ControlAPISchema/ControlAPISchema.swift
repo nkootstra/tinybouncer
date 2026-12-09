@@ -134,6 +134,14 @@ extension ControlRequest: JSONSchemaDescribing {
       return (["query": .ref(ProposalQuery.self)], [])
     case .listAudit:
       return (["query": .ref(AuditQuery.self)], [])
+    case .setMode:
+      return (
+        [
+          "mode": .ref(OperationMode.self),
+          "rationale": .string(atMost: Proposal.maximumRationaleLength), "dryRun": .boolean,
+        ],
+        ["mode"]
+      )
     }
   }
 }
@@ -580,6 +588,8 @@ extension PolicyChange: JSONSchemaDescribing {
           properties["id"] = .uuid
           properties["ifRevision"] = .integer
           properties["set"] = .ref(RuleUpdate.self)
+        case .setMode:
+          properties["mode"] = .ref(OperationMode.self)
         }
         return .closedObject(properties, required: properties.keys.sorted())
       }
@@ -620,13 +630,14 @@ extension ChangeOutcome: JSONSchemaDescribing {
         "status": .openEnumeration(ChangeStatus.self),
         "effect": .openEnumeration(ChangeEffect.self),
         "rule": .ref(Rule.self),
+        "mode": .openEnumeration(OperationMode.self),
         "proposal": .ref(Proposal.self),
         "auditID": .uuid,
       ],
       required: ["status"]
     ).described(
-      "What the service did with a requested change: the rule when applied, the proposal when "
-        + "proposed, the effect for a dry run.")
+      "What the service did with a requested change: the rule, or the mode for a change of the "
+        + "mode, when applied; the proposal when proposed; the effect for a dry run.")
   }
 }
 
@@ -695,7 +706,7 @@ extension ProposalResolution: JSONSchemaDescribing {
       ],
       required: ["proposal", "rules"]
     ).described(
-      "A proposal after a person approved or rejected it, and the rule each change acted on.")
+      "A proposal after a person approved or rejected it, and the rule each rule change acted on.")
   }
 }
 
@@ -731,11 +742,13 @@ extension AuditEntry: JSONSchemaDescribing {
         "proposalID": .uuid,
         "before": .ref(Rule.self),
         "after": .ref(Rule.self),
+        "beforeMode": .openEnumeration(OperationMode.self),
+        "afterMode": .openEnumeration(OperationMode.self),
       ],
       required: ["id", "at", "actor", "action", "result"]
     ).described(
       "One write the service recorded: who did what and what came of it, with the rule before "
-        + "and after where a rule changed.")
+        + "and after where a rule changed, or the mode before and after where the mode changed.")
   }
 }
 

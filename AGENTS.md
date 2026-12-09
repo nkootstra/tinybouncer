@@ -79,7 +79,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `StoreCommitTests.swift`, `TinyBouncerStoreTests/PolicyStoreTests.swift`
 - Write gate and write steps: `TinyBouncerService/PolicyGate.swift`, `PolicyService.write` →
   `TinyBouncerServiceTests/GateTests.swift`, `GateOracleTests.swift`, `AddRuleTests.swift`,
-  `RemoveRuleTests.swift`, `UpdateRuleTests.swift`
+  `RemoveRuleTests.swift`, `UpdateRuleTests.swift`, `SetModeTests.swift`
 - Proposals, expiry, approval: `TinyBouncerService/PolicyState.swift`, `PolicyService.swift` →
   `TinyBouncerServiceTests/ProposalReadTests.swift`, `ProposalResolveTests.swift`
 - Audit log, caller identity, claims: `ControlAPI/Audit.swift`, `CallerIdentity.swift`,
@@ -91,7 +91,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - README `sh` blocks: `TinyBouncerCLITests/ReadmeTests.swift` runs each line: `tinybouncer-demo`
   exits 0 or the code a trailing `# exits N` gives, `tinybouncer` exits 5
 - MCP tools and server: `TinyBouncerMCP` → `MCPContractTests`, golden `Golden/tools-list.json`
-- Store: `TinyBouncerStore` → `TinyBouncerStoreTests`; rules, proposals and audit tables:
+- Store: `TinyBouncerStore` → `TinyBouncerStoreTests`; rules, proposals, audit and settings tables:
   `SQLitePolicyStore.swift` → `PolicyStoreTests.swift`
 - Code identity, `codeID` forms, identity issues and their severity, interpreters, the identity
   cache: `Identity` → `IdentityTests`

@@ -67,9 +67,10 @@ extension ServiceUnderTest {
       serviceSession: Self.serviceSession)
   }
 
-  /// Everything the service lists: rules, proposals and the audit log.
+  /// Everything the service lists, and its status: rules, proposals, the audit log and the mode.
   func listings() async throws -> [Result<ControlResponse, ControlError>] {
     [
+      try await send(.getStatus, as: .reader),
       try await send(.listRules(RuleQuery()), as: .reader),
       try await send(.listProposals(ProposalQuery()), as: .reader),
       try await send(.listAudit(AuditQuery(limit: AuditQuery.maximumLimit)), as: .reader),
@@ -137,6 +138,7 @@ private let writes: [Write] = [
   Write(
     testDescription: "rejectProposal",
     request: .rejectProposal(id: TestIDs.id(902)), caller: person),
+  Write(testDescription: "setMode", request: .setMode(.silentDeny), caller: agent),
 ]
 
 /// A commit the store refuses leaves the service answering exactly as before, and as a service
@@ -281,6 +283,8 @@ private let writesADegradedServiceRefuses: [ControlRequest] = [
   .updateRule(id: allowRule.id, ifRevision: 1, set: RuleUpdate(enabled: false)),
   .approveProposal(id: TestIDs.id(902)),
   .rejectProposal(id: TestIDs.id(902)),
+  .setMode(.silentDeny),
+  .setMode(.alert, dryRun: true),
 ]
 
 /// A store that cannot be loaded never leads to a service that allows everything or blocks
@@ -304,16 +308,13 @@ func aStoreThatCannotBeLoadedRunsDegraded(issue: PolicyStoreIssue, expected: Sto
       store: UnloadableTestStore(issue, holding: contents), now: { clock.now }))
   clock.advance(by: 2 * Proposal.lifetime)
 
-  #expect(
-    try await service.send(.getStatus, as: .reader)
-      == .success(
-        .status(
-          FirewallStatus(
-            filter: .running, mode: .alert, extensionHealth: .degraded, storeIssue: expected,
-            productVersion: "0.1.0"))))
+  let status = FirewallStatus(
+    filter: .running, mode: .alert, extensionHealth: .degraded, storeIssue: expected,
+    productVersion: "0.1.0")
   #expect(
     try await service.listings() == [
-      .success(.rules([])), .success(.proposals([])), .success(.audit([])),
+      .success(.status(status)), .success(.rules([])), .success(.proposals([])),
+      .success(.audit([])),
     ])
   #expect(try await service.send(.getRule(id: allowRule.id), as: .reader) == .failure(.notFound))
   for request in writesADegradedServiceRefuses {

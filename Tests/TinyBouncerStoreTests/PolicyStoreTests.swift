@@ -59,6 +59,7 @@ private let firstCommit = PolicyCommit(
         set: RuleUpdate(
           definition: definition(.deny, host: "host2.example.com"), lifetime: .until(start + 60),
           enabled: false, notes: "Changed"))),
+    proposal(14, .setMode(.silentAllow)),
   ],
   appendedAudit: [
     AuditEntry(
@@ -70,7 +71,11 @@ private let firstCommit = PolicyCommit(
         identity: agent.identity, role: .agent,
         claimedClient: ClaimedClient(name: "Example Agent", version: "1.0")),
       action: .addRule, result: .proposed, proposalID: id(11)),
-  ])
+    AuditEntry(
+      id: id(25), at: start, actor: AuditActor(identity: agent.identity, role: .agent),
+      action: .setMode, result: .applied, beforeMode: .alert, afterMode: .silentDeny),
+  ],
+  mode: .silentDeny)
 
 private func secondCommit() -> PolicyCommit {
   var updated = rule(2, .allow)
@@ -91,7 +96,8 @@ private func secondCommit() -> PolicyCommit {
       AuditEntry(
         id: id(24), at: start - 3600, actor: .service(session: id(502)), action: .expireProposal,
         result: .expired, proposalID: id(12)),
-    ])
+    ],
+    mode: .silentAllow)
 }
 
 extension ProposalRecord {
@@ -109,7 +115,7 @@ private func expectedAfterBothCommits() -> StoredPolicy {
   return StoredPolicy(
     rules: [rule(3, .allow, createdAt: start - 60), second.updatedRules[0], second.addedRules[0]],
     proposals: [second.updatedProposals[0]] + firstCommit.addedProposals.dropFirst(),
-    audit: firstCommit.appendedAudit + second.appendedAudit)
+    audit: firstCommit.appendedAudit + second.appendedAudit, mode: .silentAllow)
 }
 
 private func path(in directory: URL) -> String {
@@ -194,6 +200,14 @@ private let tamperings: [(String, String, UUID)] = [
       + "WHERE id = '\(id(22).uuidString)'", "audit", id(22)
   ),
   ("UPDATE audit SET at = 0 WHERE id = '\(id(21).uuidString)'", "audit", id(21)),
+  (
+    "UPDATE audit SET entry = replace(entry, '\"beforeMode\":\"alert\"', "
+      + "'\"beforeMode\":\"lockdown\"') WHERE id = '\(id(25).uuidString)'", "audit", id(25)
+  ),
+  (
+    "UPDATE proposals SET record = replace(record, '\"silentAllow\"', '\"lockdown\"') "
+      + "WHERE id = '\(id(14).uuidString)'", "proposals", id(14)
+  ),
 ]
 
 @Test(arguments: tamperings)
@@ -208,6 +222,54 @@ func anUnreadableRowFailsTheWholeLoad(sql: String, table: String, row: UUID) thr
       guard case .unreadable(let reason) = error as? PolicyStoreIssue else { return false }
       return reason.hasPrefix("\(table) row \(row.uuidString):")
     }
+  }
+}
+
+/// A setting the file holds that this release cannot read, a mode it does not know or a name it
+/// does not know, fails the whole load: guessing the mode could let traffic through.
+@Test(arguments: [
+  ("UPDATE settings SET value = '\"lockdown\"' WHERE name = 'mode'", "mode"),
+  ("UPDATE settings SET value = 'alert' WHERE name = 'mode'", "mode"),
+  ("INSERT INTO settings (name, value) VALUES ('theme', '\"dark\"')", "theme"),
+])
+func anUnreadableSettingFailsTheWholeLoad(sql: String, name: String) throws {
+  try withTemporaryDirectory { directory throws in
+    let file = path(in: directory)
+    try SQLitePolicyStore(at: file).commit(firstCommit)
+    try writeWithPlainSQLite(file, sql)
+    #expect {
+      _ = try SQLitePolicyStore(at: file).load()
+    } throws: { error in
+      guard case .unreadable(let reason) = error as? PolicyStoreIssue else { return false }
+      return reason.hasPrefix("settings row \(name):")
+    }
+  }
+}
+
+/// A file from before the mode was kept, with rules in it, is backed up and migrated, and loads
+/// with what it held and no mode, so the service keeps its host's.
+@Test func aFileOfTheFirstVersionIsMigratedWithWhatItHolds() throws {
+  try withTemporaryDirectory { directory throws in
+    let file = path(in: directory)
+    let first = StoreSchema(kind: .policy, migrations: [SQLitePolicyStore.schema.migrations[0]])
+    do {
+      let database = try openReady(file, first)
+      let encoder = JSONEncoder()
+      encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+      let record = String(decoding: try encoder.encode(rule(1, .deny)), as: UTF8.self)
+      try database.execute(
+        "INSERT INTO rules (id, revision, created_at, record) VALUES (?, 1, ?, ?)",
+        [.text(id(1).uuidString), .integer(Int64(start.timeIntervalSince1970)), .text(record)])
+    }
+    let store = SQLitePolicyStore(at: file)
+    #expect(try store.load() == StoredPolicy(rules: [rule(1, .deny)]))
+    #expect(try readWithPlainSQLite(file, "PRAGMA user_version") == 2)
+    #expect(
+      try readWithPlainSQLite(file + StoreDatabase.backupSuffix, "PRAGMA user_version") == 1)
+    try store.commit(PolicyCommit(mode: .silentDeny))
+    #expect(
+      try SQLitePolicyStore(at: file).load()
+        == StoredPolicy(rules: [rule(1, .deny)], mode: .silentDeny))
   }
 }
 

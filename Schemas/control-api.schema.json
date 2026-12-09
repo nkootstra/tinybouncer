@@ -6,6 +6,7 @@
         "addRule",
         "removeRule",
         "updateRule",
+        "setMode",
         "approveProposal",
         "rejectProposal",
         "expireProposal"
@@ -51,7 +52,7 @@
       "type": "object"
     },
     "AuditEntry": {
-      "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed.",
+      "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed, or the mode before and after where the mode changed.",
       "properties": {
         "action": {
           "anyOf": [
@@ -69,12 +70,32 @@
         "after": {
           "$ref": "#/$defs/Rule"
         },
+        "afterMode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OperationMode"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
         "at": {
           "format": "date-time",
           "type": "string"
         },
         "before": {
           "$ref": "#/$defs/Rule"
+        },
+        "beforeMode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OperationMode"
+            },
+            {
+              "type": "string"
+            }
+          ]
         },
         "id": {
           "format": "uuid",
@@ -157,7 +178,8 @@
         "getProposal",
         "approveProposal",
         "rejectProposal",
-        "listAudit"
+        "listAudit",
+        "setMode"
       ],
       "type": "string"
     },
@@ -309,7 +331,7 @@
       "type": "string"
     },
     "ChangeOutcome": {
-      "description": "What the service did with a requested change: the rule when applied, the proposal when proposed, the effect for a dry run.",
+      "description": "What the service did with a requested change: the rule, or the mode for a change of the mode, when applied; the proposal when proposed; the effect for a dry run.",
       "properties": {
         "auditID": {
           "format": "uuid",
@@ -319,6 +341,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/ChangeEffect"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OperationMode"
             },
             {
               "type": "string"
@@ -712,6 +744,22 @@
             "set"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "setMode"
+            },
+            "mode": {
+              "$ref": "#/$defs/OperationMode"
+            }
+          },
+          "required": [
+            "kind",
+            "mode"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -837,7 +885,7 @@
       "type": "object"
     },
     "ProposalResolution": {
-      "description": "A proposal after a person approved or rejected it, and the rule each change acted on.",
+      "description": "A proposal after a person approved or rejected it, and the rule each rule change acted on.",
       "properties": {
         "auditID": {
           "format": "uuid",
@@ -1172,6 +1220,29 @@
           },
           "required": [
             "call"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "setMode"
+            },
+            "dryRun": {
+              "type": "boolean"
+            },
+            "mode": {
+              "$ref": "#/$defs/OperationMode"
+            },
+            "rationale": {
+              "maxLength": 500,
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "mode"
           ],
           "type": "object"
         }

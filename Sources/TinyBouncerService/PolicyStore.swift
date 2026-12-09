@@ -2,8 +2,8 @@ import ControlAPI
 import Foundation
 import TinyBouncerCore
 
-/// Where the policy service keeps what must survive a restart: the rules, the proposals and the
-/// audit log.
+/// Where the policy service keeps what must survive a restart: the rules, the proposals, the audit
+/// log and the mode.
 ///
 /// The service loads it once when it starts and then commits what each request changed before it
 /// answers, so what it holds in memory is always what the store holds. Implementations need not be
@@ -21,17 +21,24 @@ public protocol PolicyStore {
   func commit(_ commit: PolicyCommit) throws
 }
 
-/// What a store holds: the rules, the proposals, resolved and expired ones included, and the audit
-/// log, oldest first.
+/// What a store holds: the rules, the proposals, resolved and expired ones included, the audit
+/// log, oldest first, and the mode.
 public struct StoredPolicy: Hashable, Sendable {
   public var rules: [Rule]
   public var proposals: [ProposalRecord]
   public var audit: [AuditEntry]
+  /// The mode last set through the service; nil until one was, and the service starts in the mode
+  /// its host gave it.
+  public var mode: OperationMode?
 
-  public init(rules: [Rule] = [], proposals: [ProposalRecord] = [], audit: [AuditEntry] = []) {
+  public init(
+    rules: [Rule] = [], proposals: [ProposalRecord] = [], audit: [AuditEntry] = [],
+    mode: OperationMode? = nil
+  ) {
     self.rules = rules
     self.proposals = proposals
     self.audit = audit
+    self.mode = mode
   }
 }
 
@@ -52,11 +59,13 @@ public struct PolicyCommit: Hashable, Sendable {
   public var updatedProposals: [ProposalRecord] = []
   /// Audit entries to append, oldest first.
   public var appendedAudit: [AuditEntry] = []
+  /// The mode to keep from now on; nil leaves it as it is.
+  public var mode: OperationMode?
 
   public init(
     addedRules: [Rule] = [], updatedRules: [Rule] = [], removedRuleIDs: [UUID] = [],
     addedProposals: [ProposalRecord] = [], updatedProposals: [ProposalRecord] = [],
-    appendedAudit: [AuditEntry] = []
+    appendedAudit: [AuditEntry] = [], mode: OperationMode? = nil
   ) {
     self.addedRules = addedRules
     self.updatedRules = updatedRules
@@ -64,12 +73,14 @@ public struct PolicyCommit: Hashable, Sendable {
     self.addedProposals = addedProposals
     self.updatedProposals = updatedProposals
     self.appendedAudit = appendedAudit
+    self.mode = mode
   }
 
   /// Nothing changed, so there is nothing to commit.
   public var isEmpty: Bool {
     addedRules.isEmpty && updatedRules.isEmpty && removedRuleIDs.isEmpty
       && addedProposals.isEmpty && updatedProposals.isEmpty && appendedAudit.isEmpty
+      && mode == nil
   }
 }
 
@@ -115,6 +126,7 @@ public final class InMemoryPolicyStore: PolicyStore {
       to: stored.proposals)
     stored.rules = rules
     stored.proposals = proposals
+    if let mode = commit.mode { stored.mode = mode }
     stored.audit.append(contentsOf: commit.appendedAudit)
     if stored.audit.count > Self.maximumAuditEntries {
       stored.audit.removeFirst(stored.audit.count - Self.maximumAuditEntries)

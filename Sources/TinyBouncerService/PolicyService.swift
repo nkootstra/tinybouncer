@@ -21,8 +21,8 @@ public actor PolicyService {
   private let now: @Sendable () -> Date
   private let newID: @Sendable () -> UUID
 
-  /// A service whose rules, proposals and audit log start as `state` holds them and are kept in an
-  /// `InMemoryPolicyStore`, gone with the process.
+  /// A service whose rules, proposals, audit log and mode start as `state` holds them and are kept
+  /// in an `InMemoryPolicyStore`, gone with the process.
   ///
   /// - Parameters:
   ///   - now: The clock the service dates what it makes by. Tests pass a fixed one.
@@ -35,15 +35,16 @@ public actor PolicyService {
     serviceSession: UUID = UUID()
   ) {
     let store = InMemoryPolicyStore(
-      StoredPolicy(rules: state.rules, proposals: state.proposals, audit: state.audit))
+      StoredPolicy(
+        rules: state.rules, proposals: state.proposals, audit: state.audit, mode: state.mode))
     var state = state
     state.adopt(store.load())
     self.init(loaded: state, store: store, now: now, newID: newID, serviceSession: serviceSession)
   }
 
-  /// A service that keeps its rules, proposals and audit log in `store`, loading them from it now.
-  /// The rest, such as the mode, comes from `state`, whose own rules, proposals and audit log are
-  /// replaced.
+  /// A service that keeps its rules, proposals, audit log and mode in `store`, loading them from it
+  /// now. The rest, such as the active profile, comes from `state`, whose own rules, proposals and
+  /// audit log are replaced, and whose mode is replaced when the store holds one.
   ///
   /// When the store cannot be loaded, the service runs degraded rather than guess: no rules, no
   /// proposals and no audit log, `alert` mode, so that every connection asks a person instead of
@@ -65,9 +66,7 @@ public actor PolicyService {
       state.restoreAudit(stored.audit, keepingAtMost: store.auditCapacity)
       issue = nil
     } catch {
-      state.adopt(StoredPolicy())
-      state.mode = .alert
-      state.extensionHealth = .degraded
+      state.degrade()
       issue =
         switch error {
         case .notOurs: .notOurs
@@ -177,7 +176,7 @@ public actor PolicyService {
     case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule, .listProposals,
       .getProposal, .listAudit:
       false
-    case .addRule, .removeRule, .updateRule, .approveProposal, .rejectProposal:
+    case .addRule, .removeRule, .updateRule, .approveProposal, .rejectProposal, .setMode:
       true
     }
   }
@@ -237,6 +236,11 @@ public actor PolicyService {
         ControlResponse.resolution)
     case .listAudit(let query):
       listAudit(query, in: [auditBefore, state.audit].joined())
+    case .setMode(let mode, let rationale, let dryRun):
+      write(
+        .setMode(mode), on: &state, notes: nil, rationale: rationale, dryRun: dryRun,
+        from: caller, claiming: client, at: now
+      ).map(ControlResponse.change)
     }
   }
 
@@ -311,13 +315,16 @@ public actor PolicyService {
     case .apply(let authorized):
       if dryRun { return .success(.wouldApply(effect(of: change, on: state))) }
       do {
-        // One change acts on exactly one rule; answering beats crashing if that ever changes.
+        // One change acts on exactly one thing; answering beats crashing if that ever changes.
         let applied = try state.apply(
           [authorized], by: caller, claiming: client, at: now, newID: newID)
-        guard let rule = applied.rules.first, let auditID = applied.auditIDs.first else {
+        guard let made = applied.made.first, let auditID = applied.auditIDs.first else {
           return .failure(.unavailable)
         }
-        return .success(.applied(rule, auditID: auditID))
+        return switch made {
+        case .rule(let rule): .success(.applied(rule, auditID: auditID))
+        case .mode(let mode): .success(.applied(mode: mode, auditID: auditID))
+        }
       } catch {
         return .failure(error)
       }

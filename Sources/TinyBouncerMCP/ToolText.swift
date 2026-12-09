@@ -138,6 +138,8 @@ enum ToolText {
         ].compactMap(\.self)
         return "update rule \(id.uuidString) at revision \(ifRevision): set "
           + keys.joined(separator: ", ")
+      case .setMode(let mode):
+        return "set the mode to \(mode.rawValue)"
       }
     }
   }
