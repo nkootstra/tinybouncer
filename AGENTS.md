@@ -93,8 +93,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - MCP tools and server: `TinyBouncerMCP` → `MCPContractTests`, golden `Golden/tools-list.json`
 - Store: `TinyBouncerStore` → `TinyBouncerStoreTests`; rules, proposals and audit tables:
   `SQLitePolicyStore.swift` → `PolicyStoreTests.swift`
-- Code identity, `codeID` forms, identity issues and their severity, interpreters: `Identity` →
-  `IdentityTests`
+- Code identity, `codeID` forms, identity issues and their severity, interpreters, the identity
+  cache: `Identity` → `IdentityTests`
 - Public type names: `NameClashTests`, which does not compile on a clash
 
 ## Rules that must hold
