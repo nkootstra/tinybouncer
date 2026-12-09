@@ -149,3 +149,86 @@ private func referenceEvaluation(
   #expect(reasons.values.allSatisfy { $0 > trials / 50 })
   #expect(excludedMatches > trials / 4)
 }
+
+/// For random rules, profile, mode, filter state and time, an explanation holds `evaluate`'s own
+/// evaluation, and its lists are what deciding again gives: take the winner away and the next
+/// outranked rule wins, each outranked rule loses to the winner on the step `Decision` names for
+/// the two alone, and the rules not in force are exactly those the reference leaves out.
+@Test func explanationAgreesWithDecidingAgain() {
+  var generator = SeededGenerator(state: 0x6578_706C_6169_6E73)
+  var outranked = 0
+  var inactive: [PolicySnapshot.InactiveReason: Int] = [:]
+  var steps: Set<PrecedenceStep> = []
+  let trials = 2000
+  for generation in 0..<trials {
+    let rules = randomRules(&generator)
+    let attempt = connections.randomElement(using: &generator)!
+    let activeProfile = [nil, "Work", "Home"].randomElement(using: &generator)!
+    let mode = OperationMode.allCases.randomElement(using: &generator)!
+    let filter = [FilterState.running, .running, .off, .paused(until: moment(&generator))]
+      .randomElement(using: &generator)!
+    let now = moment(&generator)
+    let snapshot = PolicySnapshot(
+      rules: rules, activeProfile: activeProfile, mode: mode, filter: filter,
+      generation: generation)
+    let explanation = snapshot.explain(attempt, at: now)
+    #expect(explanation.evaluation == snapshot.evaluate(attempt, at: now))
+    let shuffled = PolicySnapshot(
+      rules: rules.shuffled(using: &generator), activeProfile: activeProfile, mode: mode,
+      filter: filter, generation: generation)
+    #expect(shuffled.explain(attempt, at: now) == explanation)
+
+    // The rules not in force, with the first reason that applies, written out here.
+    let covering = rules.filter { $0.definition.matches(attempt) }
+    let expectedInactive: [PolicySnapshot.Entry: PolicySnapshot.InactiveReason] =
+      filter.asOf(now) != .running
+      ? [:]
+      : Dictionary(
+        uniqueKeysWithValues: covering.compactMap { rule in
+          if !rule.enabled { return (rule.entry, .disabled) }
+          if let profile = rule.profile, profile != activeProfile {
+            return (rule.entry, .otherProfile)
+          }
+          if case .until(let end) = rule.lifetime, end <= now { return (rule.entry, .expired) }
+          return nil
+        })
+    #expect(
+      Dictionary(uniqueKeysWithValues: explanation.inactive.map { ($0.entry, $0.reason) })
+        == expectedInactive)
+    #expect(explanation.inactive.count == expectedInactive.count)
+    for (better, worse) in zip(explanation.inactive, explanation.inactive.dropFirst()) {
+      #expect(Decision(for: attempt, among: [worse.entry, better.entry]).winner == better.entry)
+    }
+    for item in explanation.inactive { inactive[item.reason, default: 0] += 1 }
+
+    guard case .rule(let decision) = explanation.evaluation.reason, let winner = decision.winner
+    else {
+      #expect(explanation.outranked.isEmpty)
+      continue
+    }
+    var remaining = covering.map(\.entry).filter { expectedInactive[$0] == nil }
+    var deciders: [PolicySnapshot.Entry] = []
+    while let next = Decision(for: attempt, among: remaining).winner {
+      deciders.append(next)
+      remaining.removeAll { $0 == next }
+    }
+    #expect(deciders == [winner] + explanation.outranked.map(\.entry))
+    for loser in explanation.outranked {
+      #expect(
+        Decision(for: attempt, among: [loser.entry, winner])
+          == .won(winner, runnerUp: loser.entry, decidedBy: loser.lostOn))
+      steps.insert(loser.lostOn)
+    }
+    if case .won(_, let runnerUp, let step) = decision {
+      #expect(explanation.outranked.first?.entry == runnerUp)
+      #expect(explanation.outranked.first?.lostOn == step)
+    }
+    outranked += explanation.outranked.count
+  }
+  // Guards against a generator change that quietly stops producing rules that lose on several
+  // steps, or rules not in force for each reason.
+  #expect(outranked > trials / 5)
+  #expect(steps.count >= 6)
+  #expect(inactive.count == 3)
+  #expect(inactive.values.allSatisfy { $0 > trials / 50 })
+}
