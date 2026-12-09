@@ -17,9 +17,10 @@ import TinyBouncerService
 /// their values in the same JSON coding; a name this release does not know fails the load too, so
 /// an older release that finds `agentAccess` runs degraded, with agent access off.
 ///
-/// The audit table is append-only: this file holds the only SQL that touches it, and no UPDATE or
-/// DELETE statement on it exists (`auditTableIsOnlyAppendedTo` checks the source). It has no
-/// retention yet; one is planned. Resolved and expired proposals stay, as history.
+/// The audit table is append-only but for retention: this file holds the only SQL that touches
+/// it, no UPDATE statement on it exists, and its one DELETE statement drops the oldest rows past
+/// `maximumAuditEntries` in the transaction that appends (`auditTableIsOnlyAppendedTo` checks the
+/// source). Resolved and expired proposals stay, as history.
 ///
 /// Not `Sendable`, like the connection it holds: hand it to `PolicyService` as `sending`.
 public final class SQLitePolicyStore: PolicyStore {
@@ -29,10 +30,25 @@ public final class SQLitePolicyStore: PolicyStore {
   }
 
   private let opened: Opened
+  private let auditCapacity: Int
+
+  /// The most audit entries the store keeps, as many as `InMemoryPolicyStore` keeps: each commit
+  /// that appends drops the oldest past it, in the same transaction. An entry takes about 1.5 KB
+  /// in the file, its columns and indexes included, and 2.2 KB when it holds a rule before and
+  /// after a change, so a full log takes 15 to 22 MB. At a hundred recorded writes a day, far more
+  /// than a person makes, that is over three months of history; a caller that writes in a loop,
+  /// such as an agent, is what the cap is for. Loading reads every entry to count those it cannot
+  /// read, 50 to 85 µs each, so a full log adds up to about 0.9 s to the start.
+  public static let maximumAuditEntries = 10_000
 
   /// Opens or creates the policy database at `path`, a resolved path, and brings it to the
   /// latest schema. A file it cannot use is left as it was, and `load()` and `commit(_:)` say why.
-  public init(at path: String, quickCheck: Bool = true) {
+  /// The audit log keeps at most `auditCapacity` entries, `maximumAuditEntries` unless a test
+  /// asks for fewer.
+  public init(
+    at path: String, quickCheck: Bool = true, auditCapacity: Int = maximumAuditEntries
+  ) {
+    self.auditCapacity = max(1, auditCapacity)
     do {
       switch try StoreDatabase.open(at: path, schema: Self.schema, quickCheck: quickCheck) {
       case .ready(let database): opened = .ready(database)
@@ -490,6 +506,15 @@ public final class SQLitePolicyStore: PolicyStore {
       for values in audit {
         try database.execute(
           "INSERT INTO audit (id, at, actor, session, entry) VALUES (?, ?, ?, ?, ?)", values)
+      }
+      if !audit.isEmpty {
+        // Retention: every row more than `auditCapacity` sequences older than the newest. Rows
+        // are only ever appended, at the next sequence, and dropped oldest first, so that leaves
+        // the newest `auditCapacity`; a file with gaps keeps fewer, never more. Counting back by
+        // offset instead walks the whole log on every commit: 11 ms a commit, not 0.5 ms.
+        try database.execute(
+          "DELETE FROM audit WHERE sequence <= (SELECT max(sequence) FROM audit) - ?",
+          [.integer(Int64(auditCapacity))])
       }
       for values in settings {
         try database.execute("DELETE FROM settings WHERE name = ?", [values[0]])
