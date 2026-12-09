@@ -1,28 +1,17 @@
 import Foundation
 
-/// A firewall rule: which connections it covers and what to do with them.
+/// The service's record of a firewall rule: its `definition`, which decides the traffic, and what
+/// the service keeps about it.
 ///
-/// A rule covers a connection when every criterion matches: `process`, `via`, `owner`, `remote`,
-/// `ports`, `protocol` and `direction`. Only rules that are `enabled` and `approved` take part in a
-/// decision; when several cover a connection, precedence picks the winner (see `Decision`).
-///
-/// Its JSON encoding is the `.tinybouncer-rules` file format. Optional properties are left out of
-/// the file when nil, and dates are ISO 8601 UTC strings with second precision.
+/// Only rules that are `enabled` and `approved` take part in a decision (see `Decision`). In JSON
+/// the criteria sit under `"definition"`; `profile` is left out when nil, and dates are ISO 8601
+/// UTC strings with second precision.
 public struct Rule: Identifiable, Hashable, Sendable, Codable {
   public var id: UUID
-  /// The app the rule is about.
-  public var process: ProcessMatch
-  /// A helper process acting for `process`, such as a shared networking daemon. A rule without
-  /// one covers the app whether or not a helper acts for it.
-  public var via: ProcessMatch?
-  public var owner: OwnerMatch
-  public var remote: RemoteMatch
-  public var ports: PortMatch
-  public var `protocol`: ProtocolMatch
-  public var direction: DirectionMatch
-  public var action: RuleAction
-  public var priority: RulePriority
-  /// An `until` date is cut to whole seconds, as the rules file stores it.
+  /// The version of the rule, 1 when it is made.
+  public var revision: Int
+  public var definition: RuleDefinition
+  /// An `until` date is cut to whole seconds, as JSON stores it.
   public var lifetime: RuleLifetime {
     didSet { lifetime = lifetime.wholeSeconds }
   }
@@ -36,30 +25,22 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
   public var notes: String
   /// Who or what created the rule, such as a user name or an agent's name.
   public var createdBy: String
-  /// Cut to whole seconds, as the rules file stores it.
+  /// Cut to whole seconds, as JSON stores it.
   public var createdAt: Date {
     get { storedCreatedAt.date }
-    set { storedCreatedAt = RulesFileDate(newValue) }
+    set { storedCreatedAt = WholeSecondDate(newValue) }
   }
-  private var storedCreatedAt: RulesFileDate
+  private var storedCreatedAt: WholeSecondDate
 
   private enum CodingKeys: String, CodingKey, CaseIterable {
-    case id, process, via, owner, remote, ports, `protocol`, direction, action, priority, lifetime
-    case profile, enabled, approved, origin, notes, createdBy
+    case id, revision, definition, lifetime, profile, enabled, approved, origin, notes, createdBy
     case storedCreatedAt = "createdAt"
   }
 
   public init(
     id: UUID,
-    process: ProcessMatch,
-    via: ProcessMatch? = nil,
-    owner: OwnerMatch,
-    remote: RemoteMatch,
-    ports: PortMatch,
-    protocol: ProtocolMatch,
-    direction: DirectionMatch,
-    action: RuleAction,
-    priority: RulePriority,
+    revision: Int = 1,
+    definition: RuleDefinition,
     lifetime: RuleLifetime,
     profile: String? = nil,
     enabled: Bool,
@@ -70,6 +51,72 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
     createdAt: Date
   ) {
     self.id = id
+    self.revision = revision
+    self.definition = definition
+    self.lifetime = lifetime.wholeSeconds
+    self.profile = profile
+    self.enabled = enabled
+    self.approved = approved
+    self.origin = origin
+    self.notes = notes
+    self.createdBy = createdBy
+    self.storedCreatedAt = WholeSecondDate(createdAt)
+  }
+
+  /// Written out only to refuse unknown keys: a criterion misplaced beside the definition, or a
+  /// misspelled `profile`, would otherwise be skipped and leave the rule broader than meant.
+  public init(from decoder: any Decoder) throws {
+    try decoder.refuseKeys(except: CodingKeys.allCases)
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    id = try values.decode(UUID.self, forKey: .id)
+    revision = try values.decode(Int.self, forKey: .revision)
+    definition = try values.decode(RuleDefinition.self, forKey: .definition)
+    lifetime = try values.decode(RuleLifetime.self, forKey: .lifetime)
+    profile = try values.decodeIfPresent(String.self, forKey: .profile)
+    enabled = try values.decode(Bool.self, forKey: .enabled)
+    approved = try values.decode(Bool.self, forKey: .approved)
+    origin = try values.decode(RuleOrigin.self, forKey: .origin)
+    notes = try values.decode(String.self, forKey: .notes)
+    createdBy = try values.decode(String.self, forKey: .createdBy)
+    storedCreatedAt = try values.decode(WholeSecondDate.self, forKey: .storedCreatedAt)
+  }
+}
+
+/// Which connections a rule covers and what happens to them: everything about a rule that decides
+/// traffic.
+///
+/// It covers a connection when every criterion matches: `process`, `via`, `owner`, `remote`,
+/// `ports`, `protocol` and `direction`. When several rules cover a connection, `priority` and
+/// precedence pick the winner (see `Decision`). In JSON `via` is left out when nil.
+public struct RuleDefinition: Hashable, Sendable, Codable {
+  /// The app the rule is about.
+  public var process: ProcessMatch
+  /// A helper process acting for `process`, such as a shared networking daemon. A rule without
+  /// one covers the app whether or not a helper acts for it.
+  public var via: ProcessMatch?
+  public var owner: OwnerMatch
+  public var remote: RemoteMatch
+  public var ports: PortMatch
+  public var `protocol`: ProtocolMatch
+  public var direction: DirectionMatch
+  public var action: RuleAction
+  public var priority: RulePriority
+
+  private enum CodingKeys: String, CodingKey, CaseIterable {
+    case process, via, owner, remote, ports, `protocol`, direction, action, priority
+  }
+
+  public init(
+    process: ProcessMatch,
+    via: ProcessMatch? = nil,
+    owner: OwnerMatch,
+    remote: RemoteMatch,
+    ports: PortMatch,
+    protocol: ProtocolMatch,
+    direction: DirectionMatch,
+    action: RuleAction,
+    priority: RulePriority
+  ) {
     self.process = process
     self.via = via
     self.owner = owner
@@ -79,22 +126,13 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
     self.direction = direction
     self.action = action
     self.priority = priority
-    self.lifetime = lifetime.wholeSeconds
-    self.profile = profile
-    self.enabled = enabled
-    self.approved = approved
-    self.origin = origin
-    self.notes = notes
-    self.createdBy = createdBy
-    self.storedCreatedAt = RulesFileDate(createdAt)
   }
 
-  /// Written out only to refuse unknown keys: a misspelled `via` or `profile` would otherwise be
-  /// skipped and leave the rule broader than its author meant.
+  /// Written out only to refuse unknown keys: a misspelled `via` would otherwise be skipped and
+  /// leave the rule broader than its author meant.
   public init(from decoder: any Decoder) throws {
     try decoder.refuseKeys(except: CodingKeys.allCases)
     let values = try decoder.container(keyedBy: CodingKeys.self)
-    id = try values.decode(UUID.self, forKey: .id)
     process = try values.decode(ProcessMatch.self, forKey: .process)
     via = try values.decodeIfPresent(ProcessMatch.self, forKey: .via)
     owner = try values.decode(OwnerMatch.self, forKey: .owner)
@@ -104,14 +142,6 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
     direction = try values.decode(DirectionMatch.self, forKey: .direction)
     action = try values.decode(RuleAction.self, forKey: .action)
     priority = try values.decode(RulePriority.self, forKey: .priority)
-    lifetime = try values.decode(RuleLifetime.self, forKey: .lifetime)
-    profile = try values.decodeIfPresent(String.self, forKey: .profile)
-    enabled = try values.decode(Bool.self, forKey: .enabled)
-    approved = try values.decode(Bool.self, forKey: .approved)
-    origin = try values.decode(RuleOrigin.self, forKey: .origin)
-    notes = try values.decode(String.self, forKey: .notes)
-    createdBy = try values.decode(String.self, forKey: .createdBy)
-    storedCreatedAt = try values.decode(RulesFileDate.self, forKey: .storedCreatedAt)
   }
 }
 
@@ -125,13 +155,13 @@ public enum RulePriority: String, Hashable, Sendable, Codable, CaseIterable {
 /// How long a rule lasts: one connection (`once`), until the app quits, until the user logs out,
 /// until a date, or `forever`.
 ///
-/// In the rules file: `"once"`, `"untilQuit"`, `"untilLogout"`, `"forever"` or
+/// In JSON: `"once"`, `"untilQuit"`, `"untilLogout"`, `"forever"` or
 /// `{"until": "2027-01-01T00:00:00Z"}`.
 public enum RuleLifetime: Hashable, Sendable {
   case once
   case untilQuit
   case untilLogout
-  /// The rules file keeps whole seconds. A `Rule` drops the fraction when it stores the lifetime;
+  /// JSON keeps whole seconds. A `Rule` drops the fraction when it stores the lifetime;
   /// a value held on its own keeps it until then.
   case until(Date)
   case forever
@@ -158,7 +188,7 @@ extension RuleLifetime: Codable {
     case .word(let word): throw DecodingError.unknownWord(word, in: decoder)
     case .tagged(.until, let values):
       let text = try values.decode(String.self, forKey: .until)
-      guard let date = Date(rulesFileText: text) else {
+      guard let date = Date(iso8601Text: text) else {
         throw DecodingError.dataCorruptedError(
           forKey: .until, in: values, debugDescription: "Not an ISO 8601 date: \(text)")
       }
@@ -175,7 +205,7 @@ extension RuleLifetime: Codable {
     case .forever: word = "forever"
     case .until(let date):
       var container = encoder.container(keyedBy: CodingKeys.self)
-      try container.encode(date.rulesFileText, forKey: .until)
+      try container.encode(date.iso8601Text, forKey: .until)
       return
     }
     var container = encoder.singleValueContainer()

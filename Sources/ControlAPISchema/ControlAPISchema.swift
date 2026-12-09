@@ -17,7 +17,8 @@ public func controlAPISchema() -> Data {
       ResponseEnvelope.self, ControlResponse.self, ControlError.self, FirewallStatus.self,
       FilterState.self,
       OperationMode.self, ExtensionHealth.self, ServiceVersion.self, ServiceCapabilities.self,
-      Rule.self, ProcessMatch.self, OwnerMatch.self, RemoteMatch.self, PortMatch.self,
+      Rule.self, RuleDefinition.self, ProcessMatch.self, OwnerMatch.self, RemoteMatch.self,
+      PortMatch.self,
       ProtocolMatch.self, DirectionMatch.self, RuleAction.self, RulePriority.self,
       RuleLifetime.self, RuleOrigin.self,
     ])
@@ -241,15 +242,8 @@ extension Rule: JSONSchemaDescribing {
     .object(
       [
         "id": .uuid,
-        "process": .ref(ProcessMatch.self),
-        "via": .ref(ProcessMatch.self),
-        "owner": .ref(OwnerMatch.self),
-        "remote": .ref(RemoteMatch.self),
-        "ports": .ref(PortMatch.self),
-        "protocol": .ref(ProtocolMatch.self),
-        "direction": .ref(DirectionMatch.self),
-        "action": .ref(RuleAction.self),
-        "priority": .ref(RulePriority.self),
+        "revision": .integer,
+        "definition": .ref(RuleDefinition.self),
         "lifetime": .ref(RuleLifetime.self),
         "profile": .string,
         "enabled": .boolean,
@@ -260,10 +254,34 @@ extension Rule: JSONSchemaDescribing {
         "createdAt": .dateTime,
       ],
       required: [
-        "id", "process", "owner", "remote", "ports", "protocol", "direction", "action",
-        "priority", "lifetime", "enabled", "approved", "origin", "notes", "createdBy", "createdAt",
+        "id", "revision", "definition", "lifetime", "enabled", "approved", "origin", "notes",
+        "createdBy", "createdAt",
       ]
-    ).described("A firewall rule, as in the .tinybouncer-rules file format.")
+    ).described(
+      "The service's record of a firewall rule: its definition and what is kept about it.")
+  }
+}
+
+extension RuleDefinition: JSONSchemaDescribing {
+  static let definitionName = "RuleDefinition"
+
+  static var jsonSchema: JSONSchema {
+    .object(
+      [
+        "process": .ref(ProcessMatch.self),
+        "via": .ref(ProcessMatch.self),
+        "owner": .ref(OwnerMatch.self),
+        "remote": .ref(RemoteMatch.self),
+        "ports": .ref(PortMatch.self),
+        "protocol": .ref(ProtocolMatch.self),
+        "direction": .ref(DirectionMatch.self),
+        "action": .ref(RuleAction.self),
+        "priority": .ref(RulePriority.self),
+      ],
+      required: [
+        "process", "owner", "remote", "ports", "protocol", "direction", "action", "priority",
+      ]
+    ).described("Which connections a rule covers and what happens to them.")
   }
 }
 

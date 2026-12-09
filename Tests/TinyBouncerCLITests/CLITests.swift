@@ -276,10 +276,12 @@ func controlErrorsMapToExitCodes(error: ControlError, exitCode: Int32, sentence:
 }
 
 private let hostile = Rule(
-  id: demoRuleID(9), process: .path("evil.example\u{1B}]0;owned\u{07}\nfake row"),
-  via: .path("\u{9B}1m\u{7F}"), owner: .me, remote: .host("evil.example"), ports: .any,
-  protocol: .tcp, direction: .outgoing, action: .allow, priority: .normal, lifetime: .forever,
-  enabled: true, approved: true, origin: .user,
+  id: demoRuleID(9),
+  definition: RuleDefinition(
+    process: .path("evil.example\u{1B}]0;owned\u{07}\nfake row"), via: .path("\u{9B}1m\u{7F}"),
+    owner: .me, remote: .host("evil.example"), ports: .any, protocol: .tcp,
+    direction: .outgoing, action: .allow, priority: .normal),
+  lifetime: .forever, enabled: true, approved: true, origin: .user,
   notes: "line one\r\nline two\u{202E}\u{2028}" + String(repeating: "x", count: 10_000),
   createdBy: "test", createdAt: Date(timeIntervalSince1970: 1_790_000_000))
 
@@ -323,11 +325,12 @@ private let unusualStatus = FirewallStatus(
   extensionHealth: .degraded, productVersion: "1.2.3")
 
 private let unusualRule = Rule(
-  id: demoRuleID(7), process: .codeID("TEAMID/com.example.app"),
-  via: .path("/usr/libexec/helper"), owner: .me, remote: .localNetwork,
-  ports: .only([PortRange(8000, through: 8100)!, PortRange(53)]), protocol: .udp,
-  direction: .both, action: .ask, priority: .high, lifetime: .forever, enabled: false,
-  approved: false, origin: .import, createdBy: "test",
+  id: demoRuleID(7),
+  definition: RuleDefinition(
+    process: .codeID("TEAMID/com.example.app"), via: .path("/usr/libexec/helper"), owner: .me,
+    remote: .localNetwork, ports: .only([PortRange(8000, through: 8100)!, PortRange(53)]),
+    protocol: .udp, direction: .both, action: .ask, priority: .high),
+  lifetime: .forever, enabled: false, approved: false, origin: .import, createdBy: "test",
   createdAt: Date(timeIntervalSince1970: 1_790_000_000))
 
 /// The forms the demo policy does not show.

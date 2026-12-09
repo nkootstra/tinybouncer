@@ -22,7 +22,8 @@ private typealias UnqualifiedNames = (
   ResponseEnvelope, ControlResponse, ControlError, FirewallStatus, FilterState, OperationMode,
   ExtensionHealth, ServiceVersion, ServiceCapabilities,
   // TinyBouncerCore
-  Rule, RuleAction, RulePriority, RuleLifetime, RuleOrigin, ProcessMatch, OwnerMatch,
+  Rule, RuleDefinition, RuleAction, RulePriority, RuleLifetime, RuleOrigin, ProcessMatch,
+  OwnerMatch,
   RemoteMatch, DNSName, PortMatch, PortRange, ProtocolMatch, DirectionMatch, InternetAddress,
   IPRange,
   ConnectionAttempt, ProcessIdentity, ProcessOwner, NetworkProtocol, Direction, Decision,

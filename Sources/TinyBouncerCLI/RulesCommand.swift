@@ -75,10 +75,12 @@ struct ListRulesCommand: ClientCommand {
     return TerminalText.table(
       [header]
         + rules.map { rule in
-          [
-            rule.id.uuidString, rule.action.rawValue, state(of: rule), process(of: rule),
-            remote(rule.remote), ports(rule.ports), rule.protocol.rawValue,
-            rule.direction.rawValue, rule.origin.rawValue, rule.notes,
+          let definition = rule.definition
+          return [
+            rule.id.uuidString, definition.action.rawValue, state(of: rule),
+            process(of: definition), remote(definition.remote), ports(definition.ports),
+            definition.protocol.rawValue, definition.direction.rawValue, rule.origin.rawValue,
+            rule.notes,
           ]
         })
   }
@@ -89,9 +91,9 @@ struct ListRulesCommand: ClientCommand {
     return words.isEmpty ? "active" : words.joined(separator: ", ")
   }
 
-  private static func process(of rule: Rule) -> String {
-    guard let via = rule.via else { return name(of: rule.process) }
-    return "\(name(of: rule.process)) via \(name(of: via))"
+  private static func process(of definition: RuleDefinition) -> String {
+    guard let via = definition.via else { return name(of: definition.process) }
+    return "\(name(of: definition.process)) via \(name(of: via))"
   }
 
   private static func name(of process: ProcessMatch) -> String {

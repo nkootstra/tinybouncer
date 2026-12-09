@@ -7,8 +7,12 @@ no system extension, and the parts marked "planned" do not exist.
 
 ## How it fits together
 
-- TinyBouncerCore (`Sources/TinyBouncerCore`): rule model, matcher and precedence. No OS
-  networking imports; builds on macOS and Linux.
+- TinyBouncerCore (`Sources/TinyBouncerCore`): rule model, matcher and precedence. A
+  `RuleDefinition` holds everything that decides traffic (process, via, owner, remote, ports,
+  protocol, direction, action, priority) and is what matching and precedence look at; a `Rule` is
+  the service's record around it (id, revision, lifetime, profile, enabled, approved, origin,
+  notes, who made it and when), with the criteria under `"definition"` in JSON. New criteria go in
+  the definition. No OS networking imports; builds on macOS and Linux.
 - ControlAPI (`Sources/ControlAPI`): the versioned Control API's wire types, the caller roles and
   the role each call needs. Foundation and TinyBouncerCore only; builds on macOS and Linux.
 - ControlAPISchema (`Sources/ControlAPISchema`): the JSON Schema of the Control API,
@@ -71,7 +75,8 @@ no system extension, and the parts marked "planned" do not exist.
 
 ## Where behaviour is defined
 
-- Rule precedence and matching: `Tests/TinyBouncerCoreTests`
+- Rule precedence and matching: `Tests/TinyBouncerCoreTests`; how a rule and its definition
+  encode, and that unknown keys are refused at every level: `RuleCodingTests.swift` there
 - Roles and the minimum role of each call: `Sources/ControlAPI/CallerRole.swift`,
   `Sources/ControlAPI/ControlRequest.swift`, guarded by
   `Tests/ControlAPITests/CallerRoleTests.swift`
