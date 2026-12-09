@@ -8,7 +8,9 @@
         "getCapabilities",
         "listRules",
         "getRule",
-        "addRule"
+        "addRule",
+        "listProposals",
+        "getProposal"
       ],
       "type": "string"
     },
@@ -440,6 +442,16 @@
       ],
       "type": "object"
     },
+    "ProposalQuery": {
+      "additionalProperties": false,
+      "description": "Only proposals whose fields equal every criterion given; empty means all.",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/ProposalStatus"
+        }
+      },
+      "type": "object"
+    },
     "ProposalStatus": {
       "description": "Where a proposal stands.",
       "enum": [
@@ -614,6 +626,38 @@
             "definition"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "listProposals"
+            },
+            "query": {
+              "$ref": "#/$defs/ProposalQuery"
+            }
+          },
+          "required": [
+            "call"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "getProposal"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "id"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -703,6 +747,31 @@
           },
           "required": [
             "change"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "proposals": {
+              "items": {
+                "$ref": "#/$defs/Proposal"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "proposals"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "proposal": {
+              "$ref": "#/$defs/Proposal"
+            }
+          },
+          "required": [
+            "proposal"
           ],
           "type": "object"
         }

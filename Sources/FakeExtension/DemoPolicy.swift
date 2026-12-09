@@ -6,7 +6,8 @@ import TinyBouncerService
 extension PolicyState {
   /// What `tinybouncer-demo` serves: fictional apps, reserved example domains and documentation
   /// address ranges, with fixed ids and dates so output is reproducible. The product version says
-  /// `fake` so nobody mistakes it for a real installation.
+  /// `fake` so nobody mistakes it for a real installation. One proposal from a fictional agent waits
+  /// for a person.
   public static let demo = PolicyState(
     rules: [
       Rule(
@@ -47,6 +48,25 @@ extension PolicyState {
           protocol: .udp, direction: .incoming, action: .deny, priority: .normal),
         lifetime: .forever, enabled: false, origin: .import, createdBy: "demo",
         createdAt: Date(timeIntervalSince1970: 1_767_240_000)),
+    ],
+    proposals: [
+      // Waits until 2099, so the demo never shows it expired.
+      ProposalRecord(
+        id: UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000101")!,
+        changes: [
+          .addRule(
+            NewRule(
+              definition: RuleDefinition(
+                process: .path("/usr/local/bin/example-backup"), owner: .me,
+                remote: .host("backup.example.org"), ports: .only([PortRange(443)]),
+                protocol: .tcp, direction: .outgoing, action: .allow, priority: .normal),
+              notes: "Nightly backup"))
+        ],
+        rationale:
+          "Fictional demo proposal: the example backup tool uploads to backup.example.org.",
+        requester: Caller(role: .agent, name: "example-agent"),
+        createdAt: Date(timeIntervalSince1970: 1_767_243_600),
+        expiresAt: Date(timeIntervalSince1970: 4_070_908_800))
     ],
     filter: .running, mode: .alert, activeProfile: "Work", extensionHealth: .healthy,
     productVersion: "0.0.0-fake")

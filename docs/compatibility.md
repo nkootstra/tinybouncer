@@ -13,7 +13,8 @@ less than its sender meant.
 
 - An unknown field, or an unknown value in a known field, is `invalidRequest`. So is an explicit
   `null` for a field that may be left out, such as `query` or a criterion in it: leaving the field
-  out is the only way to say it is not set.
+  out is the only way to say it is not set. A `listProposals` query names only statuses this
+  version knows.
 - An unknown call is `{"code": "unsupportedCall", "call": "…"}`, with the name cut to 64 Unicode
   scalars. The service reads the call name before anything else, so an unknown call is never
   reported as a malformed request.

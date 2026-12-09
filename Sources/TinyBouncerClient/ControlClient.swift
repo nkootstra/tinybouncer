@@ -69,6 +69,24 @@ public struct ControlClient: Sendable {
     return outcome
   }
 
+  /// The proposals that pass `query`, oldest first.
+  public func proposals(query: ProposalQuery = ProposalQuery()) async throws(ControlError)
+    -> [Proposal]
+  {
+    guard case .proposals(let proposals) = try await send(.listProposals(query)) else {
+      throw .undecodableAnswer
+    }
+    return proposals
+  }
+
+  /// Throws `ControlError.notFound` when no proposal has `id`.
+  public func proposal(id: UUID) async throws(ControlError) -> Proposal {
+    guard case .proposal(let proposal) = try await send(.getProposal(id: id)) else {
+      throw .undecodableAnswer
+    }
+    return proposal
+  }
+
   /// Each call reads its own answer, so an answer one call cannot read, such as a rule with a
   /// criterion from a later release, fails that call and leaves the others working. The client
   /// cannot trust the service more than the service trusts it: an answer that is not an envelope,

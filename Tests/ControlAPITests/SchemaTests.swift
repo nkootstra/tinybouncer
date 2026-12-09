@@ -88,6 +88,8 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
     .success(.capabilities(ServiceCapabilities(calls: Set(ControlCall.allCases)))),
     .success(.rules(sampleRules)),
     .success(.rule(sampleRules[1])),
+    .success(.proposals([sampleProposal, newerProposal])),
+    .success(.proposal(sampleProposal)),
     .failure(.notPermitted(requiredRole: .known(.admin))),
     .failure(.notPermitted(requiredRole: .unknown(.string("auditor")))),
     .failure(.notFound),
@@ -102,7 +104,8 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
 
 let sampleRequests: [ControlRequest] =
   ControlCall.allCases.map(sampleRequest(for:)) + [
-    .listRules(RuleQuery(action: .allow, origin: .user, enabled: false))
+    .listRules(RuleQuery(action: .allow, origin: .user, enabled: false)),
+    .listProposals(ProposalQuery(status: .pending)),
   ]
 
 /// Every sample as it goes over the wire, encoded by the real Codable implementations.

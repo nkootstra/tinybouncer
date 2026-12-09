@@ -85,6 +85,13 @@ public actor PolicyService {
     case .addRule(let rule, let rationale, let dryRun):
       addRule(rule, rationale: rationale, dryRun: dryRun, from: caller, at: now).map(
         ControlResponse.change)
+    case .listProposals(let query):
+      .success(
+        .proposals(
+          state.proposals.filter(query.passes).sorted(by: Self.listOrder).map(\.proposal)))
+    case .getProposal(let id):
+      state.proposals.first { $0.id == id }.map { .success(.proposal($0.proposal)) }
+        ?? .failure(.notFound)
     }
   }
 
@@ -141,9 +148,10 @@ public actor PolicyService {
     return .invalidRequest(reason: "\(field) may hold at most \(maximum) characters")
   }
 
-  /// `listRules` answers oldest rule first; rules created in the same second go by id, so the same
-  /// rules always come back in the same order.
-  private static func listOrder(_ lhs: Rule, _ rhs: Rule) -> Bool {
+  /// `listRules` and `listProposals` answer oldest first; items created in the same second go by
+  /// id, so the same items always come back in the same order.
+  private static func listOrder<Item: Identifiable<UUID>>(_ lhs: Item, _ rhs: Item) -> Bool
+  where Item: Dated {
     if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
     return lhs.id.uuidString < rhs.id.uuidString
   }
@@ -163,5 +171,19 @@ extension RuleQuery {
     (action.map { $0 == rule.definition.action } ?? true)
       && (origin.map { $0 == rule.origin } ?? true)
       && (enabled.map { $0 == rule.enabled } ?? true)
+  }
+}
+
+/// What `listOrder` sorts by besides the id.
+private protocol Dated {
+  var createdAt: Date { get }
+}
+
+extension Rule: Dated {}
+extension ProposalRecord: Dated {}
+
+extension ProposalQuery {
+  fileprivate func passes(_ proposal: ProposalRecord) -> Bool {
+    status.map { $0 == proposal.status } ?? true
   }
 }

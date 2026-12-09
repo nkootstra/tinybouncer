@@ -150,6 +150,20 @@ func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
   await #expect(throws: ControlError.unavailable) {
     try await client.addRule(NewRule(definition: oldest.definition))
   }
+  await #expect(throws: ControlError.unavailable) { try await client.proposals() }
+  await #expect(throws: ControlError.unavailable) { try await client.proposal(id: id(1)) }
+}
+
+/// The demo has one fictional proposal waiting, far from expiring.
+@Test func fakeServesTheDemoProposal() async throws {
+  let client = ControlClient.fake(.cli)
+  let proposals = try await client.proposals(query: ProposalQuery(status: .pending))
+  #expect(proposals.count == 1)
+  let proposal = try #require(proposals.first)
+  #expect(try await client.proposal(id: proposal.id) == proposal)
+  #expect(proposal.rationale.hasPrefix("Fictional"))
+  #expect(proposal.expiresAt > Date(timeIntervalSince1970: 4_000_000_000))
+  #expect(try await client.proposals(query: ProposalQuery(status: .approved)).isEmpty)
 }
 
 /// The fake serves writes through the same gate, and the service records which executable asked:

@@ -85,7 +85,7 @@ public struct PolicyState: Hashable, Sendable {
 
 /// A proposal as the service keeps it: the wire `Proposal` and who asked, whose role decides the
 /// provenance of the rules approving it makes.
-public struct ProposalRecord: Hashable, Sendable {
+public struct ProposalRecord: Identifiable, Hashable, Sendable {
   public let id: UUID
   public let changes: [PolicyChange]
   public let rationale: String

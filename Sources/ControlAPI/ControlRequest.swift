@@ -10,11 +10,15 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
   case listRules
   case getRule
   case addRule
+  case listProposals
+  case getProposal
 
   /// The least powerful role allowed to make this call.
   public var minimumRole: CallerRole {
     switch self {
-    case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule: .reader
+    case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule, .listProposals,
+      .getProposal:
+      .reader
     // Whether the change is made or filed as a proposal is the write gate's decision.
     case .addRule: .agent
     }
@@ -43,6 +47,10 @@ public enum ControlRequest: Hashable, Sendable {
   /// `rationale` and `dryRun` may be left out and default to `forever`, `true`, empty, empty and
   /// `false`.
   case addRule(NewRule, rationale: String = "", dryRun: Bool = false)
+  /// The proposals that pass `query`, oldest first; proposals filed in the same second are
+  /// ordered by id. A pending proposal whose `expiresAt` has come is reported as expired.
+  case listProposals(ProposalQuery)
+  case getProposal(id: UUID)
 
   public var call: ControlCall {
     switch self {
@@ -52,6 +60,8 @@ public enum ControlRequest: Hashable, Sendable {
     case .listRules: .listRules
     case .getRule: .getRule
     case .addRule: .addRule
+    case .listProposals: .listProposals
+    case .getProposal: .getProposal
     }
   }
 
@@ -110,6 +120,13 @@ extension ControlRequest: Codable {
         try NewRule(from: container, keys: Self.key),
         rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
         dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
+    case .listProposals:
+      try decoder.refuseKeys(except: [CodingKeys.call, .query])
+      self = .listProposals(
+        try container.decodeUnlessAbsent(ProposalQuery.self, forKey: .query) ?? .init())
+    case .getProposal:
+      try decoder.refuseKeys(except: [CodingKeys.call, .id])
+      self = .getProposal(id: try container.decode(UUID.self, forKey: .id))
     }
   }
 
@@ -127,6 +144,10 @@ extension ControlRequest: Codable {
       try rule.encode(to: &container, keys: Self.key)
       try container.encode(rationale, forKey: .rationale)
       try container.encode(dryRun, forKey: .dryRun)
+    case .listProposals(let query):
+      try container.encode(query, forKey: .query)
+    case .getProposal(let id):
+      try container.encode(id, forKey: .id)
     }
   }
 }
@@ -164,5 +185,32 @@ extension RuleQuery: Codable {
     try container.encodeIfPresent(action, forKey: .action)
     try container.encodeIfPresent(origin, forKey: .origin)
     try container.encodeIfPresent(enabled, forKey: .enabled)
+  }
+}
+
+/// Narrows `listProposals` to the proposals whose fields equal every criterion that is set. An
+/// empty query passes every proposal.
+public struct ProposalQuery: Hashable, Sendable {
+  public var status: ProposalStatus?
+
+  public init(status: ProposalStatus? = nil) {
+    self.status = status
+  }
+}
+
+extension ProposalQuery: Codable {
+  private enum CodingKeys: String, CodingKey, CaseIterable {
+    case status
+  }
+
+  public init(from decoder: any Decoder) throws {
+    try decoder.refuseKeys(except: CodingKeys.allCases)
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(status: try container.decodeUnlessAbsent(ProposalStatus.self, forKey: .status))
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encodeIfPresent(status, forKey: .status)
   }
 }
