@@ -1,5 +1,5 @@
 /// Who vouches for a process's code signature: the certificate chain the signature satisfies, as
-/// the macOS resolver will establish it with code-signing requirements.
+/// `CodeResolver` in IdentityResolver establishes it with code-signing requirements.
 ///
 /// The anchor decides how far the signing id and team id can be believed. Under `platform` and
 /// the team anchors a certificate authority vouches for them; under `adHoc` whoever built the code
@@ -16,12 +16,14 @@ public enum SigningAnchor: String, Hashable, Sendable, CaseIterable {
   case developerID
   /// Signed with a development certificate, as Xcode does for a developer's own builds.
   case development
-  /// Signed with an enterprise distribution certificate.
+  /// Signed with an enterprise distribution certificate. The resolver does not tell it apart yet.
   case enterprise
-  /// Distributed through TestFlight.
+  /// Distributed through TestFlight. The resolver does not tell it apart yet.
   case testFlight
   /// Signed with no identity, including code the linker signed. Only the code directory hash means
-  /// anything; the signing id is whatever the builder chose.
+  /// anything; the signing id is whatever the builder chose. The resolver also gives this for code
+  /// signed by a certificate no Apple root vouches for, or of an Apple kind it does not recognize:
+  /// the hash still names that code exactly.
   case adHoc
   /// No code signature at all.
   case unsigned
@@ -39,8 +41,8 @@ public enum SigningAnchor: String, Hashable, Sendable, CaseIterable {
 /// What macOS reports about the code a process runs: its signature's anchor, identifiers, code
 /// directory hash and the flags that bear on trusting it.
 ///
-/// Built by the macOS resolver (planned, with the system extension) from the kernel's view of the
-/// running process; tests build it directly. Making one checks nothing: `codeID` and
+/// Built by `CodeResolver` in IdentityResolver from the kernel's view of the running process;
+/// tests build it directly. Making one checks nothing: `codeID` and
 /// `issues(current:recorded:)` judge it.
 public struct CodeIdentity: Hashable, Sendable {
   public var anchor: SigningAnchor
