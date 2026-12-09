@@ -129,6 +129,12 @@ enum Hostname {
       || name[name.index(before: suffix.startIndex)] == dot
   }
 
+  /// Labels in a name: `api.example.com` has three.
+  static func labelCount(_ name: String) -> Int {
+    let name = trimmed(name)
+    return name.isEmpty ? 0 : name.reduce(1) { $1 == dot ? $0 + 1 : $0 }
+  }
+
   private static func trimmed(_ name: String) -> Substring.UTF8View {
     let bytes = name.utf8[...]
     return bytes.last == dot ? bytes.dropLast() : bytes
