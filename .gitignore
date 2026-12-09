@@ -1,0 +1,28 @@
+# Build output
+.build/
+DerivedData/
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+.swiftpm/
+.DS_Store
+
+# Per-developer signing settings (team ID, signing identifiers)
+Local.xcconfig
+
+# Signing and notarization material never belongs in the repository
+*.p8
+*.p12
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+*.keychain
+*.keychain-db
+AuthKey_*
+notary*.json
+.env
+.env.*
+
+# Agent scratch space
+.scratch/
