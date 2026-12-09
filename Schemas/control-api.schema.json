@@ -344,8 +344,8 @@
             "call": {
               "const": "listRules"
             },
-            "filter": {
-              "$ref": "#/$defs/RuleFilter"
+            "query": {
+              "$ref": "#/$defs/RuleQuery"
             }
           },
           "required": [
@@ -595,25 +595,6 @@
       ],
       "type": "string"
     },
-    "RuleFilter": {
-      "additionalProperties": false,
-      "description": "Only rules whose fields equal every criterion given; empty means all rules.",
-      "properties": {
-        "action": {
-          "$ref": "#/$defs/RuleAction"
-        },
-        "approved": {
-          "type": "boolean"
-        },
-        "enabled": {
-          "type": "boolean"
-        },
-        "origin": {
-          "$ref": "#/$defs/RuleOrigin"
-        }
-      },
-      "type": "object"
-    },
     "RuleLifetime": {
       "description": "How long a rule lasts.",
       "oneOf": [
@@ -659,6 +640,25 @@
         "high"
       ],
       "type": "string"
+    },
+    "RuleQuery": {
+      "additionalProperties": false,
+      "description": "Only rules whose fields equal every criterion given; empty means all rules.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RuleAction"
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "origin": {
+          "$ref": "#/$defs/RuleOrigin"
+        }
+      },
+      "type": "object"
     },
     "Status": {
       "additionalProperties": false,

@@ -1,0 +1,29 @@
+import ArgumentParser
+import ControlAPI
+import Foundation
+import MCP
+import TinyBouncerCore
+
+#if canImport(Network)
+  import Network
+#endif
+#if canImport(SwiftUI)
+  import SwiftUI
+#endif
+
+// Every public type of ControlAPI and TinyBouncerCore, named without its module next to the
+// modules the clients and the system extension import alongside them. If any of those modules
+// declares the same name, the lookup is ambiguous and this target does not compile. Type
+// positions, not `.self` expressions: an expression can fall back on one candidate and hide the
+// clash.
+private typealias UnqualifiedNames = (
+  // ControlAPI
+  RequestEnvelope, ControlRequest, ControlCall, RuleQuery, CallerRole,
+  ResponseEnvelope, ControlResponse, ControlError, FirewallStatus, FilterState, OperationMode,
+  ExtensionHealth, ServiceVersion, ServiceCapabilities,
+  // TinyBouncerCore
+  Rule, RuleAction, RulePriority, RuleLifetime, RuleOrigin, ProcessMatch, OwnerMatch,
+  RemoteMatch, PortMatch, PortRange, ProtocolMatch, DirectionMatch, InternetAddress, IPRange,
+  ConnectionAttempt, ProcessIdentity, ProcessOwner, NetworkProtocol, Direction, Decision,
+  PrecedenceStep
+)

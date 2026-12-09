@@ -30,18 +30,20 @@ private let sampleRules: [Rule] = [
   rule(remote: .ip(IPRange("192.0.2.0/24")!), lifetime: .until(createdAt)),
 ]
 
-private let sampleStatuses: [Status] = [
-  Status(filter: .running, mode: .alert, extensionHealth: .healthy, productVersion: "0.1.0"),
-  Status(
+private let sampleStatuses: [FirewallStatus] = [
+  FirewallStatus(
+    filter: .running, mode: .alert, extensionHealth: .healthy, productVersion: "0.1.0"),
+  FirewallStatus(
     filter: .paused(until: createdAt), mode: .silentAllow, activeProfile: "Work",
     extensionHealth: .needsUserApproval, productVersion: "0.1.0"),
-  Status(filter: .off, mode: .silentDeny, extensionHealth: .degraded, productVersion: "0.1.0"),
+  FirewallStatus(
+    filter: .off, mode: .silentDeny, extensionHealth: .degraded, productVersion: "0.1.0"),
 ]
 
-private let sampleResults: [Result<Response, ControlError>] =
+private let sampleResults: [Result<ControlResponse, ControlError>] =
   sampleStatuses.map { .success(.status($0)) } + [
-    .success(.version(Version(productVersion: "0.1.0"))),
-    .success(.capabilities(Capabilities(calls: Set(Call.allCases)))),
+    .success(.version(ServiceVersion(productVersion: "0.1.0"))),
+    .success(.capabilities(ServiceCapabilities(calls: Set(ControlCall.allCases)))),
     .success(.rules(sampleRules)),
     .success(.rule(sampleRules[1])),
     .failure(.notPermitted(requiredRole: .admin)),
@@ -52,9 +54,9 @@ private let sampleResults: [Result<Response, ControlError>] =
     .failure(.unsupportedVersion(requested: 2)),
   ]
 
-private let sampleRequests: [Request] =
-  Call.allCases.map(sampleRequest(for:)) + [
-    .listRules(RuleFilter(action: .allow, origin: .user, enabled: false, approved: true))
+private let sampleRequests: [ControlRequest] =
+  ControlCall.allCases.map(sampleRequest(for:)) + [
+    .listRules(RuleQuery(action: .allow, origin: .user, enabled: false, approved: true))
   ]
 
 /// Every sample as it goes over the wire, encoded by the real Codable implementations.

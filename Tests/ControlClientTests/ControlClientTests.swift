@@ -31,7 +31,7 @@ private let state = PolicyState(
   filter: .paused(until: Date(timeIntervalSince1970: 1_790_003_600)), mode: .silentDeny,
   activeProfile: "Work", extensionHealth: .degraded, productVersion: "1.2.3")
 
-private func client(role: Role = .reader) -> ControlClient {
+private func client(role: CallerRole = .reader) -> ControlClient {
   ControlClient(transport: InProcessTransport(service: PolicyService(state: state), role: role))
 }
 
@@ -39,11 +39,11 @@ private func client(role: Role = .reader) -> ControlClient {
   let client = client()
   #expect(
     try await client.status()
-      == Status(
+      == FirewallStatus(
         filter: state.filter, mode: .silentDeny, activeProfile: "Work",
         extensionHealth: .degraded, productVersion: "1.2.3"))
-  #expect(try await client.version() == Version(productVersion: "1.2.3"))
-  #expect(try await client.capabilities() == Capabilities(calls: Set(Call.allCases)))
+  #expect(try await client.version() == ServiceVersion(productVersion: "1.2.3"))
+  #expect(try await client.capabilities() == ServiceCapabilities(calls: Set(ControlCall.allCases)))
   #expect(try await client.rule(id: newest.id) == newest)
 }
 
@@ -55,15 +55,15 @@ private func client(role: Role = .reader) -> ControlClient {
 
 /// Oldest first, and the same second ordered by id, whatever order the state holds them in.
 @Test(arguments: [
-  (RuleFilter(), [oldest, sameSecondLowerID, sameSecondHigherID, newest]),
-  (RuleFilter(action: .allow), [sameSecondLowerID, sameSecondHigherID]),
-  (RuleFilter(origin: .alert), [newest]),
-  (RuleFilter(enabled: false), [sameSecondHigherID]),
-  (RuleFilter(approved: false), [sameSecondLowerID]),
-  (RuleFilter(action: .allow, enabled: true, approved: true), []),
+  (RuleQuery(), [oldest, sameSecondLowerID, sameSecondHigherID, newest]),
+  (RuleQuery(action: .allow), [sameSecondLowerID, sameSecondHigherID]),
+  (RuleQuery(origin: .alert), [newest]),
+  (RuleQuery(enabled: false), [sameSecondHigherID]),
+  (RuleQuery(approved: false), [sameSecondLowerID]),
+  (RuleQuery(action: .allow, enabled: true, approved: true), []),
 ])
-func rulesAreFilteredInAStableOrder(filter: RuleFilter, expected: [Rule]) async throws {
-  #expect(try await client().rules(filter: filter).map(\.id) == expected.map(\.id))
+func rulesAreFilteredInAStableOrder(query: RuleQuery, expected: [Rule]) async throws {
+  #expect(try await client().rules(query: query).map(\.id) == expected.map(\.id))
 }
 
 /// A transport that answers every request with the same bytes, standing in for a broken or
@@ -104,9 +104,9 @@ func fakeEnvironmentServesAReproducibleDemo(caller: CallerKind) async throws {
   let first = ControlClient(environment: environment, caller: caller)
   let second = ControlClient(environment: environment, caller: caller)
   #expect(try await first.status().extensionHealth == .healthy)
-  let rules = try await first.rules(filter: RuleFilter())
+  let rules = try await first.rules(query: RuleQuery())
   #expect(!rules.isEmpty)
-  #expect(try await second.rules(filter: RuleFilter()) == rules)
+  #expect(try await second.rules(query: RuleQuery()) == rules)
 }
 
 /// Until the real extension transport exists, only the exact opt-in selects the fake.
@@ -116,6 +116,6 @@ func withoutTheFakeEveryCallIsUnavailable(environment: [String: String]) async {
   await #expect(throws: ControlError.unavailable) { try await client.status() }
   await #expect(throws: ControlError.unavailable) { try await client.version() }
   await #expect(throws: ControlError.unavailable) { try await client.capabilities() }
-  await #expect(throws: ControlError.unavailable) { try await client.rules(filter: RuleFilter()) }
+  await #expect(throws: ControlError.unavailable) { try await client.rules(query: RuleQuery()) }
   await #expect(throws: ControlError.unavailable) { try await client.rule(id: id(1)) }
 }

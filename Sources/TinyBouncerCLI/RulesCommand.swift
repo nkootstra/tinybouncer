@@ -18,7 +18,7 @@ struct RulesCommand: ParsableCommand {
 extension RuleAction: ExpressibleByArgument {}
 extension RuleOrigin: ExpressibleByArgument {}
 
-/// `--enabled` or `--disabled`: either sets `RuleFilter.enabled`, neither leaves it unset.
+/// `--enabled` or `--disabled`: either sets `RuleQuery.enabled`, neither leaves it unset.
 enum EnabledFilter: EnumerableFlag {
   case enabled, disabled
 
@@ -30,7 +30,7 @@ enum EnabledFilter: EnumerableFlag {
   }
 }
 
-/// `--approved` or `--unapproved`: either sets `RuleFilter.approved`, neither leaves it unset.
+/// `--approved` or `--unapproved`: either sets `RuleQuery.approved`, neither leaves it unset.
 enum ApprovedFilter: EnumerableFlag {
   case approved, unapproved
 
@@ -46,7 +46,7 @@ struct ListRulesCommand: ClientCommand {
   static let configuration = CommandConfiguration(
     commandName: "list",
     abstract: "List the rules, oldest first.",
-    discussion: "Calls listRules. Each filter flag sets one field of its filter; they combine.")
+    discussion: "Calls listRules. Each filter flag sets one field of its query; they combine.")
 
   @Option(help: "Only rules with this action.")
   var action: RuleAction?
@@ -59,10 +59,10 @@ struct ListRulesCommand: ClientCommand {
   @OptionGroup var format: FormatOptions
 
   func run(client: ControlClient, output: Output) async throws(ControlError) {
-    let filter = RuleFilter(
+    let query = RuleQuery(
       action: action, origin: origin, enabled: enabled.map { $0 == .enabled },
       approved: approved.map { $0 == .approved })
-    let rules = try await client.rules(filter: filter)
+    let rules = try await client.rules(query: query)
     try output.show(.rules(rules), text: Self.text(for: rules))
   }
 

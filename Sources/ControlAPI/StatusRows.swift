@@ -1,6 +1,6 @@
 import Foundation
 
-extension Status {
+extension FirewallStatus {
   /// The label and value rows that `tinybouncer status` and the MCP server's `get_status` show
   /// as a table, unescaped: the active profile and product version are untrusted text.
   package var rows: [[String]] {

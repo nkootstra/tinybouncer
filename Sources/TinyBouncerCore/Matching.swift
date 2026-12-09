@@ -78,7 +78,7 @@ extension RemoteMatch {
     "224.0.0.0/24", "255.255.255.255/32", "::1/128", "fc00::/7", "fe80::/10", "ff02::/16",
   ].map { IPRange($0)! }
 
-  func matches(hostname: String?, address: IPAddress?) -> Bool {
+  func matches(hostname: String?, address: InternetAddress?) -> Bool {
     switch self {
     case .any:
       return true
@@ -101,7 +101,7 @@ extension RemoteMatch {
 extension IPRange {
   /// Dual-stack sockets report IPv4 peers as IPv4-mapped IPv6 (`::ffff:192.0.2.1`), so an
   /// IPv4 rule has to see through that form or it would be silently bypassed.
-  func contains(anyFormOf address: IPAddress) -> Bool {
+  func contains(anyFormOf address: InternetAddress) -> Bool {
     if contains(address) { return true }
     guard let ipv4 = address.mappedIPv4 else { return false }
     return contains(ipv4)

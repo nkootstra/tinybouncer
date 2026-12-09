@@ -9,7 +9,7 @@ struct Output {
   let json: Bool
 
   /// Prints `response` as JSON, or `text` for a person.
-  func show(_ response: Response, text: @autoclosure () -> String) throws(ControlError) {
+  func show(_ response: ControlResponse, text: @autoclosure () -> String) throws(ControlError) {
     if json {
       guard let encoded = Self.encode(response) else {
         throw .invalidRequest(reason: "The answer could not be encoded as JSON")

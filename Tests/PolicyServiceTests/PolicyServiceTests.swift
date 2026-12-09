@@ -8,20 +8,20 @@ private let state = PolicyState(
 
 /// One request for each call. The switch has no default, so a new call does not compile until it
 /// has a sample here, which puts it through the role and capability tests below.
-private func sampleRequest(for call: Call) -> Request {
+private func sampleRequest(for call: ControlCall) -> ControlRequest {
   switch call {
   case .getStatus: .getStatus
   case .getVersion: .getVersion
   case .getCapabilities: .getCapabilities
-  case .listRules: .listRules(RuleFilter())
+  case .listRules: .listRules(RuleQuery())
   case .getRule: .getRule(id: UUID())
   }
 }
 
 /// Sends raw bytes to a fresh service and reads the answer the way a client would, so every
 /// answer in these tests is also checked to be a valid response envelope.
-private func send(_ bytes: Data, as role: Role = .reader) async throws -> Result<
-  Response, ControlError
+private func send(_ bytes: Data, as role: CallerRole = .reader) async throws -> Result<
+  ControlResponse, ControlError
 > {
   let reply = await PolicyService(state: state).handle(bytes, role: role)
   let envelope = try JSONDecoder().decode(ResponseEnvelope.self, from: reply)
@@ -31,16 +31,17 @@ private func send(_ bytes: Data, as role: Role = .reader) async throws -> Result
   return envelope.result
 }
 
-private func send(_ request: Request, as role: Role) async throws -> Result<Response, ControlError>
-{
+private func send(_ request: ControlRequest, as role: CallerRole) async throws -> Result<
+  ControlResponse, ControlError
+> {
   try await send(JSONEncoder().encode(RequestEnvelope(request)), as: role)
 }
 
 /// No call needs more than `reader` yet, so today every cell is permitted. The expectation is
 /// computed from each call's minimum role, so this starts checking real denials as soon as a call
 /// needs more.
-@Test(arguments: Call.allCases, Role.allCases)
-func serviceAnswersExactlyTheRolesACallPermits(call: Call, role: Role) async throws {
+@Test(arguments: ControlCall.allCases, CallerRole.allCases)
+func serviceAnswersExactlyTheRolesACallPermits(call: ControlCall, role: CallerRole) async throws {
   let result = try await send(sampleRequest(for: call), as: role)
   if role >= call.minimumRole {
     if case .failure(.notPermitted) = result {
@@ -53,8 +54,8 @@ func serviceAnswersExactlyTheRolesACallPermits(call: Call, role: Role) async thr
 
 @Test func capabilitiesListEveryCallTheServiceAnswers() async throws {
   let result = try await send(.getCapabilities, as: .reader)
-  #expect(result == .success(.capabilities(Capabilities(calls: Set(Call.allCases)))))
-  for call in Call.allCases {
+  #expect(result == .success(.capabilities(ServiceCapabilities(calls: Set(ControlCall.allCases)))))
+  for call in ControlCall.allCases {
     if case .failure(.invalidRequest) = try await send(sampleRequest(for: call), as: .reader) {
       Issue.record("\(call) is listed but not answered")
     }
@@ -87,7 +88,8 @@ func hostileRequestsGetAnErrorEnvelope(json: String, expected: ControlError) asy
     request + Data(repeating: UInt8(ascii: " "), count: size - request.count)
   }
   let cap = PolicyService.maximumRequestSize
-  #expect(try await send(padded(to: cap)) == .success(.version(Version(productVersion: "0.1.0"))))
+  #expect(
+    try await send(padded(to: cap)) == .success(.version(ServiceVersion(productVersion: "0.1.0"))))
   #expect(
     try await send(padded(to: cap + 1))
       == .failure(.invalidRequest(reason: "The request is larger than \(cap) bytes")))

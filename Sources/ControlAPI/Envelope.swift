@@ -9,9 +9,9 @@ public let apiVersion = 1
 
 /// A request as it travels to the service: `{"apiVersion": 1, "request": {…}}`.
 public struct RequestEnvelope: Hashable, Sendable {
-  public var request: Request
+  public var request: ControlRequest
 
-  public init(_ request: Request) {
+  public init(_ request: ControlRequest) {
     self.request = request
   }
 }
@@ -30,7 +30,7 @@ extension RequestEnvelope: Codable {
       throw ControlError.unsupportedVersion(requested: version)
     }
     try decoder.refuseKeys(except: [CodingKeys.apiVersion, .request])
-    request = try container.decode(Request.self, forKey: .request)
+    request = try container.decode(ControlRequest.self, forKey: .request)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -43,9 +43,9 @@ extension RequestEnvelope: Codable {
 /// The service's answer: `{"apiVersion": 1, "response": {…}}` or
 /// `{"apiVersion": 1, "error": {…}}`.
 public struct ResponseEnvelope: Hashable, Sendable {
-  public var result: Result<Response, ControlError>
+  public var result: Result<ControlResponse, ControlError>
 
-  public init(_ result: Result<Response, ControlError>) {
+  public init(_ result: Result<ControlResponse, ControlError>) {
     self.result = result
   }
 }
@@ -62,7 +62,7 @@ extension ResponseEnvelope: Codable {
       throw ControlError.unsupportedVersion(requested: version)
     }
     try decoder.refuseKeys(except: [CodingKeys.apiVersion, .response, .error])
-    let response = try container.decodeIfPresent(Response.self, forKey: .response)
+    let response = try container.decodeIfPresent(ControlResponse.self, forKey: .response)
     let error = try container.decodeIfPresent(ControlError.self, forKey: .error)
     switch (response, error) {
     case (let response?, nil): result = .success(response)

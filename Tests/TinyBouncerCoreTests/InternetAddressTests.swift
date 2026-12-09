@@ -36,7 +36,7 @@ import TinyBouncerCore
     ("", nil),
   ] as [(String, String?)])
 func parsesAddresses(text: String, canonical: String?) {
-  #expect(IPAddress(text)?.description == canonical)
+  #expect(InternetAddress(text)?.description == canonical)
 }
 
 @Test(arguments: [
@@ -63,7 +63,7 @@ func parsesAddresses(text: String, canonical: String?) {
 ])
 func rangeContainsAddress(range: String, address: String, contains: Bool) throws {
   let range = try #require(IPRange(range))
-  let address = try #require(IPAddress(address))
+  let address = try #require(InternetAddress(address))
   #expect(range.contains(address) == contains)
 }
 

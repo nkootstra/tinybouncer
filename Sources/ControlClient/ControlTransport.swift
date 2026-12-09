@@ -15,9 +15,9 @@ public protocol ControlTransport: Sendable {
 /// the caller's code signature.
 public struct InProcessTransport: ControlTransport {
   private let service: PolicyService
-  private let role: Role
+  private let role: CallerRole
 
-  public init(service: PolicyService, role: Role) {
+  public init(service: PolicyService, role: CallerRole) {
     self.service = service
     self.role = role
   }
