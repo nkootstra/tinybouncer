@@ -49,7 +49,8 @@ struct ToolDefinition: Sendable {
   }
 
   static let all: [ToolDefinition] = [
-    .getStatus, .listRules, .getRule, .listProposals, .getProposal, .listAudit, .addRule,
+    .getStatus, .listRules, .getRule, .listProposals, .getProposal, .listAudit, .explainVerdict,
+    .addRule,
     .updateRule, .removeRule, .setMode, .pauseFilter, .resumeFilter,
   ]
 

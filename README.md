@@ -435,6 +435,7 @@ Each tool makes exactly one Control API call, and its arguments are that call's 
 | `list_proposals` | `listProposals` | Proposals waiting for a person or resolved, optionally only those with a given `status` | Yes |
 | `get_proposal` | `getProposal` | One proposal by `id`, with its changes and rationale | Yes |
 | `list_audit` | `listAudit` | The audit log, newest first, optionally `since` a moment, by one `actor` or `session`, at most `limit` entries | Yes |
+| `explain_verdict` | `explainVerdict` | What the firewall would do now with a connection described by `codeID` or `path`, `hostname` and/or `address`, `port`, `protocol`, `direction` and `owner`, and why | Yes |
 | `add_rule` | `addRule` | Adds a rule, or files it as a proposal | No |
 | `update_rule` | `updateRule` | Replaces what `set` names on rule `id` at revision `ifRevision`, or files the update as a proposal | No (destructive) |
 | `remove_rule` | `removeRule` | Removes rule `id` at revision `ifRevision`, or files the removal as a proposal | No (destructive) |
