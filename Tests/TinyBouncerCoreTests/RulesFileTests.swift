@@ -139,6 +139,31 @@ func rejectsMalformedRulesFileValues(json: String) {
   #expect(throws: DecodingError.self) { try decode(RuleFields.self, json) }
 }
 
+private let plainRuleJSON = """
+  {"action":"deny","approved":true,"createdAt":"2026-09-21T14:13:20Z","createdBy":"test",\
+  "direction":"both","enabled":true,"id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B",\
+  "lifetime":{"until":"2027-01-15T08:00:00Z"},"notes":"","origin":"user","owner":"anyone",\
+  "ports":"any","priority":"normal","process":{"codeID":"ABCDE12345/com.example.browser"},\
+  "protocol":"any","remote":{"domain":"example.com"}}
+  """
+
+/// An unknown key is refused wherever it sits: a misspelled optional key such as `vai` would
+/// otherwise drop the restriction it was meant to add and make the rule broader.
+@Test(arguments: [
+  (#""remote":{"domain":"example.com"}"#, #""remote":{"domain":"example.com","evil":1}"#),
+  (#""notes":"""#, #""notes":"","vai":{"codeID":"ABCDE12345/com.example.helper"}"#),
+  (#""notes":"""#, #""notes":"","profle":"Work""#),
+  (#""notes":"""#, #""notes":"","evil":1"#),
+  (#""process":{"codeID""#, #""process":{"evil":1,"codeID""#),
+  (#""lifetime":{"until""#, #""lifetime":{"evil":1,"until""#),
+])
+func rejectsUnknownKeysInARule(original: String, replacement: String) throws {
+  _ = try decode(Rule.self, plainRuleJSON)
+  let edited = plainRuleJSON.replacingOccurrences(of: original, with: replacement)
+  #expect(edited != plainRuleJSON)
+  #expect(throws: DecodingError.self) { try decode(Rule.self, edited) }
+}
+
 /// Four labels of 63, 63, 63 and 61 bytes: 253 bytes, the longest a DNS name can be.
 private let longestName = [63, 63, 63, 61].map { String(repeating: "a", count: $0) }
   .joined(separator: ".")

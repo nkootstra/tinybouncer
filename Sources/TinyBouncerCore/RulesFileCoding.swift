@@ -2,7 +2,7 @@ import Foundation
 
 /// A rules-file value written either as a bare word (`"any"`) or as an object with one key
 /// (`{"domain": "example.com"}`), the shape every multi-form rule criterion uses.
-enum WordOrTagged<Key: CodingKey> {
+enum WordOrTagged<Key: CodingKey & CaseIterable> {
   case word(String)
   case tagged(Key, KeyedDecodingContainer<Key>)
 
@@ -11,6 +11,8 @@ enum WordOrTagged<Key: CodingKey> {
       self = .word(word)
       return
     }
+    // A typed container lists only the keys it knows, so an extra key would go unseen.
+    try decoder.refuseKeys(except: Array(Key.allCases))
     let container = try decoder.container(keyedBy: Key.self)
     guard container.allKeys.count == 1, let key = container.allKeys.first else {
       throw DecodingError.dataCorrupted(

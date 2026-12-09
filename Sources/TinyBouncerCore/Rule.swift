@@ -39,7 +39,7 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
   }
   private var storedCreatedAt: RulesFileDate
 
-  private enum CodingKeys: String, CodingKey {
+  private enum CodingKeys: String, CodingKey, CaseIterable {
     case id, process, via, owner, remote, ports, `protocol`, direction, action, priority, lifetime
     case profile, enabled, approved, origin, notes, createdBy
     case storedCreatedAt = "createdAt"
@@ -84,6 +84,31 @@ public struct Rule: Identifiable, Hashable, Sendable, Codable {
     self.createdBy = createdBy
     self.storedCreatedAt = RulesFileDate(createdAt)
   }
+
+  /// Written out only to refuse unknown keys: a misspelled `via` or `profile` would otherwise be
+  /// skipped and leave the rule broader than its author meant.
+  public init(from decoder: any Decoder) throws {
+    try decoder.refuseKeys(except: CodingKeys.allCases)
+    let values = try decoder.container(keyedBy: CodingKeys.self)
+    id = try values.decode(UUID.self, forKey: .id)
+    process = try values.decode(ProcessMatch.self, forKey: .process)
+    via = try values.decodeIfPresent(ProcessMatch.self, forKey: .via)
+    owner = try values.decode(OwnerMatch.self, forKey: .owner)
+    remote = try values.decode(RemoteMatch.self, forKey: .remote)
+    ports = try values.decode(PortMatch.self, forKey: .ports)
+    self.protocol = try values.decode(ProtocolMatch.self, forKey: .protocol)
+    direction = try values.decode(DirectionMatch.self, forKey: .direction)
+    action = try values.decode(RuleAction.self, forKey: .action)
+    priority = try values.decode(RulePriority.self, forKey: .priority)
+    lifetime = try values.decode(RuleLifetime.self, forKey: .lifetime)
+    profile = try values.decodeIfPresent(String.self, forKey: .profile)
+    enabled = try values.decode(Bool.self, forKey: .enabled)
+    approved = try values.decode(Bool.self, forKey: .approved)
+    origin = try values.decode(RuleOrigin.self, forKey: .origin)
+    notes = try values.decode(String.self, forKey: .notes)
+    createdBy = try values.decode(String.self, forKey: .createdBy)
+    storedCreatedAt = try values.decode(RulesFileDate.self, forKey: .storedCreatedAt)
+  }
 }
 
 /// How strongly a rule claims its connections. A `high` rule beats every `normal` one, however
@@ -107,7 +132,7 @@ public enum RuleLifetime: Hashable, Sendable {
 }
 
 extension RuleLifetime: Codable {
-  private enum CodingKeys: String, CodingKey {
+  private enum CodingKeys: String, CodingKey, CaseIterable {
     case until
   }
 
