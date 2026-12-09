@@ -7,7 +7,15 @@ import UntrustedText
 /// How the write commands report what the service did with a change, and the exit code for it.
 enum ChangeText {
   enum Kind {
-    case add, update, remove
+    case add, update, remove, setMode, pauseFilter, resumeFilter
+
+    /// The command that shows what the change acts on.
+    fileprivate var check: String {
+      switch self {
+      case .add, .update, .remove: "tinybouncer rules list"
+      case .setMode, .pauseFilter, .resumeFilter: "tinybouncer status"
+      }
+    }
   }
 
   /// Prints `outcome` as the Control API's answer in JSON, or for a person, and returns its exit
@@ -20,8 +28,8 @@ enum ChangeText {
     let response = ControlResponse.change(outcome)
     switch outcome.status {
     case .known(.applied):
-      guard let rule = outcome.rule else { throw .undecodableAnswer }
-      try output.show(response, text: applied(rule, of: kind, auditID: outcome.auditID))
+      let text = try applied(outcome, of: kind)
+      try output.show(response, text: text)
       return ExitStatus.success
     case .known(.proposed):
       guard let proposal = outcome.proposal else { throw .undecodableAnswer }
@@ -47,21 +55,51 @@ enum ChangeText {
         text: """
           The Tiny Bouncer extension answered with an outcome this tool does not know \
           (\(TerminalText.sanitized(outcome.status.shown(\.rawValue)))), so whether anything \
-          changed is unclear: check with `tinybouncer rules list`, and install matching releases.
+          changed is unclear: check with `\(kind.check)`, and install matching releases.
 
           """)
       return ExitStatus.failure
     }
   }
 
-  private static func applied(_ rule: Rule, of kind: Kind, auditID: UUID?) -> String {
-    let done =
-      switch kind {
-      case .add: "Added rule \(rule.id.uuidString) at revision \(rule.revision)."
-      case .update: "Updated rule \(rule.id.uuidString), now at revision \(rule.revision)."
-      case .remove: "Removed rule \(rule.id.uuidString)."
-      }
-    return RuleText.table([rule]) + "\n" + done + "\n" + audit(auditID)
+  /// What an applied change did: the rule it acted on, or the mode or filter state it left. The
+  /// field the change acts on must be there.
+  private static func applied(_ outcome: ChangeOutcome, of kind: Kind) throws(ControlError)
+    -> String
+  {
+    let auditID = outcome.auditID
+    switch kind {
+    case .add, .update, .remove:
+      guard let rule = outcome.rule else { throw .undecodableAnswer }
+      let done =
+        switch kind {
+        case .add: "Added rule \(rule.id.uuidString) at revision \(rule.revision)."
+        case .update: "Updated rule \(rule.id.uuidString), now at revision \(rule.revision)."
+        default: "Removed rule \(rule.id.uuidString)."
+        }
+      return RuleText.table([rule]) + "\n" + done + "\n" + audit(auditID)
+    case .setMode:
+      guard let mode = outcome.mode else { throw .undecodableAnswer }
+      let done =
+        switch mode {
+        case .known(let mode): "The mode is \(mode.rawValue) now: \(ModeText.meaning(of: mode))."
+        case .unknown:
+          "The mode is \(TerminalText.sanitized(mode.shown(\.rawValue))) now."
+        }
+      return done + "\n" + audit(auditID)
+    case .pauseFilter, .resumeFilter:
+      guard let filter = outcome.filter else { throw .undecodableAnswer }
+      let done =
+        switch filter {
+        case .known(.running): "The filter is running."
+        case .known(.paused(let until)):
+          "The filter is paused until \(until.iso8601Text): every connection is allowed until then."
+        case .known(.off): "The filter is off."
+        case .unknown(let value):
+          "The filter is \(TerminalText.sanitized("unknown: \(value)", limit: 300)) now."
+        }
+      return done + "\n" + audit(auditID)
+    }
   }
 
   private static func proposed(_ proposal: Proposal, auditID: UUID?) -> String {

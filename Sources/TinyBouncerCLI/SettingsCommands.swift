@@ -1,0 +1,101 @@
+import ArgumentParser
+import ControlAPI
+import TinyBouncerClient
+import TinyBouncerCore
+
+struct ModeCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "mode",
+    abstract: "Change the mode, which decides what no rule covers.",
+    discussion: "`tinybouncer status` shows the mode the firewall is in.",
+    subcommands: [SetModeCommand.self])
+
+  func run() throws {
+    throw missingSubcommand
+  }
+}
+
+extension OperationMode: ExpressibleByArgument {}
+
+struct SetModeCommand: ClientCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "set",
+    abstract: "Set the mode, or propose it when it would let more traffic through.",
+    discussion: """
+      Calls setMode. The modes, from least to most open: silentDeny denies what no rule covers, \
+      alert asks a person, silentAllow allows it; outside alert, an ask rule follows the mode \
+      too. A move toward silentDeny is made at once; any other move is filed as a proposal for a \
+      person to approve, with exit code 4. Setting the mode the firewall is in is refused.
+      """)
+
+  @Argument(help: "silentDeny, alert or silentAllow.")
+  var mode: OperationMode
+
+  @OptionGroup var change: ChangeOptions
+  @OptionGroup var format: FormatOptions
+
+  func run(client: ControlClient, output: Output) async throws(ControlError) -> Int32 {
+    let outcome = try await client.setMode(
+      mode, rationale: change.rationale, dryRun: change.dryRun)
+    return try ChangeText.show(outcome, of: .setMode, output: output)
+  }
+}
+
+/// Pausing and resuming. No command turns the filter off: the Control API has no call for it.
+struct FilterCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "filter",
+    abstract: "Pause filtering for a while, or resume it.",
+    discussion: """
+      `tinybouncer status` shows whether the filter is running or paused, and until when. There \
+      is no command that turns the filter off.
+      """,
+    subcommands: [PauseFilterCommand.self, ResumeFilterCommand.self])
+
+  func run() throws {
+    throw missingSubcommand
+  }
+}
+
+struct PauseFilterCommand: ClientCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "pause",
+    abstract: "Pause filtering, allowing every connection, or propose the pause.",
+    discussion: """
+      Calls pauseFilter. While paused, every connection is allowed; filtering resumes by itself \
+      when the minutes are up. A pause always lets more traffic through, so unless the firewall \
+      gives you a person's role it is filed as a proposal, with exit code 4, and its minutes \
+      start when a person approves it. Pausing a paused filter sets a new end, sooner or later.
+      """)
+
+  @Option(help: "How long to pause, from 1 to 1440 minutes (a day).")
+  var minutes: Int
+
+  @OptionGroup var change: ChangeOptions
+  @OptionGroup var format: FormatOptions
+
+  func run(client: ControlClient, output: Output) async throws(ControlError) -> Int32 {
+    let outcome = try await client.pauseFilter(
+      minutes: minutes, rationale: change.rationale, dryRun: change.dryRun)
+    return try ChangeText.show(outcome, of: .pauseFilter, output: output)
+  }
+}
+
+struct ResumeFilterCommand: ClientCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "resume",
+    abstract: "End a pause now.",
+    discussion: """
+      Calls resumeFilter. Resuming can only take traffic away, so it is made at once. Resuming a \
+      filter that is not paused is refused.
+      """)
+
+  @OptionGroup var change: ChangeOptions
+  @OptionGroup var format: FormatOptions
+
+  func run(client: ControlClient, output: Output) async throws(ControlError) -> Int32 {
+    let outcome = try await client.resumeFilter(
+      rationale: change.rationale, dryRun: change.dryRun)
+    return try ChangeText.show(outcome, of: .resumeFilter, output: output)
+  }
+}
