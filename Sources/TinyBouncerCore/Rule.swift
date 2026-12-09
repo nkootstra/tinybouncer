@@ -3,7 +3,8 @@ import Foundation
 /// The service's record of a firewall rule: its `definition`, which decides the traffic, and what
 /// the service keeps about it.
 ///
-/// Only rules that are `enabled` take part in a decision (see `Decision`). In JSON
+/// Only rules that are `enabled` and in every profile or the active one take part in a decision
+/// (see `PolicySnapshot`). In JSON
 /// the criteria sit under `"definition"`; `profile` is left out when nil, and dates are ISO 8601
 /// UTC strings with second precision.
 ///

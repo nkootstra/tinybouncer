@@ -19,14 +19,13 @@ import TinyBouncerCore
 private typealias UnqualifiedNames = (
   // ControlAPI
   RequestEnvelope, ControlRequest, ControlCall, RuleQuery, CallerRole,
-  ResponseEnvelope, ControlResponse, ControlError, FirewallStatus, FilterState, OperationMode,
-  ExtensionHealth, ServiceVersion, ServiceCapabilities, Open<OperationMode>, any ExtensibleValue,
-  JSONValue,
+  ResponseEnvelope, ControlResponse, ControlError, FirewallStatus, ExtensionHealth,
+  ServiceVersion, ServiceCapabilities, Open<OperationMode>, any ExtensibleValue, JSONValue,
   // TinyBouncerCore
   Rule, RuleDefinition, RuleAction, RulePriority, RuleLifetime, RuleOrigin, ProcessMatch,
   OwnerMatch,
   RemoteMatch, DNSName, PortMatch, PortRange, ProtocolMatch, DirectionMatch, InternetAddress,
   IPRange,
   ConnectionAttempt, ProcessIdentity, ProcessOwner, NetworkProtocol, Direction, Decision,
-  PrecedenceStep
+  PrecedenceStep, FilterState, OperationMode, PolicySnapshot, Evaluation
 )

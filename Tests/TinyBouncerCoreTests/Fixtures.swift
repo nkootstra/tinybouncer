@@ -19,6 +19,7 @@ func rule(
   action: RuleAction = .allow,
   priority: RulePriority = .normal,
   lifetime: RuleLifetime = .forever,
+  profile: String? = nil,
   enabled: Bool = true,
   createdAt: Date = Date(timeIntervalSince1970: 1_790_000_000)
 ) -> Rule {
@@ -27,8 +28,17 @@ func rule(
     definition: RuleDefinition(
       process: process, via: via, owner: owner, remote: remote, ports: ports,
       protocol: `protocol`, direction: direction, action: action, priority: priority),
-    lifetime: lifetime, enabled: enabled, origin: .user, createdBy: "test",
+    lifetime: lifetime, profile: profile, enabled: enabled, origin: .user, createdBy: "test",
     createdAt: createdAt)
+}
+
+extension Rule {
+  /// The rule as a snapshot holds it, written out here rather than taken from the snapshot, so
+  /// the tests that compare against it can catch the snapshot getting it wrong.
+  var entry: PolicySnapshot.Entry {
+    let expires: Date? = if case .until(let date) = lifetime { date } else { nil }
+    return PolicySnapshot.Entry(ruleID: id, definition: definition, expires: expires)
+  }
 }
 
 /// The example browser, run by the logged-in user, opening a TCP connection to port 443.

@@ -7,13 +7,19 @@ no system extension, and the parts marked "planned" do not exist.
 
 ## How it fits together
 
-- TinyBouncerCore (`Sources/TinyBouncerCore`): rule model, matcher and precedence. A
+- TinyBouncerCore (`Sources/TinyBouncerCore`): rule model, matcher, precedence and the verdict. A
   `RuleDefinition` holds everything that decides traffic (process, via, owner, remote, ports,
   protocol, direction, action, priority) and is what matching and precedence look at; a `Rule` is
   the service's record around it (id, revision, lifetime, profile, enabled, origin, notes, who
   made it and when), with the criteria under `"definition"` in JSON. New criteria go in the
   definition. A rule has no approval flag: a change waiting for a person will be a proposal of its
-  own (planned). No OS networking imports; builds on macOS and Linux.
+  own (planned). A `PolicySnapshot` is everything a verdict needs, as one immutable value: the
+  enabled rules of every profile and the active one, each with the date its `until` lifetime ends,
+  plus the `OperationMode` and `FilterState`, which live here so the verdict path needs only this
+  module. `evaluate(_:at:)` decides a connection at a time the caller passes, returning an
+  `Evaluation` (verdict, reason, snapshot generation); Core never reads a clock. `Decision` ranks
+  the snapshot's entries and is the only implementation of precedence. No OS networking imports;
+  builds on macOS and Linux.
 - ControlAPI (`Sources/ControlAPI`): the versioned Control API's wire types, the caller roles and
   the role each call needs. Foundation and TinyBouncerCore only; builds on macOS and Linux.
 - ControlAPISchema (`Sources/ControlAPISchema`): the JSON Schema of the Control API,
@@ -79,6 +85,11 @@ no system extension, and the parts marked "planned" do not exist.
 - Rule precedence and matching: `Tests/TinyBouncerCoreTests`; how a rule and its definition
   encode, that unknown keys are refused at every level of the definition and lifetime and ignored
   in the record around them: `RuleCodingTests.swift` there
+- The verdict (which rules are in force, expiry at the given time, filter off or paused, each
+  mode's default, `ask` rules in a silent mode): `Sources/TinyBouncerCore/PolicySnapshot.swift`,
+  guarded by `SnapshotTests.swift` and by `snapshotDecidesLikeTheReference` in
+  `OrderIndependenceTests.swift`, which compares random snapshots with a decision worked out by
+  hand
 - Compatibility policy (requests strict, answers tolerant, rule definitions strict both ways, and
   what changes the API version): [docs/compatibility.md](docs/compatibility.md), which names the
   tests that enforce it. A new `$defs` entry fails `CompatibilityTests.swift` until it is put in

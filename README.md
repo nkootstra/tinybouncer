@@ -30,7 +30,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 
 | Module | What it does |
 | --- | --- |
-| `TinyBouncerCore` | Rule model, matching and precedence |
+| `TinyBouncerCore` | Rule model, matching, precedence and the verdict for each connection |
 | `ControlAPI` | The versioned Control API and caller roles |
 | `ControlAPISchema` | The Control API's JSON Schema |
 | `TinyBouncerService` | Answers Control API requests from in-memory policy state |
