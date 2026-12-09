@@ -4,6 +4,7 @@ import ControlAPI
 import ExtensionLogic
 import Foundation
 import Identity
+import IdentityResolver
 import MCP
 import TinyBouncerCore
 import TinyBouncerService
@@ -59,6 +60,13 @@ private typealias UnqualifiedIdentityNames = (
   SigningAnchor, CodeIdentity, CDHash, AuditTokenFields, CodeID, Resolution, IdentityIssue,
   ScriptInterpreter, IdentityCache, ProcessImage, SignatureFacts
 )
+
+// Every public type of IdentityResolver, which is empty except on macOS.
+#if os(macOS)
+  private typealias UnqualifiedResolverNames = (
+    AuditToken, CodeResolver
+  )
+#endif
 
 // Every public type of ExtensionLogic, which the system extension imports alongside
 // NetworkExtension.
