@@ -10,7 +10,7 @@ public enum ProcessMatch: Hashable, Sendable {
 }
 
 extension ProcessMatch: Codable {
-  private enum CodingKeys: String, CodingKey {
+  private enum CodingKeys: String, CodingKey, CaseIterable {
     case codeID, path
   }
 
@@ -64,7 +64,7 @@ public enum RemoteMatch: Hashable, Sendable {
 }
 
 extension RemoteMatch: Codable {
-  private enum CodingKeys: String, CodingKey {
+  private enum CodingKeys: String, CodingKey, CaseIterable {
     case host, domain, ip
   }
 
