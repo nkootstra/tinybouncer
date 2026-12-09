@@ -27,8 +27,13 @@ clients of it. The project is in early development; the parts marked "planned" d
 - UntrustedText (`Sources/UntrustedText`): `TerminalText`, which escapes and length-caps
   attacker-controlled strings (hostnames, process paths, notes) before the clients show them as
   text. Swift standard library only.
-- Planned, in the same Swift package: Identity (maps a flow to a code identity), Store (SQLite for
-  rules, proposals, audit log and history), and the `tinybouncer-mcp` executable.
+- TinyBouncerMCP (`Sources/TinyBouncerMCP`): the MCP server. Each tool is a `ToolDefinition`, a
+  plain value wrapping exactly one Control API call; `MCPServer.swift` is the only file that
+  imports the MCP Swift SDK (pinned to 0.12.1; its 1.0 changes the API). The `tinybouncer-mcp`
+  executable (`Sources/tinybouncer-mcp`) serves it over stdio with an `.mcp` client, so it always
+  runs as `agent`. Standard output carries only MCP messages.
+- Planned, in the same Swift package: Identity (maps a flow to a code identity) and Store (SQLite
+  for rules, proposals, audit log and history).
 - Planned, as app bundles: the system extension that hosts the filter and serves the Control API,
   an installer app and a menu-bar app for alerts and proposal approvals.
 
@@ -40,6 +45,9 @@ clients of it. The project is in early development; the parts marked "planned" d
   rule types; `make check` fails while it is out of date.
 - `make hooks`: run `make check` before every push.
 - `TINYBOUNCER_FAKE=1 swift run tinybouncer status`: run the CLI against the fake extension.
+- `TINYBOUNCER_FAKE=1 swift run tinybouncer-mcp`: run the MCP server against the fake extension;
+  it reads JSON-RPC lines on standard input. Keep standard input open until the replies arrive:
+  the server stops reading at end of input and may exit before it has answered.
 
 ## Where behaviour is defined
 
@@ -58,4 +66,10 @@ clients of it. The project is in early development; the parts marked "planned" d
 - CLI commands, flags, output formats (table on a terminal, JSON otherwise), escaping of rule text
   on a terminal, and exit codes: `Sources/TinyBouncerCLI`, with the exit codes in
   `ExitStatus.swift`, guarded by `Tests/TinyBouncerCLITests`
+- MCP tools (names, descriptions, annotations, input and output schemas), the server's name,
+  version and instructions, tool results (structured data plus escaped text) and how Control API
+  errors become tool errors: `Sources/TinyBouncerMCP`, guarded by `Tests/MCPContractTests`, which
+  connect a real SDK client in-process. `tools/list` is pinned by
+  `Tests/MCPContractTests/Golden/tools-list.json`; the output schema of `get_status` comes from
+  `statusSchema()` in `Sources/ControlAPI/ControlAPISchema.swift`
 - Commit conventions and sign-off: `CONTRIBUTING.md`

@@ -1,0 +1,96 @@
+{
+  "tools": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Show whether the Tiny Bouncer firewall is filtering connections, its mode for connections no rule covers, the active profile, the health of its system extension and its versions. Read-only; calls the Control API's getStatus.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "type": "object"
+      },
+      "name": "get_status",
+      "outputSchema": {
+        "$defs": {
+          "ExtensionHealth": {
+            "description": "Whether the system extension that filters connections is working.",
+            "enum": [
+              "healthy",
+              "needsUserApproval",
+              "degraded"
+            ],
+            "type": "string"
+          },
+          "FilterState": {
+            "description": "Whether connections are being filtered.",
+            "oneOf": [
+              {
+                "enum": [
+                  "running",
+                  "off"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "pausedUntil": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "pausedUntil"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "OperationMode": {
+            "description": "What happens to a connection no rule covers.",
+            "enum": [
+              "alert",
+              "silentAllow",
+              "silentDeny"
+            ],
+            "type": "string"
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "description": "What the firewall is doing right now.",
+        "properties": {
+          "activeProfile": {
+            "type": "string"
+          },
+          "apiVersion": {
+            "const": 1
+          },
+          "extensionHealth": {
+            "$ref": "#/$defs/ExtensionHealth"
+          },
+          "filter": {
+            "$ref": "#/$defs/FilterState"
+          },
+          "mode": {
+            "$ref": "#/$defs/OperationMode"
+          },
+          "productVersion": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "filter",
+          "mode",
+          "extensionHealth",
+          "apiVersion",
+          "productVersion"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

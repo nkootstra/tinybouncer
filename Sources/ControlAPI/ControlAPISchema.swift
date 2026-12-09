@@ -22,6 +22,15 @@ public func controlAPISchema() -> Data {
     .serialized
 }
 
+/// The JSON Schema of `Status` as a document of its own, with the types it refers to under
+/// `$defs`: the output schema of the MCP server's `get_status` tool. Canonical bytes, like
+/// `controlAPISchema()`.
+package func statusSchema() -> Data {
+  Status.jsonSchema
+    .document(defining: [FilterState.self, OperationMode.self, ExtensionHealth.self])
+    .serialized
+}
+
 extension RequestEnvelope: JSONSchemaDescribing {
   static var jsonSchema: JSONSchema {
     .object(
