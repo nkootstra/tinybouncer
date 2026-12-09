@@ -65,8 +65,10 @@ no system extension, and the parts marked "planned" do not exist.
 - Client behaviour, caller roles and the `TINYBOUNCER_FAKE` switch: `Sources/ControlClient`,
   guarded by `Tests/ControlClientTests`
 - Control API JSON Schema: hand-written in `Sources/ControlAPI/ControlAPISchema.swift`, committed
-  as `Schemas/control-api.schema.json`; `Tests/ControlAPITests/SchemaTests.swift` validates every
-  encoded variant against it
+  as `Schemas/control-api.schema.json`. The `Request`, `Response` and `ControlError` branches come
+  from exhaustive switches over their calls, coding keys and error codes, so a new case does not
+  compile without one; `Tests/ControlAPITests/SchemaTests.swift` validates every encoded variant
+  against it and fails when a branch has no sample
 - CLI commands, flags, output formats (table on a terminal, JSON otherwise), escaping of rule text
   on a terminal, and exit codes: `Sources/TinyBouncerCLI`, with the exit codes in
   `ExitStatus.swift`, guarded by `Tests/TinyBouncerCLITests`; that `tinybouncer mcp` gets a

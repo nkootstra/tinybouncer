@@ -18,7 +18,8 @@ public enum Response: Hashable, Sendable {
 }
 
 extension Response: Codable {
-  private enum CodingKeys: String, CodingKey, CaseIterable {
+  // Internal so the schema builds one branch per key.
+  enum CodingKeys: String, CodingKey, CaseIterable {
     case status, version, capabilities, rules, rule
   }
 
