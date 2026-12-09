@@ -1,0 +1,4 @@
+PRODUCT_NAME = TinyBouncer
+PRODUCT_BUNDLE_IDENTIFIER = com.tinybouncer.app
+INFOPLIST_FILE = App/Info.plist
+CODE_SIGN_ENTITLEMENTS = App/App.entitlements

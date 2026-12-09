@@ -1,0 +1,271 @@
+import AppLogic
+import Foundation
+import NetworkExtension
+import Observation
+
+/// Installs, confirms and removes the development filter, and keeps the status line current.
+///
+/// No network calls of its own: it talks to the system's extension manager and filter
+/// configuration only.
+@MainActor
+@Observable
+final class FilterController {
+  private(set) var extensionState = "Unknown"
+  private(set) var filterState = "Unknown"
+  private(set) var lastResult: String?
+  private(set) var lastError: String?
+  /// Seconds left to click "Keep filter", or nil when no countdown runs.
+  private(set) var secondsLeft: Int?
+
+  @ObservationIgnored private var countdown = KeepFilterCountdown<ContinuousClock.Instant>()
+  @ObservationIgnored private let clock = ContinuousClock()
+  @ObservationIgnored private var requests: [SystemExtensionRequester] = []
+  @ObservationIgnored private var ticker: Task<Void, Never>?
+  @ObservationIgnored private var keepAwake: (any NSObjectProtocol)?
+  @ObservationIgnored private var configurationObserver: (any NSObjectProtocol)?
+
+  /// Saved while a filter may be in place unconfirmed, so a crash or forced quit during the
+  /// countdown is undone at the next launch.
+  private static let awaitingConfirmationKey = "AwaitingFilterConfirmation"
+
+  func launched() {
+    configurationObserver = NotificationCenter.default.addObserver(
+      forName: .NEFilterConfigurationDidChange, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.refreshFilterState() }
+    }
+    let unconfirmed = UserDefaults.standard.bool(forKey: Self.awaitingConfirmationKey)
+    if countdown.launched(unconfirmedFromLastRun: unconfirmed) == .removeFilter {
+      lastResult = "The filter was not kept last time; removing it."
+      Task { await remove() }
+    } else {
+      refreshFilterState()
+    }
+    submit(.properties)
+  }
+
+  // MARK: Buttons
+
+  func install() {
+    lastResult = "Asked the system to activate the extension."
+    lastError = nil
+    submit(.activate)
+  }
+
+  func keep() {
+    if countdown.keep(at: clock.now) == .removeFilter {
+      countdownChanged()
+      Task { await remove() }
+      return
+    }
+    countdownChanged()
+    lastResult = "Filter kept. Use Remove filter to turn it off."
+  }
+
+  func removeFilter() {
+    lastError = nil
+    Task { await remove() }
+  }
+
+  func uninstall() {
+    lastResult = "Asked the system to deactivate the extension."
+    lastError = nil
+    submit(.deactivate)
+  }
+
+  /// Whether quitting has to wait for the filter to be removed first; `done` then runs once,
+  /// after the removal or after ten seconds, whichever comes first. A removal that did not finish
+  /// is tried again at the next launch.
+  func prepareToQuit(done: @escaping @MainActor () -> Void) -> Bool {
+    guard countdown.appWillQuit() == .removeFilter else { return false }
+    countdownChanged()
+    var replied = false
+    let finish = {
+      guard !replied else { return }
+      replied = true
+      done()
+    }
+    Task {
+      await remove()
+      finish()
+    }
+    Task {
+      try? await Task.sleep(for: .seconds(10))
+      finish()
+    }
+    return true
+  }
+
+  // MARK: System extension requests
+
+  private func submit(_ kind: SystemExtensionRequester.Kind) {
+    let requester = SystemExtensionRequester(kind) { [weak self] kind, event in
+      self?.handle(event, of: kind)
+    }
+    requests.append(requester)
+  }
+
+  private func handle(
+    _ event: SystemExtensionRequester.Event, of kind: SystemExtensionRequester.Kind
+  ) {
+    switch event {
+    case .needsUserApproval:
+      extensionState =
+        "Waiting for your approval in System Settings > General > Login Items & Extensions"
+    case .replacing(let old, let new):
+      lastResult = StatusText.capped("Replacing extension \(old) with \(new).")
+    case .found(let found):
+      extensionState = Self.describe(found)
+    case .finished(let afterReboot):
+      finished(kind, completesAfterReboot: afterReboot)
+    case .failed(let message):
+      finishedRequest(kind)
+      lastError = StatusText.capped(
+        "The request to \(Self.verb(kind)) the extension failed: \(message)")
+      if kind != .properties { submit(.properties) }
+    }
+  }
+
+  private func finished(_ kind: SystemExtensionRequester.Kind, completesAfterReboot: Bool) {
+    finishedRequest(kind)
+    switch kind {
+    case .properties:
+      return
+    case .activate where completesAfterReboot:
+      extensionState = "Activated after the next restart"
+    case .activate:
+      extensionState = "Activated"
+      Task { await enableFilter() }
+    case .deactivate where completesAfterReboot:
+      extensionState = "Deactivated after the next restart"
+      lastResult = "The extension will be removed after the next restart."
+    case .deactivate:
+      extensionState = "Not installed"
+      lastResult = "Extension deactivated."
+    }
+  }
+
+  private func finishedRequest(_ kind: SystemExtensionRequester.Kind) {
+    if let index = requests.firstIndex(where: { $0.kind == kind }) {
+      requests.remove(at: index)
+    }
+  }
+
+  private static func describe(_ found: [SystemExtensionRequester.Found]) -> String {
+    if let active = found.first(where: \.isEnabled) {
+      return StatusText.capped("Activated, version \(active.version)")
+    }
+    if found.contains(where: \.isAwaitingUserApproval) {
+      return "Waiting for your approval in System Settings > General > Login Items & Extensions"
+    }
+    if found.contains(where: \.isUninstalling) {
+      return "Being uninstalled"
+    }
+    return found.isEmpty ? "Not installed" : "Installed, not enabled"
+  }
+
+  private static func verb(_ kind: SystemExtensionRequester.Kind) -> String {
+    switch kind {
+    case .activate: "activate"
+    case .deactivate: "deactivate"
+    case .properties: "look up"
+    }
+  }
+
+  // MARK: Filter configuration
+
+  private func enableFilter() async {
+    let manager = NEFilterManager.shared()
+    // Armed before saving, so a crash between saving and starting the countdown is undone too.
+    UserDefaults.standard.set(true, forKey: Self.awaitingConfirmationKey)
+    do {
+      try await manager.loadFromPreferences()
+      let configuration = NEFilterProviderConfiguration()
+      configuration.filterSockets = true
+      configuration.filterPackets = false
+      configuration.filterDataProviderBundleIdentifier =
+        SystemExtensionRequester.extensionIdentifier
+      manager.providerConfiguration = configuration
+      manager.localizedDescription = "Tiny Bouncer (development)"
+      manager.isEnabled = true
+      try await manager.saveToPreferences()
+      countdown.filterSaved(at: clock.now)
+      countdownChanged()
+      lastResult = "Filter installed and enabled."
+    } catch {
+      countdownChanged()
+      lastError = StatusText.capped("Could not enable the filter: \(error.localizedDescription)")
+    }
+    refreshFilterState()
+  }
+
+  /// Removes the filter configuration; works whatever the state of the extension.
+  private func remove() async {
+    let manager = NEFilterManager.shared()
+    do {
+      try await manager.loadFromPreferences()
+      if manager.providerConfiguration == nil {
+        lastResult = "No filter was installed."
+      } else {
+        try await manager.removeFromPreferences()
+        lastResult = "Filter removed."
+      }
+      countdown.filterRemoved()
+      countdownChanged()
+    } catch {
+      lastError = StatusText.capped("Could not remove the filter: \(error.localizedDescription)")
+    }
+    refreshFilterState()
+  }
+
+  private func refreshFilterState() {
+    Task {
+      let manager = NEFilterManager.shared()
+      do {
+        try await manager.loadFromPreferences()
+        filterState =
+          manager.providerConfiguration == nil
+          ? "Not installed" : manager.isEnabled ? "On" : "Off"
+      } catch {
+        filterState = "Unknown"
+        lastError = StatusText.capped(
+          "Could not read the filter configuration: \(error.localizedDescription)")
+      }
+    }
+  }
+
+  // MARK: Countdown
+
+  /// Saves the countdown's state and starts or stops the ticker to match it.
+  private func countdownChanged() {
+    UserDefaults.standard.set(countdown.awaitsConfirmation, forKey: Self.awaitingConfirmationKey)
+    secondsLeft = countdown.secondsLeft(at: clock.now)
+    guard secondsLeft != nil else {
+      ticker?.cancel()
+      ticker = nil
+      if let keepAwake { ProcessInfo.processInfo.endActivity(keepAwake) }
+      keepAwake = nil
+      return
+    }
+    guard ticker == nil else { return }
+    // App Nap would slow the ticker while the window is hidden.
+    keepAwake = ProcessInfo.processInfo.beginActivity(
+      options: .userInitiated, reason: "Removing the filter unless it is kept")
+    ticker = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .milliseconds(250))
+        self?.tick()
+      }
+    }
+  }
+
+  private func tick() {
+    if countdown.tick(at: clock.now) == .removeFilter {
+      lastResult = "Filter not kept in time; removing it."
+      countdownChanged()
+      Task { await remove() }
+    } else {
+      secondsLeft = countdown.secondsLeft(at: clock.now)
+    }
+  }
+}

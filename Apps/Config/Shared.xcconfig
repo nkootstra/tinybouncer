@@ -1,0 +1,28 @@
+// Build settings for the app and the system extension. Nothing here names a person or a team:
+// copy Local.xcconfig.example to Local.xcconfig (git-ignored) and set DEVELOPMENT_TEAM there.
+
+MACOSX_DEPLOYMENT_TARGET = 15.0
+SDKROOT = macosx
+MARKETING_VERSION = 0.1.0
+// Raise it for every build you install over an older one: the system replaces an activated
+// extension only when its version changes.
+CURRENT_PROJECT_VERSION = 1
+
+SWIFT_VERSION = 6.0
+SWIFT_STRICT_CONCURRENCY = complete
+SWIFT_TREAT_WARNINGS_AS_ERRORS = YES
+GCC_TREAT_WARNINGS_AS_ERRORS = YES
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+ALWAYS_SEARCH_USER_PATHS = NO
+// One executable per bundle; the preview dylib split is not wanted in a system extension.
+ENABLE_DEBUG_DYLIB = NO
+DEAD_CODE_STRIPPING = YES
+
+CODE_SIGN_STYLE = Automatic
+ENABLE_HARDENED_RUNTIME = YES
+
+// macOS app groups may take the form <team identifier>.<name>, which needs no registration.
+// TeamIdentifierPrefix is the team identifier and a dot; Xcode sets it when it signs.
+TINYBOUNCER_APP_GROUP = $(TeamIdentifierPrefix)com.tinybouncer
+
+#include? "Local.xcconfig"

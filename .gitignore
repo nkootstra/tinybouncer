@@ -3,6 +3,8 @@
 DerivedData/
 *.xcodeproj
 *.xcworkspace
+# The app and the system extension (`make app`); its workspace stays ignored.
+!Apps/TinyBouncer.xcodeproj
 xcuserdata/
 .swiftpm/
 .DS_Store

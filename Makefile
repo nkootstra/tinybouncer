@@ -1,8 +1,8 @@
 # Half the cores by default, so a build never starves the rest of the machine.
 JOBS ?= $(shell n=$$(getconf _NPROCESSORS_ONLN); echo $$(( n > 1 ? n / 2 : 1 )))
-SWIFT_SOURCES := Package.swift Sources Tests
+SWIFT_SOURCES := Package.swift Sources Tests Apps
 
-.PHONY: check lint shipping format test schema hooks
+.PHONY: check lint shipping format test schema hooks app app-signed
 
 check: lint shipping test
 
@@ -28,3 +28,22 @@ schema:
 
 hooks:
 	git config core.hooksPath .githooks
+
+# The app and the system extension in Apps/. They need macOS and Xcode, so they are not part of
+# check. Build output stays in DerivedData/. Xcode keeps its own Package.resolved for the project;
+# it gets a copy of the package's, so both builds use the same dependency versions.
+XCODE_RESOLVED := Apps/TinyBouncer.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+XCODEBUILD := xcodebuild -project Apps/TinyBouncer.xcodeproj -scheme TinyBouncer \
+	-configuration Debug -destination "platform=macOS,arch=$$(uname -m)" \
+	-derivedDataPath DerivedData -onlyUsePackageVersionsFromResolvedFile -jobs $(JOBS)
+
+# Unsigned, to check that they compile.
+app:
+	mkdir -p $(XCODE_RESOLVED) && cp Package.resolved $(XCODE_RESOLVED)/Package.resolved
+	$(XCODEBUILD) -quiet CODE_SIGNING_ALLOWED=NO build
+
+# Signed for development with the team in Apps/Config/Local.xcconfig, to install on your own Mac.
+# -allowProvisioningUpdates lets Xcode register the app's identifiers with that team.
+app-signed:
+	mkdir -p $(XCODE_RESOLVED) && cp Package.resolved $(XCODE_RESOLVED)/Package.resolved
+	$(XCODEBUILD) -allowProvisioningUpdates build
