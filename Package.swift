@@ -16,6 +16,7 @@ let package = Package(
     // Linked statically by the Xcode targets in Apps/; a system extension cannot load frameworks
     // from its container app.
     .library(name: "ExtensionLogic", targets: ["ExtensionLogic"]),
+    .library(name: "AppLogic", targets: ["AppLogic"]),
     .executable(name: "tinybouncer", targets: ["tinybouncer"]),
     .executable(name: "tinybouncer-mcp", targets: ["tinybouncer-mcp"]),
   ],
@@ -56,6 +57,9 @@ let package = Package(
     // The system extension's decisions, kept out of the Xcode target so they build and are tested
     // on Linux too.
     .target(name: "ExtensionLogic", dependencies: ["TinyBouncerCore"], swiftSettings: settings),
+    // The container app's decisions, such as the countdown that removes an unconfirmed filter.
+    // Stdlib only.
+    .target(name: "AppLogic", swiftSettings: settings),
     // The operating system's SQLite, never vendored. Linux needs libsqlite3-dev.
     .systemLibrary(name: "CSQLite", providers: [.apt(["libsqlite3-dev"])]),
     // sqlite3_db_config is variadic, which Swift cannot call.
@@ -153,10 +157,12 @@ let package = Package(
     .testTarget(name: "IdentityTests", dependencies: ["Identity"], swiftSettings: settings),
     .testTarget(
       name: "ExtensionLogicTests", dependencies: ["ExtensionLogic"], swiftSettings: settings),
+    .testTarget(name: "AppLogicTests", dependencies: ["AppLogic"], swiftSettings: settings),
     .testTarget(
       name: "NameClashTests",
       dependencies: [
-        "ControlAPI", "ExtensionLogic", "Identity", "TinyBouncerCore", "TinyBouncerService",
+        "AppLogic", "ControlAPI", "ExtensionLogic", "Identity", "TinyBouncerCore",
+        "TinyBouncerService",
         "TinyBouncerStore",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
         .product(name: "MCP", package: "swift-sdk"),
