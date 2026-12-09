@@ -50,7 +50,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `UntrustedText` | Escapes and shortens untrusted strings before they are shown |
 | `TinyBouncerCLI` | The `tinybouncer` commands |
 | `TinyBouncerMCP` | The MCP server and its tools |
-| `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; no tables yet, and nothing uses it |
+| `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log, which nothing running uses yet |
 
 The Control API is described by a JSON Schema in
 [`Schemas/control-api.schema.json`](Schemas/control-api.schema.json), and
