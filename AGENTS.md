@@ -49,6 +49,7 @@ no system extension, and the parts marked "planned" do not exist.
   and the MCP server both show. It does not depend on TinyBouncerService.
 - FakeExtension (`Sources/FakeExtension`): the fake system extension, a `PolicyService` in the
   same process behind `InProcessTransport`, with the fictional demo policy `PolicyState.demo`.
+  The demo holds one pending, fictional proposal that expires in 2099.
   `ControlClient.fake(_:state:)` makes a client of it for a `CallerKind` or a `Caller`;
   `CallerKind.fakeCaller` is the caller it sees for each executable: role `agent` for both, as the
   MCP server is always an agent and the CLI is capped at agent, named `cli` or `mcp`. Only the
@@ -128,6 +129,11 @@ no system extension, and the parts marked "planned" do not exist.
   random snapshots that no change called tightening lets a connection further up deny < ask <
   allow. `addRule` (dry runs, `alreadyExists`, the caps on notes, rationale and pending proposals,
   expiry at `expiresAt`): `PolicyService.swift`, guarded by `AddRuleTests.swift`
+- Proposals: `listProposals` (oldest first, id as tie-break, filtered by status) and
+  `getProposal`, guarded by `ProposalReadTests.swift`. No timers: at the start of every request,
+  after the role check, the service marks each pending proposal whose `expiresAt` has come as
+  expired and keeps it so (`PolicyState.expireProposals`), so every call sees the same status and
+  a clock set back cannot revive one
 - Client behaviour, that the system client is unavailable, and the caller the fake sees for each
   caller kind: `Sources/TinyBouncerClient` and `Sources/FakeExtension`, guarded by
   `Tests/TinyBouncerClientTests`

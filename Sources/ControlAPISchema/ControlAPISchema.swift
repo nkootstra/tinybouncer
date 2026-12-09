@@ -27,6 +27,7 @@ public func controlAPISchema() -> Data {
       ProtocolMatch.self, DirectionMatch.self, RuleAction.self, RulePriority.self,
       RuleLifetime.self, RuleOrigin.self, ChangeOutcome.self, ChangeStatus.self,
       ChangeEffect.self, Proposal.self, ProposalStatus.self, PolicyChange.self,
+      ProposalQuery.self,
     ])
     .serialized
 }
@@ -92,6 +93,11 @@ extension ControlRequest: JSONSchemaDescribing {
           properties["rationale"] = .string(atMost: Proposal.maximumRationaleLength)
           properties["dryRun"] = .boolean
           required.append("definition")
+        case .listProposals:
+          properties["query"] = .ref(ProposalQuery.self)
+        case .getProposal:
+          properties["id"] = .uuid
+          required.append("id")
         }
         return .closedObject(properties, required: required)
       }
@@ -157,6 +163,8 @@ extension ControlResponse: JSONSchemaDescribing {
           case .rules: .array(of: .ref(Rule.self))
           case .rule: .ref(Rule.self)
           case .change: .ref(ChangeOutcome.self)
+          case .proposals: .array(of: .ref(Proposal.self))
+          case .proposal: .ref(Proposal.self)
           }
         return .openObject([key.rawValue: value], required: [key.rawValue])
       }
@@ -569,6 +577,15 @@ extension Proposal: JSONSchemaDescribing {
       ]
     ).described(
       "Changes that widen access, waiting for a person to approve or reject them, all together.")
+  }
+}
+
+extension ProposalQuery: JSONSchemaDescribing {
+  static let definitionName = "ProposalQuery"
+
+  static var jsonSchema: JSONSchema {
+    .closedObject(["status": .ref(ProposalStatus.self)])
+      .described("Only proposals whose fields equal every criterion given; empty means all.")
   }
 }
 

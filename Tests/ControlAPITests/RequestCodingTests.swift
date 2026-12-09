@@ -26,6 +26,16 @@ private func spelling(_ request: ControlRequest) throws -> String {
   #expect(
     try spelling(.getRule(id: ruleID))
       == #"{"call":"getRule","id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B"}"#)
+  #expect(try spelling(.listProposals(ProposalQuery())) == #"{"call":"listProposals","query":{}}"#)
+  #expect(
+    try spelling(.listProposals(ProposalQuery(status: .pending)))
+      == #"{"call":"listProposals","query":{"status":"pending"}}"#)
+  #expect(
+    try spelling(.getProposal(id: ruleID))
+      == #"{"call":"getProposal","id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B"}"#)
+  #expect(
+    try JSONDecoder().decode(ControlRequest.self, from: Data(#"{"call":"listProposals"}"#.utf8))
+      == .listProposals(ProposalQuery()))
 }
 
 private let definitionJSON =
@@ -102,6 +112,10 @@ func addRuleRefusesWhatACallerMayNotSay(extra: String) {
   #"{"call":"listRules","query":{"action":"quarantine"}}"#,
   #"{"call":"getRule","id":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B","role":"admin"}"#,
   #"{"call":"getRule"}"#,
+  #"{"call":"listProposals","query":{"status":"stale"}}"#,
+  #"{"call":"listProposals","query":{"status":null}}"#,
+  #"{"call":"listProposals","query":{"requestedBy":"example-agent"}}"#,
+  #"{"call":"getProposal"}"#,
   #"{"call":5}"#,
   #"{}"#,
 ])

@@ -23,7 +23,7 @@ private typealias UnqualifiedNames = (
   ResponseEnvelope, ControlResponse, ControlError, FirewallStatus, ExtensionHealth,
   ServiceVersion, ServiceCapabilities, Open<OperationMode>, any ExtensibleValue, JSONValue,
   RulesFile, RulesFileError, NewRule, PolicyChange, Proposal, ProposalStatus, ChangeEffect,
-  ChangeStatus, ChangeOutcome,
+  ChangeStatus, ChangeOutcome, ProposalQuery,
   // TinyBouncerCore
   Rule, RuleDefinition, RuleAction, RulePriority, RuleLifetime, RuleOrigin, ProcessMatch,
   OwnerMatch,
