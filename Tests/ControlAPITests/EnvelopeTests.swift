@@ -75,7 +75,8 @@ func errorsKeepTheirCodes(error: ControlError, json: String) throws {
 }
 
 /// A client reads every error object that has a code. One it does not know, or whose details it
-/// cannot read, is `unrecognized` with that code; it ignores fields it does not know. A service
+/// cannot read, such as a role that is not a string, is `unrecognized` with that code; it ignores
+/// fields it does not know. A service
 /// cannot make a client report `undecodableAnswer`, which only the client itself decides.
 @Test(arguments: [
   (#"{"code":"quotaExceeded","retryAfter":30}"#, ControlError.unrecognized(code: "quotaExceeded")),
@@ -87,6 +88,8 @@ func errorsKeepTheirCodes(error: ControlError, json: String) throws {
     #"{"code":"notPermitted","requiredRole":"auditor"}"#,
     .notPermitted(requiredRole: .unknown(.string("auditor")))
   ),
+  (#"{"code":"notPermitted","requiredRole":3}"#, .unrecognized(code: "notPermitted")),
+  (#"{"code":"notPermitted","requiredRole":null}"#, .unrecognized(code: "notPermitted")),
 ])
 func errorsFromANewerServiceAreRead(json: String, expected: ControlError) throws {
   #expect(try decode(ControlError.self, json) == expected)
@@ -130,14 +133,35 @@ func responseEnvelopeHoldsExactlyOneOutcome(json: String) {
 
 /// A value the client does not know is kept as it came, malformed known values included, and
 /// written back unchanged, so `--json` and the MCP server pass on exactly what the service said.
+/// A newer filter state may have any shape; a newer mode or health is still a string.
 @Test(arguments: [
   #"{"apiVersion":1,"extensionHealth":"updating","filter":"draining","mode":"lockdown","productVersion":"9.0.0"}"#,
-  #"{"apiVersion":2,"extensionHealth":7,"filter":{"pausedUntil":"soon"},"mode":null,"productVersion":"9.0.0"}"#,
-  #"{"apiVersion":1,"extensionHealth":"healthy","filter":{"pausedUntil":"2027-01-01T00:00:00Z","reason":"update"},"mode":["alert"],"productVersion":"9.0.0"}"#,
+  #"{"apiVersion":2,"extensionHealth":"7","filter":{"pausedUntil":"soon"},"mode":"","productVersion":"9.0.0"}"#,
+  #"{"apiVersion":1,"extensionHealth":"healthy","filter":{"pausedUntil":"2027-01-01T00:00:00Z","reason":"update"},"mode":"ALERT","productVersion":"9.0.0"}"#,
+  #"{"apiVersion":1,"extensionHealth":"healthy","filter":null,"mode":"lockdown","productVersion":"9.0.0"}"#,
+  #"{"apiVersion":1,"extensionHealth":"healthy","filter":["running"],"mode":"lockdown","productVersion":"9.0.0"}"#,
+  #"{"apiVersion":1,"extensionHealth":"healthy","filter":7,"mode":"lockdown","productVersion":"9.0.0"}"#,
 ])
 func unknownStatusValuesAreKeptAsReceived(json: String) throws {
   let status = try decode(FirewallStatus.self, json)
   #expect(status.filter.isUnknown)
   #expect(status.mode.isUnknown)
   #expect(try compactJSON(status) == json)
+}
+
+/// A newer service adds modes and health values, it does not change their type: a status with
+/// anything but a string there cannot be read, and the call that returned it fails.
+@Test(arguments: [
+  #""extensionHealth":"healthy","mode":null"#,
+  #""extensionHealth":"healthy","mode":["alert"]"#,
+  #""extensionHealth":"healthy","mode":{"alert":true}"#,
+  #""extensionHealth":"healthy","mode":1"#,
+  #""extensionHealth":7,"mode":"alert""#,
+  #""extensionHealth":false,"mode":"alert""#,
+])
+func statusValuesOfAnotherTypeAreRefused(fields: String) {
+  let json = #"{"apiVersion":1,"filter":"running","productVersion":"9.0.0","# + fields + "}"
+  #expect(throws: DecodingError.self) {
+    try decode(FirewallStatus.self, json)
+  }
 }

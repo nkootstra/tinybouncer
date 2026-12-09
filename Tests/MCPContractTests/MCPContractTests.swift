@@ -212,10 +212,16 @@ private let hostile = client(
   #expect(try status(in: result).mode == .unknown(.string("lock\u{2028}down")))
   #expect(try #require(text(of: result)).contains(#"Mode             unknown: "lock\u{2028}down""#))
 
-  let unreadable = try await call(
-    "get_status", on: ControlClient(transport: CannedTransport(reply: "<html>")))
-  #expect(unreadable.isError == true)
-  #expect(try #require(text(of: unreadable)).hasPrefix("Error undecodableAnswer: "))
+  let unreadableReplies = [
+    "<html>",
+    #"{"apiVersion":1,"response":{"status":{"apiVersion":1,"productVersion":"9.0.0","filter":"running","mode":7,"extensionHealth":"healthy"}}}"#,
+  ]
+  for reply in unreadableReplies {
+    let unreadable = try await call(
+      "get_status", on: ControlClient(transport: CannedTransport(reply: reply)))
+    #expect(unreadable.isError == true)
+    #expect(try #require(text(of: unreadable)).hasPrefix("Error undecodableAnswer: "))
+  }
 }
 
 private struct CannedTransport: ControlTransport {
