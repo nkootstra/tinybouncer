@@ -1,5 +1,6 @@
 import ControlAPI
 import Foundation
+import UntrustedText
 
 /// Writes a command's answer and errors in the format the caller asked for: JSON for scripts and
 /// agents, aligned text for people. Errors always go to standard error.

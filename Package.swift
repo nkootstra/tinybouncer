@@ -31,10 +31,11 @@ let package = Package(
       dependencies: ["ControlAPI", "PolicyService", "TinyBouncerCore"],
       swiftSettings: settings
     ),
+    .target(name: "UntrustedText", swiftSettings: settings),
     .target(
       name: "TinyBouncerCLI",
       dependencies: [
-        "ControlAPI", "ControlClient", "TinyBouncerCore",
+        "ControlAPI", "ControlClient", "TinyBouncerCore", "UntrustedText",
         .product(name: "ArgumentParser", package: "swift-argument-parser"),
       ],
       swiftSettings: settings

@@ -24,6 +24,9 @@ clients of it. The project is in early development; the parts marked "planned" d
   swift-argument-parser, and `run(arguments:client:console:)`, which parses, runs a command and
   returns the exit code. Each command maps onto one Control API call. The `tinybouncer` executable
   (`Sources/tinybouncer`) only calls `run` with the process's client and console.
+- UntrustedText (`Sources/UntrustedText`): `TerminalText`, which escapes and length-caps
+  attacker-controlled strings (hostnames, process paths, notes) before the clients show them as
+  text. Swift standard library only.
 - Planned, in the same Swift package: Identity (maps a flow to a code identity), Store (SQLite for
   rules, proposals, audit log and history), and the `tinybouncer-mcp` executable.
 - Planned, as app bundles: the system extension that hosts the filter and serves the Control API,
