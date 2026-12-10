@@ -146,7 +146,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - The app's agent access switch, on only after the owner confirms (`AgentAccessState`,
   `ControlSession.setAgentAccess`): `PersonCheck.swift` → `AgentAccessTests.swift`
 - The app's Status tab: filter, mode, a degraded service and a damaged audit log in plain words
-  (`StatusSummary`): `AppLogic` → `StatusSummaryTests.swift`
+  (`StatusSummary`): `AppLogic` → `StatusSummaryTests.swift`; its read-only Rules tab
+  (`RuleColumns`) → `RuleColumnsTests.swift`
 - Development extension's verdict, recent flows, counters, flow line and its lookup trace with
   the executable's place (`ExecutablePlace`), snapshot, who may read them
   over XPC (`PeerRequirement`): `ExtensionLogic` → `ExtensionLogicTests`
