@@ -26,7 +26,7 @@ struct ContentView: View {
         StatusView(policy: policy)
           .tabItem { Label("Status", systemImage: "gauge.with.dots.needle.33percent") }
           .tag(WindowTab.status)
-        ProposalsView(policy: policy)
+        ProposalsView(policy: policy, router: router)
           .tabItem { Label(ProposalGlance(policy.board).tabTitle, systemImage: "tray.full") }
           .tag(WindowTab.proposals)
         RulesView(policy: policy)

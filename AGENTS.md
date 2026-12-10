@@ -1,12 +1,12 @@
 # Tiny Bouncer
 
 Open-source macOS application firewall. People, scripts and AI agents control it through one
-Control API; the `tinybouncer` CLI and the `tinybouncer-mcp` server, and later the menu-bar app,
-are thin clients of it. It enforces no rules yet: `Apps/` holds only a development app and system
+Control API; the `tinybouncer` CLI, the `tinybouncer-mcp` server and the app (a window and a
+menu-bar item) are thin clients of it. It enforces no rules yet: `Apps/` holds only a development app and system
 extension that drop one test hostname and log which code opens each flow; the extension serves the
 whole Control API over XPC from a `PolicyService` over its store (`Apps/Extension/ServiceHost.swift`),
-which the flow path does not use yet. The real extension, the installer and menu-bar apps and the
-store's history tables are planned.
+which the flow path does not use yet. The real extension, the installer and the store's history
+tables are planned.
 
 ## Modules (`Package.swift`)
 
@@ -148,6 +148,10 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - The app's Status tab: filter, mode, a degraded service and a damaged audit log in plain words
   (`StatusSummary`): `AppLogic` → `StatusSummaryTests.swift`; its read-only Rules tab
   (`RuleColumns`) → `RuleColumnsTests.swift`
+- Waiting proposals in short, the Dock badge, the tab the window opens on (`ProposalGlance`,
+  `WindowOpening`), reading while the app runs (`PollingSchedule`), the menu-bar item's state
+  (`MenuBarStatus`): `AppLogic` → `ProposalGlanceTests`, `PollingScheduleTests`,
+  `MenuBarStatusTests`
 - Development extension's verdict, recent flows, counters, flow line and its lookup trace with
   the executable's place (`ExecutablePlace`), snapshot, who may read them
   over XPC (`PeerRequirement`): `ExtensionLogic` → `ExtensionLogicTests`

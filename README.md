@@ -3,7 +3,7 @@
 Tiny Bouncer is an open-source application firewall for macOS, built so that people, scripts and AI
 agents operate it through the same Control API with the same permission checks. Everything is
 exposed through that one API, and each client (the `tinybouncer` command-line tool, the
-`tinybouncer-mcp` server and, later, a menu-bar app) is a thin layer over it.
+`tinybouncer-mcp` server and the app, with its window and menu-bar item) is a thin layer over it.
 
 > [!NOTE]
 > Tiny Bouncer is in early development and does not enforce rules yet. What exists is the rule
@@ -80,8 +80,8 @@ releases work together: requests are checked strictly, answers are read tolerant
 [AGENTS.md](AGENTS.md) maps how the modules fit together and where each behaviour is defined and
 tested.
 
-Not built yet: a system extension that enforces the rules, the installer and menu-bar apps, the
-store's tables for history, and deciding by which code made each connection.
+Not built yet: a system extension that enforces the rules, the installer, the store's tables for
+history, and deciding by which code made each connection.
 
 ## Requirements
 
@@ -399,6 +399,16 @@ short: each field its change acts on, whole, and who asked as the extension veri
 claimed and its reason are left to the tab, and a proposal of several changes is approved there.
 The Proposals tab's label and the Dock icon's badge carry the number waiting, and the window opens
 on the tab when any wait and setup is complete.
+
+The app also has a menu-bar item, its icon faint unless the filter is on and the extension says it
+runs, with the number of proposals waiting beside it. Its popover shows the state in a few words
+(**Connected and filtering**, **Filter paused**, **Filter off**, **Connecting…** or **Cannot
+connect**), **Keep Filter** while the countdown runs, every waiting proposal in short with
+**Reject** and **Approve…**, the agent access switch, **Open Tiny Bouncer** and **Quit**. Approve…
+there opens the proposal in the window, outlined, and approving happens there: whether macOS shows
+the Touch ID prompt reliably over a menu-bar popover has not been tried. Closing the window leaves
+the app running in the menu bar; a countdown that runs then still removes the filter at its end
+unless it is kept, and quitting during it removes the filter first, as before.
 
 **Approve…** reads the proposal again, as `tinybouncer proposals approve` does, and refuses one that
 no longer waits or holds a change this release cannot read. Then macOS asks for Touch ID or the
