@@ -85,6 +85,25 @@ extension ToolDefinition {
     return try .answer(proposal, text: ToolText.fields(of: proposal))
   }
 
+  /// Wraps `exportRules`.
+  static let exportRules = ToolDefinition(
+    name: "export_rules", call: .exportRules,
+    description: """
+      Export the rules as a rules file: file holds each rule's definition, lifetime, enabled \
+      state and notes, sorted so the same rules give the same file, and can be given to \
+      import_rules as it is. A rule of one profile, or one that lasts until an app quits or the \
+      user logs out, cannot be held by a file without changing what it covers: it is left out, \
+      and leftOut lists its id. Read-only; calls the Control API's exportRules.
+      """,
+    annotations: .readOnly
+  ) { arguments, client throws(ControlError) in
+    guard case .exportRules = try arguments.request(.exportRules) else {
+      throw ToolArguments.notThisCall
+    }
+    let export = try await client.exportRules()
+    return try .answer(export, text: ToolText.text(of: export))
+  }
+
   /// Wraps `listAudit`; the arguments are its query.
   static let listAudit = ToolDefinition(
     name: "list_audit", call: .listAudit,

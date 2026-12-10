@@ -23,6 +23,12 @@ let allowDefinition: Value = [
   "direction": "outgoing", "action": "allow", "priority": "normal",
 ]
 
+/// A rules file as an agent sends it, holding `denyDefinition`.
+let denyFile: Value = [
+  "format": "tinybouncer-rules", "formatVersion": 1,
+  "rules": [["definition": denyDefinition, "notes": "Ads"]],
+]
+
 /// A valid call of every tool against the demo policy, and the one Control API call it must make.
 let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] = [
   ("get_status", [:], .getStatus),
@@ -50,6 +56,12 @@ let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] 
       "direction": "incoming", "owner": "system",
     ],
     .explainVerdict
+  ),
+  ("export_rules", [:], .exportRules),
+  ("import_rules", ["file": denyFile], .importRules),
+  (
+    "import_rules", ["file": denyFile, "rationale": "Shared list", "dryRun": true],
+    .importRules
   ),
   ("add_rule", ["definition": denyDefinition], .addRule),
   (
@@ -182,6 +194,23 @@ let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] 
     ("pause_filter", ["minutes": "30"], "argument minutes has the wrong type"),
     ("pause_filter", ["minutes": 30, "until": "2027-01-01T00:00:00Z"], "unknown argument until"),
     ("resume_filter", ["minutes": 5], "unknown argument minutes"),
+    ("export_rules", ["output": "rules.json"], "unknown argument output"),
+    ("import_rules", [:], "missing argument file"),
+    ("import_rules", ["file": denyFile, "approved": true], "unknown argument approved"),
+    ("import_rules", ["file": denyFile.adding("profile", "Work")], "unknown argument file.profile"),
+    (
+      "import_rules", ["file": denyFile.adding("formatVersion", 2)],
+      "argument file.formatVersion: Format version 2; this release reads version 1"
+    ),
+    (
+      "import_rules", ["file": denyFile.adding("format", "other-rules")],
+      "argument file.format: Not a Tiny Bouncer rules file"
+    ),
+    (
+      "import_rules",
+      ["file": denyFile.adding("rules", [["definition": denyDefinition, "origin": "user"]])],
+      "unknown argument file.rules[0].origin"
+    ),
   ] as [(String, [String: Value], String)])
 func invalidArgumentsAreRefused(tool name: String, arguments: [String: Value], reason: String)
   async throws
@@ -215,6 +244,8 @@ func invalidArgumentsAreRefused(tool name: String, arguments: [String: Value], r
     ("set_mode", ["mode": "silentDeny"], "unavailable"),
     ("pause_filter", ["minutes": 30], "unavailable"),
     ("resume_filter", [:], "unavailable"),
+    ("export_rules", [:], "unavailable"),
+    ("import_rules", ["file": denyFile], "unavailable"),
   ] as [(String, [String: Value], String)])
 func withoutTheExtensionEveryToolIsUnavailable(
   tool name: String, arguments: [String: Value], code: String
@@ -278,6 +309,39 @@ func withoutTheExtensionEveryToolIsUnavailable(
     (
       "resume_filter", [:],
       "Error invalidRequest: the request was refused: the filter is not paused."
+    ),
+    (
+      "import_rules", ["file": denyFile.adding("rules", [])],
+      "Error invalidRequest: the request was refused: the file holds no rules."
+    ),
+    (
+      "import_rules",
+      [
+        "file": denyFile.adding(
+          "rules",
+          [
+            [
+              "definition": [
+                "process": "any", "owner": "anyone", "remote": ["domain": "tracking.example.net"],
+                "ports": "any", "protocol": "any", "direction": "both", "action": "deny",
+                "priority": "high",
+              ],
+              "enabled": false,
+            ]
+          ])
+      ],
+      "Error alreadyExists: rule 6F0C6E2A-0B1D-4B8E-9C11-000000000002 already has this "
+        + "definition, so nothing was added."
+    ),
+    (
+      "import_rules",
+      [
+        "file": denyFile.adding(
+          "rules",
+          [["definition": denyDefinition], ["definition": denyDefinition, "enabled": false]])
+      ],
+      "Error invalidRequest: the request was refused: rules[0] and rules[1] have the same "
+        + "definition but another lifetime or enabled state."
     ),
   ] as [(String, [String: Value], String)])
 func serviceErrorsAreToolErrors(tool name: String, arguments: [String: Value], expected: String)
@@ -413,6 +477,17 @@ func serviceErrorsAreToolErrors(tool name: String, arguments: [String: Value], e
   let lines = try #require(text(of: result)).split(separator: "\n")
   #expect(lines.count == 1 + 50 + 1)
   #expect(lines.last == "Showing 50 of 120 rules; the structured content has all of them.")
+
+  // An export's text shows a file of the first 50 and says it is not the whole export.
+  let export = try await call("export_rules", on: client)
+  #expect(try structured(RulesExport.self, in: export).file.rules.count == 120)
+  let shown = try #require(text(of: export))
+  #expect(
+    shown.hasPrefix(
+      "The rules file holds 120 rules. Showing a file of the first 50 of them, which is not the "
+        + "whole export; the structured content has all of them.\n"))
+  let json = try #require(shown.firstIndex(of: "\n").map { shown[$0...] })
+  #expect(try RulesFile(decoding: Data(json.utf8)).rules.count == 50)
 }
 
 /// A proposal may hold any number of changes: the text shows at most 50 of them and says so; the

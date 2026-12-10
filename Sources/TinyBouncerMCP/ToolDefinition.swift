@@ -50,8 +50,8 @@ struct ToolDefinition: Sendable {
 
   static let all: [ToolDefinition] = [
     .getStatus, .listRules, .getRule, .listProposals, .getProposal, .listAudit, .explainVerdict,
-    .addRule,
-    .updateRule, .removeRule, .setMode, .pauseFilter, .resumeFilter,
+    .exportRules, .addRule, .updateRule, .removeRule, .importRules, .setMode, .pauseFilter,
+    .resumeFilter,
   ]
 
   /// Runs the tool named `name` with `arguments`, the JSON object the agent sent, or returns nil
@@ -112,6 +112,11 @@ struct ToolArguments: Sendable {
   /// What is wrong with the arguments, naming the argument but never echoing the decoder's
   /// message, which differs by platform and can repeat what was sent.
   private static func reason(for error: any Error) -> String {
+    // A rules file refuses another format or version itself, at a path inside the file, which
+    // only import_rules's `file` holds; its reasons are its own fixed sentences.
+    if let error = error as? RulesFileError {
+      return "argument file" + (error.path.isEmpty ? "" : ".\(error.path)") + ": " + error.reason
+    }
     guard let error = error as? DecodingError else { return "the arguments could not be read" }
     switch error {
     case .keyNotFound(let key, let context):
@@ -200,7 +205,11 @@ struct ToolResult: Hashable, Sendable {
           + "Tiny Bouncer before more can be filed."
       )
     case .invalidRequest(let reason):
-      ("invalidRequest", "the request was refused: \(TerminalText.sanitized(reason)).")
+      // Longer than a cell: an import's reasons name two rules, or counts.
+      (
+        "invalidRequest",
+        "the request was refused: \(TerminalText.sanitized(reason, limit: 300))."
+      )
     case .unavailable:
       // No hint about demo data: an agent that switched to it would report it as real.
       (

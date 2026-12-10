@@ -285,3 +285,107 @@ func modeAndFilterToolsSayWhetherTheyAreDestructive(name: String, destructive: B
   }
   #expect(validCalls.allSatisfy { !forbidden.contains($0.call) })
 }
+
+/// Calls import_rules, checking the structured content against its output schema.
+private func importing(
+  _ arguments: [String: Value], on client: ControlClient
+) async throws -> (result: CallTool.Result, outcome: ImportOutcome) {
+  let result = try await call("import_rules", arguments: arguments, on: client)
+  #expect(result.isError != true, "\(text(of: result) ?? "")")
+  try validate(
+    result.structuredContent, against: try await listedTools()["import_rules"]?.outputSchema)
+  return (result, try structured(ImportOutcome.self, in: result))
+}
+
+/// A file of deny rules only takes traffic away and is applied whole; one that also allows
+/// something is filed whole as one proposal, which is a success. Rules there already are
+/// skipped and counted either way.
+@Test func importRulesAppliesDenyRulesAndProposesTheRest() async throws {
+  let client = deterministic()
+  let deny = try await importing(["file": denyFile], on: client)
+  #expect(deny.outcome.status == .known(.applied))
+  let added = try #require(deny.outcome.rules?.first)
+  #expect(added.origin == .import)
+  #expect(
+    text(of: deny.result) == """
+      Applied: added 1 (\(added.id.uuidString)), skipped 0 there already. The import only takes \
+      traffic away.
+
+      """)
+
+  let both = denyFile.adding(
+    "rules", [["definition": denyDefinition, "notes": "Ads"], ["definition": allowDefinition]])
+  let dry = try await importing(["file": both, "dryRun": true], on: client)
+  #expect(dry.outcome.status == .known(.wouldPropose))
+  #expect(
+    text(of: dry.result) == """
+      Dry run, nothing changed: 1 to add, 1 skipped as there already. The import is widening, so \
+      it would be filed as a proposal for a person to approve.
+
+      """)
+
+  let filed = try await importing(["file": both, "rationale": "Shared list"], on: client)
+  #expect(filed.result.isError == false)
+  #expect(filed.outcome.status == .known(.proposed))
+  #expect(filed.outcome.added == 1)
+  #expect(filed.outcome.skipped == 1)
+  let proposal = try #require(filed.outcome.proposal)
+  #expect(proposal.rationale == "Shared list")
+  #expect(
+    text(of: filed.result) == """
+      Filed as proposal \(proposal.id.uuidString) for a person to approve in Tiny Bouncer, with 1 \
+      to add, 1 skipped as there already; nothing has changed yet. This is a success, not an \
+      error: tell the user to review the proposal, and do not retry or try another way.
+
+      """)
+  #expect(try await client.rules().count == 6)
+}
+
+/// A file whose request is over the service's size cap is refused whole, with a reason the agent
+/// can act on, and changes nothing.
+@Test func anImportOverTheRequestSizeIsRefusedWhole() async throws {
+  let client = deterministic()
+  let entries: [Value] = (0..<700).map { index in
+    [
+      "definition": denyDefinition.adding("remote", ["host": .string("ads\(index).example.com")]),
+      "notes": .string(String(repeating: "n", count: 100)),
+    ]
+  }
+  let result = try await call(
+    "import_rules", arguments: ["file": denyFile.adding("rules", .array(entries))], on: client)
+  #expect(result.isError == true)
+  #expect(
+    text(of: result)
+      == "Error invalidRequest: the request was refused: The request is larger than 65536 "
+      + "bytes.\n")
+  #expect(try await client.rules().count == PolicyState.demo.rules.count)
+}
+
+/// The export is the file as data, and as escaped JSON in the text, so hostile notes reach the
+/// agent unchanged as data but cannot act on a terminal; it imports as it is.
+@Test func exportRulesGivesAFileImportRulesTakes() async throws {
+  let client = deterministic()
+  let hostile = denyFile.adding(
+    "rules", [["definition": denyDefinition, "notes": .string(hostileText)]])
+  _ = try await importing(["file": hostile], on: client)
+  let result = try await call("export_rules", arguments: [:], on: client)
+  #expect(result.isError != true)
+  try validate(
+    result.structuredContent, against: try await listedTools()["export_rules"]?.outputSchema)
+  let export = try structured(RulesExport.self, in: result)
+  #expect(export == (try await client.exportRules()))
+  #expect(export.file.rules.contains { $0.notes == hostileText })
+  #expect(export.leftOut == [UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000003")!])
+  let shown = try #require(text(of: result))
+  #expect(isEscaped(shown))
+  #expect(shown.hasPrefix("The rules file holds 5 rules. Left out, as a file cannot hold them: "))
+  let json = try #require(shown.firstIndex(of: "\n").map { shown[$0...] })
+  #expect(try RulesFile(decoding: Data(json.utf8)) == export.file)
+
+  let file = try JSONDecoder().decode(Value.self, from: export.file.encoded())
+  let again = try await call("import_rules", arguments: ["file": file], on: client)
+  #expect(
+    text(of: again)
+      == "Error invalidRequest: the request was refused: nothing to import: every rule in the "
+      + "file is there already.\n")
+}

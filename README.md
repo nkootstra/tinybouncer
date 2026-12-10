@@ -29,7 +29,7 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   and pauses and resumes filtering, through the same gate: `tinybouncer mode set`, `filter pause`
   and `filter resume`, and the tools `set_mode`, `pause_filter` and `resume_filter`. It exports
   the rules as a rules file and imports one, all its new rules as one change through the gate:
-  `tinybouncer rules export` and `rules import`.
+  `tinybouncer rules export` and `rules import`, and the tools `export_rules` and `import_rules`.
   The audit log is kept in memory for now and holds the latest 10,000 entries.
 - **The audit log says who, and how sure it is.** Each entry records the caller in three tiers:
   verified by the host (kind, name, a session per connection, and the user and code signature),
@@ -544,9 +544,11 @@ Each tool makes exactly one Control API call, and its arguments are that call's 
 | `get_proposal` | `getProposal` | One proposal by `id`, with its changes and rationale | Yes |
 | `list_audit` | `listAudit` | The audit log, newest first, optionally `since` a moment, by one `actor` or `session`, at most `limit` entries | Yes |
 | `explain_verdict` | `explainVerdict` | What the firewall would do now with a connection described by `codeID` or `path`, `hostname` and/or `address`, `port`, `protocol`, `direction` and `owner`, and why | Yes |
+| `export_rules` | `exportRules` | The rules as a rules file, with the ids of those a file cannot hold | Yes |
 | `add_rule` | `addRule` | Adds a rule, or files it as a proposal | No |
 | `update_rule` | `updateRule` | Replaces what `set` names on rule `id` at revision `ifRevision`, or files the update as a proposal | No (destructive) |
 | `remove_rule` | `removeRule` | Removes rule `id` at revision `ifRevision`, or files the removal as a proposal | No (destructive) |
+| `import_rules` | `importRules` | Adds the new rules of the rules file `file`, given inline, at once when all are deny rules, or files them all as one proposal | No |
 | `set_mode` | `setMode` | Sets `mode` at once when the move is toward `silentDeny`, or files it as a proposal | No (destructive) |
 | `pause_filter` | `pauseFilter` | Files a pause of 1 to 1440 `minutes` as a proposal; it starts when a person approves it | No (destructive) |
 | `resume_filter` | `resumeFilter` | Ends a pause at once | No |
