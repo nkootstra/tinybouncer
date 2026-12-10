@@ -99,8 +99,9 @@ final class FlowLogListener: NSObject, NSXPCListenerDelegate {
   }
 }
 
-/// Hands out an endpoint for the identifier a peer names. The name only chooses the endpoint;
-/// each endpoint's own requirement decides whether the peer gets past it.
+/// Hands out an endpoint for what a peer names. The names only choose the endpoint; each
+/// endpoint's own requirement decides whether the peer gets past it, and an access the peer may
+/// not have gets no endpoint.
 private final class DoorExporter: NSObject, ExtensionDoorService, Sendable {
   private let flows: EndpointListener
   private let control: ControlListener
@@ -116,30 +117,52 @@ private final class DoorExporter: NSObject, ExtensionDoorService, Sendable {
     forIdentifier signingIdentifier: String,
     reply: @escaping @Sendable (NSXPCListenerEndpoint?) -> Void
   ) {
-    let endpoint = PeerDoor.endpoint(forIdentifier: signingIdentifier)
+    let listener = PeerDoor.endpoint(forIdentifier: signingIdentifier) == .flows ? flows : nil
+    answer(listener, reply: reply)
+  }
+
+  func controlEndpoint(
+    forIdentifier signingIdentifier: String, access: String,
+    reply: @escaping @Sendable (NSXPCListenerEndpoint?) -> Void
+  ) {
     let listener: EndpointListener? =
-      switch endpoint {
-      case .flows: flows
-      case .control(let peer): control.listener(for: peer)
-      case nil: nil
+      switch PeerDoor.controlEndpoint(forIdentifier: signingIdentifier, access: access) {
+      case .control(let grant): control.listener(for: grant)
+      case .flows, nil: nil
       }
-    // The name is logged only when it is one of ours: anything else is the peer's own text.
-    FlowLogListener.logger.log(
-      "Door pid=\(self.pid, privacy: .public) asked for \(listener?.name ?? "an unknown identifier", privacy: .public)"
-    )
+    answer(listener, reply: reply)
+  }
+
+  private func answer(
+    _ listener: EndpointListener?, reply: @escaping @Sendable (NSXPCListenerEndpoint?) -> Void
+  ) {
+    // Only the endpoint's own name is logged: what the peer named is its own text.
+    if let listener {
+      FlowLogListener.logger.log(
+        "Door pid=\(self.pid, privacy: .public) asked for \(listener.name, privacy: .public)")
+    } else {
+      FlowLogListener.logger.error(
+        "Door pid=\(self.pid, privacy: .public) refused: it named nothing served to it")
+    }
     reply(listener?.endpoint)
   }
 }
 
-/// Counts the messages one endpoint connection delivered; the first is logged.
+/// One endpoint connection: the session the extension gave it, what the system says of its peer,
+/// and how many messages it delivered; the first is logged.
 final class Delivery: Sendable {
   private let count = Mutex(0)
   private let name: String
-  private let session: UUID
+  let session: UUID
+  /// The peer's process id and effective user, as the connection's audit token gives them.
+  let pid: pid_t
+  let userID: uid_t
 
-  init(name: String, session: UUID) {
+  init(name: String, session: UUID, pid: pid_t, userID: uid_t) {
     self.name = name
     self.session = session
+    self.pid = pid
+    self.userID = userID
   }
 
   var delivered: Int { count.withLock { $0 } }
@@ -189,7 +212,8 @@ final class EndpointListener: NSObject, NSXPCListenerDelegate, @unchecked Sendab
   {
     let session = UUID()
     let pid = connection.processIdentifier
-    let delivery = Delivery(name: name, session: session)
+    let delivery = Delivery(
+      name: name, session: session, pid: pid, userID: connection.effectiveUserIdentifier)
     connection.setCodeSigningRequirement(requirement)
     connection.exportedInterface = interface
     connection.exportedObject = exported(delivery)

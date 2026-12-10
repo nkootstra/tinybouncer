@@ -51,8 +51,34 @@ func onlyAnEmbeddedTeamSignedToolConnects(
 /// The client and the extension agree on the service name, the tools and the calls served.
 @Test func theClientAndTheExtensionAgree() {
   #expect(SystemEndpoint.machServiceSuffix == PeerRequirement.machServiceSuffix)
-  #expect(SystemEndpoint.signingIdentifiers == Set(ControlPeer.allCases.map(\.rawValue)))
+  #expect(
+    SystemEndpoint.signingIdentifiers
+      == Set(ControlPeer.allCases.filter { $0 != .app }.map(\.rawValue)))
   #expect(SystemEndpoint.servedCalls == ControlEndpoint.servedCalls)
+}
+
+/// Each tool asks for the access of what it runs as, and the extension serves exactly that: a
+/// command of `tinybouncer` as `operator`, and an MCP server, `tinybouncer mcp` included, as an
+/// agent of the MCP server's kind. `tinybouncer-mcp` asking for a command gets nothing.
+@Test(
+  arguments: [
+    ("com.tinybouncer.cli", CallerKind.cli, CallerRole.operator, CallerIdentity.Kind.cli),
+    ("com.tinybouncer.cli", .mcp, .agent, .mcp),
+    ("com.tinybouncer.mcp", .mcp, .agent, .mcp),
+  ])
+func eachToolAsksForWhatItRunsAs(
+  identifier: String, kind: CallerKind, role: CallerRole, identityKind: CallerIdentity.Kind
+) throws {
+  let grant = try #require(
+    ControlGrant(signingIdentifier: identifier, access: SystemEndpoint.access(for: kind)))
+  #expect(grant.role == role)
+  #expect(grant.kind == identityKind)
+}
+
+@Test func theMCPServerCannotAskForTheCommandLinesRole() {
+  #expect(
+    ControlGrant(
+      signingIdentifier: "com.tinybouncer.mcp", access: SystemEndpoint.access(for: .cli)) == nil)
 }
 
 private final class Recorder: ControlTransport {

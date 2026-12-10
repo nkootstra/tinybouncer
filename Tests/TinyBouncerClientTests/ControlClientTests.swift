@@ -171,8 +171,9 @@ func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
 
 /// The shipping executables' client in the test runner, which is not a tool the app embeds:
 /// nothing answers, and nothing is sent to an extension running on the machine.
-@Test func systemClientIsUnavailable() async {
-  let client = ControlClient.system()
+@Test(arguments: CallerKind.allCases)
+func systemClientIsUnavailable(kind: CallerKind) async {
+  let client = ControlClient.system(kind)
   await #expect(throws: ControlError.unavailable) { try await client.status() }
   await #expect(throws: ControlError.unavailable) { try await client.version() }
   await #expect(throws: ControlError.unavailable) { try await client.capabilities() }

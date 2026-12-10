@@ -11,8 +11,9 @@
     static let logger = Logger(subsystem: "com.tinybouncer", category: "client")
 
     /// The transport to the extension for this process, or nil when it is not a tool the app
-    /// embeds: see `machServiceName(teamID:signingIdentifier:executablePath:)`.
-    static func transportForThisProcess() -> (any ControlTransport)? {
+    /// embeds: see `machServiceName(teamID:signingIdentifier:executablePath:)`. It asks to be
+    /// served as `kind` (`access(for:)`).
+    static func transportForThisProcess(_ kind: CallerKind) -> (any ControlTransport)? {
       let signature = ownSignature()
       let executable = Bundle.main.executablePath.flatMap(resolved)
       guard
@@ -27,10 +28,14 @@
         )
         return nil
       }
-      logger.log("Connecting as \(identifier, privacy: .public) to \(name, privacy: .public)")
+      let access = access(for: kind)
+      logger.log(
+        "Connecting as \(identifier, privacy: .public) access=\(access, privacy: .public) to \(name, privacy: .public)"
+      )
       return OnlyCallsTransport(
         servedCalls,
-        to: XPCTransport(machServiceName: name, identifier: identifier, requirement: requirement))
+        to: XPCTransport(
+          machServiceName: name, identifier: identifier, access: access, requirement: requirement))
     }
 
     /// The team and signing identifier this process's own code is signed with, as its signature
@@ -63,13 +68,15 @@
   }
 
   /// Sends each request to the extension: asks the door on its Mach service for the endpoint of
-  /// `identifier`, then sends the request there. Both must meet `requirement`, the extension's.
-  /// Any failure to get an answer, a timeout included, is `unavailable`, and is logged.
+  /// `identifier` as `access`, then sends the request there. Both must meet `requirement`, the
+  /// extension's. Any failure to get an answer, a timeout included, is `unavailable`, and is
+  /// logged.
   struct XPCTransport: ControlTransport {
     static let timeout: TimeInterval = 10
 
     let machServiceName: String
     let identifier: String
+    let access: String
     let requirement: String
 
     func send(_ request: Data) async throws(ControlError) -> Data {
@@ -87,7 +94,8 @@
         guard let doorService = doorProxy as? ExtensionDoorService else {
           return once.finish(.failure(.door(0)))
         }
-        doorService.endpoint(forIdentifier: identifier) { [requirement] endpoint in
+        doorService.controlEndpoint(forIdentifier: identifier, access: access) {
+          [requirement] endpoint in
           guard let endpoint else { return once.finish(.failure(.noEndpoint)) }
           let connection = NSXPCConnection(listenerEndpoint: endpoint)
           connection.remoteObjectInterface = NSXPCInterface(with: ControlXPCService.self)
