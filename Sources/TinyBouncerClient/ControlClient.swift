@@ -25,9 +25,12 @@ public struct ControlClient: Sendable {
   /// A client of the system extension, the one the shipping executables use. Only the tools the
   /// app embeds reach it, over XPC, and only for `getVersion` (`SystemEndpoint`); every other
   /// call, and every call from any other build, fails with `ControlError.unavailable`.
-  public static func system() -> ControlClient {
+  ///
+  /// `kind` is what the client asks the extension to serve it as: `.mcp` for an MCP server, the
+  /// one `tinybouncer mcp` serves included, so it is an agent whatever its executable may be.
+  public static func system(_ kind: CallerKind) -> ControlClient {
     #if os(macOS)
-      if let transport = SystemEndpoint.transportForThisProcess() {
+      if let transport = SystemEndpoint.transportForThisProcess(kind) {
         return ControlClient(transport: transport)
       }
     #endif

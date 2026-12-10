@@ -27,7 +27,7 @@ struct Outcome {
 /// One demo service for the tests that only read. A test that writes makes its own with
 /// `ControlClient.fake(.cli)`, so its changes never reach another test's golden output.
 let demo = ControlClient.fake(.cli)
-let noExtension = ControlClient.system()
+let noExtension = ControlClient.system(.cli)
 
 func invoke(
   _ arguments: [String], tool: CommandLineTool = .tinybouncer, client: ControlClient = demo,
