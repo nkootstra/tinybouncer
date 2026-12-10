@@ -72,6 +72,17 @@ func passingFailureIsLookedUpAgain(_ failure: Resolution) {
   #expect(cache.imageCount == 1)
 }
 
+@Test func cachedResolutionAnswersWithoutALookup() {
+  let cache = SharedIdentityCache(imageCapacity: 4)
+  #expect(cache.cachedResolution(for: image(10), verifying: .kernelOnly) == nil)
+  _ = resolve(cache, image(10))
+  #expect(cache.cachedResolution(for: image(10), verifying: .kernelOnly) == checkedByKernel)
+  #expect(cache.cachedResolution(for: image(10), verifying: .validatedOnDisk) == nil)
+  #expect(cache.cachedResolution(for: image(10, version: 2), verifying: .kernelOnly) == nil)
+  _ = resolve(cache, image(11), answer: .gone)
+  #expect(cache.cachedResolution(for: image(11), verifying: .kernelOnly) == nil, "gone is not kept")
+}
+
 @Test func capacityBoundsTheImagesKept() {
   let cache = SharedIdentityCache(imageCapacity: 2)
   for pid in Int32(1)...3 { _ = resolve(cache, image(pid)) }
