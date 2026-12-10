@@ -63,9 +63,13 @@ let package = Package(
       swiftSettings: settings,
       linkerSettings: [.linkedLibrary("bsm", .when(platforms: [.macOS]))]
     ),
-    // The system extension's decisions, kept out of the Xcode target so they build and are tested
-    // on Linux too.
-    .target(name: "ExtensionLogic", dependencies: ["TinyBouncerCore"], swiftSettings: settings),
+    // The system extension's decisions and the record of recent flows it keeps, kept out of the
+    // Xcode target so they build and are tested on Linux too.
+    .target(
+      name: "ExtensionLogic",
+      dependencies: ["Identity", "TinyBouncerCore", "UntrustedText"],
+      swiftSettings: settings
+    ),
     // The container app's decisions, such as the countdown that removes an unconfirmed filter.
     // Stdlib only.
     .target(name: "AppLogic", swiftSettings: settings),
@@ -170,7 +174,8 @@ let package = Package(
       name: "IdentityResolverTests",
       dependencies: ["IdentityResolver", "Identity", "TinyBouncerCore"], swiftSettings: settings),
     .testTarget(
-      name: "ExtensionLogicTests", dependencies: ["ExtensionLogic"], swiftSettings: settings),
+      name: "ExtensionLogicTests", dependencies: ["ExtensionLogic", "Identity", "TinyBouncerCore"],
+      swiftSettings: settings),
     .testTarget(name: "AppLogicTests", dependencies: ["AppLogic"], swiftSettings: settings),
     .testTarget(
       name: "NameClashTests",
