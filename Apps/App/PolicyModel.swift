@@ -50,6 +50,19 @@ final class PolicyModel {
     }
   }
 
+  /// Approves the proposal `id` once macOS confirmed the owner is present (`OwnerCheck`): reads
+  /// it, asks, and sends `approveProposal` only on a confirmation; then reads the proposals again.
+  func approve(_ id: UUID) async {
+    guard deciding == nil else { return }
+    deciding = id
+    lastDecision = await session.approve(proposal: id) { reason in
+      await OwnerCheck.confirm(reason)
+    }
+    connection = session.connection
+    deciding = nil
+    await refreshProposals()
+  }
+
   /// Rejects the proposal `id`, one call, then reads the proposals again.
   func reject(_ id: UUID) async {
     guard deciding == nil else { return }

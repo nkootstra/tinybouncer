@@ -182,6 +182,13 @@ private struct DecisionBar: View {
       .disabled(policy.deciding != nil)
       .accessibilityLabel("Reject this proposal")
       .accessibilityHint("Closes it without changing anything.")
+      Button("Approve…") {
+        Task { await policy.approve(card.id) }
+      }
+      .disabled(policy.deciding != nil || card.approvalBlocked != nil)
+      .accessibilityLabel("Approve this proposal")
+      .accessibilityHint("Asks for Touch ID or your password, then makes every change it holds.")
+      .help("Asks for Touch ID or your password first")
     }
   }
 }
