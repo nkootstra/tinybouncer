@@ -23,9 +23,9 @@ import os
 /// nothing with the app, which runs as the person.
 ///
 /// The seam for the verdict path: `ServiceHost.shared.service()`, callable from any isolation, is
-/// the policy this extension serves and the only one it has. When `PolicyService` publishes its
-/// current `PolicySnapshot` and its changes, the filter takes them from this service; nothing here
-/// copies the policy.
+/// the policy this extension serves and the only one it has. The filter never awaits it: the
+/// service publishes its `PolicySnapshot` at start and after each change to `FlowMonitor.policy`
+/// (`publishToFilter`), and that is the only place the flow path's policy comes from.
 final class ServiceHost: Sendable {
   static let directoryName = "Tiny Bouncer"
   /// Category `service`: the start, each connection and each call served (`ControlListener`).
@@ -70,7 +70,9 @@ final class ServiceHost: Sendable {
     else {
       storeLogger.error("Policy store not opened: no Application Support directory")
       // Not a directory, so the store cannot open it and the service runs degraded.
-      return PolicyService(state: state, store: SQLitePolicyStore(at: "/dev/null/policy.sqlite"))
+      return PolicyService(
+        state: state, store: SQLitePolicyStore(at: "/dev/null/policy.sqlite"),
+        publish: publishToFilter)
     }
     let probe = StoreProbe.run(directory: support.appending(path: directoryName).path)
     let refused =
@@ -83,7 +85,14 @@ final class ServiceHost: Sendable {
       storeLogger.log(level: level, "\(line, privacy: .public)")
     }
     storeLogger.log("\(groupContainerLine(), privacy: .public)")
-    return PolicyService(state: state, store: SQLitePolicyStore(at: probe.storePath))
+    return PolicyService(
+      state: state, store: SQLitePolicyStore(at: probe.storePath), publish: publishToFilter)
+  }
+
+  /// Hands each policy the service publishes to the flow path, which reads it without waiting.
+  private static let publishToFilter: @Sendable (PolicyPublication) -> Void = {
+    FlowMonitor.shared.policy.publish(
+      FlowPolicy(snapshot: $0.snapshot, storeUnavailable: $0.storeIssue != nil))
   }
 
   /// Logs what the service serves, as the service itself answers.
