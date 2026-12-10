@@ -252,6 +252,29 @@ func aLookupGivesTheRulesWhatItCanVouchFor(resolution: Resolution, expected: Pro
       == .allowed(.noPolicy, stage: .shadow))
 }
 
+/// A flow is worth holding for its program only when a rule names one and the rules are asked.
+@Test func onlyARuleInForceThatNamesAProgramNeedsIt() {
+  let byProcess = [denyRule(process: .codeID(browser.codeID!))]
+  func policy(_ rules: [Rule], filter: FilterState, storeUnavailable: Bool = false) -> FlowPolicy {
+    FlowPolicy(
+      snapshot: PolicySnapshot(
+        rules: rules, activeProfile: nil, mode: .alert, filter: filter, generation: 1),
+      storeUnavailable: storeUnavailable)
+  }
+  #expect(policy(byProcess, filter: .running).needsProgram(at: now))
+  #expect(!policy([denyRule()], filter: .running).needsProgram(at: now))
+  #expect(!policy(byProcess, filter: .off).needsProgram(at: now))
+  #expect(!policy(byProcess, filter: .paused(until: now + 60)).needsProgram(at: now))
+  #expect(policy(byProcess, filter: .paused(until: now)).needsProgram(at: now))
+  #expect(!policy(byProcess, filter: .running, storeUnavailable: true).needsProgram(at: now))
+  // Paused, the rules are not asked, so the missing program is no reason to allow.
+  #expect(
+    PolicyOutcome.decide(
+      outgoing, by: nil, missing: .noIdentityInTime,
+      policy: policy(byProcess, filter: .paused(until: now + 60)), stage: .enforce, at: now
+    ).reason == .filterPaused)
+}
+
 /// An Info.plist value by the name a test row gives it.
 private func infoValue(_ name: String) -> Any? {
   switch name {

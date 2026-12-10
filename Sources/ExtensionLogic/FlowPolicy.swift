@@ -1,3 +1,4 @@
+import Foundation
 import Synchronization
 import TinyBouncerCore
 
@@ -31,6 +32,13 @@ public struct FlowPolicy: Sendable {
   public init(snapshot: PolicySnapshot, storeUnavailable: Bool) {
     self.snapshot = snapshot
     self.storeUnavailable = storeUnavailable
+  }
+
+  /// Whether the verdict at `now` can depend on the program behind a flow: a rule names one, and
+  /// the rules are asked at all (the store was read, and filtering is neither off nor paused).
+  /// Only then is a flow worth holding for its lookup.
+  public func needsProgram(at now: Date) -> Bool {
+    !storeUnavailable && snapshot.namesProcesses && snapshot.filters(at: now)
   }
 }
 
