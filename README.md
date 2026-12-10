@@ -269,9 +269,18 @@ says where the app group container is for the extension; it is not used.
 
 ### The Control API over XPC
 
-The extension answers one Control API call, `getVersion`, to code signed by the same team as
-`com.tinybouncer.cli` (the `tinybouncer` tool) or `com.tinybouncer.mcp` (the MCP server), each
-with the `reader` role; every other call is answered `unsupportedCall`.
+The extension answers one Control API call, `getVersion`, on its Mach service, to code signed by
+the same team as `com.tinybouncer.cli` (the `tinybouncer` tool) or `com.tinybouncer.mcp` (the MCP
+server), each with the `reader` role. The app embeds both, signed by its team, and they find the
+service from their own signature's team; try it with:
+
+```text
+"/Applications/Tiny Bouncer.app/Contents/MacOS/tinybouncer" version
+```
+
+It prints the extension's product version and API version, or exits 5 when it cannot reach it;
+the tool logs why, category `client`. The tools send no other call to the extension yet, and it
+answers any other call `unsupportedCall`.
 
 The Mach service is a door: its requirement admits the app and both tools of the same team, and it
 hands each the endpoint for the signing identifier it names, recent flows for the app and the
@@ -321,9 +330,12 @@ already installed as it is, so a kept filter does not start a new countdown.
 
 ## Try the command-line tool
 
-Until the system extension exists, `tinybouncer schema` works, `tinybouncer mcp` starts but answers
-every tool call with an `unavailable` error, and every other `tinybouncer` command reports that the
-extension is not running. To try the commands, run `tinybouncer-demo` from the repository: the same
+Until the system extension serves the policy, `tinybouncer schema` works, `tinybouncer mcp` starts
+but answers every tool call with an `unavailable` error, and every other `tinybouncer` command
+reports that the extension is not running. The one exception is `tinybouncer version` run from the
+development app, `/Applications/Tiny Bouncer.app/Contents/MacOS/tinybouncer`, which asks the
+extension (see [The Control API over XPC](#the-control-api-over-xpc)); a `tinybouncer` built with
+`swift build` is not signed by a team and never connects. To try the commands, run `tinybouncer-demo` from the repository: the same
 commands, answered by an in-process fake of the extension that serves a fixed, fictional demo
 policy. It is for trying things out and is never packaged; `tinybouncer` and `tinybouncer-mcp`
 contain neither the fake nor its data, and `make check` fails if they ever depend on it.
