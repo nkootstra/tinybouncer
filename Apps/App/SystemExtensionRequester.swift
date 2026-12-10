@@ -14,7 +14,7 @@ final class SystemExtensionRequester: NSObject, OSSystemExtensionRequestDelegate
     /// What the system said about the installed copies of the extension.
     case found([SetupProgress.Copy])
     case finished(completesAfterReboot: Bool)
-    case failed(String)
+    case failed(domain: String, code: Int, description: String)
   }
 
   static let extensionIdentifier = "com.tinybouncer.app.extension"
@@ -77,7 +77,9 @@ final class SystemExtensionRequester: NSObject, OSSystemExtensionRequestDelegate
   }
 
   func request(_ request: OSSystemExtensionRequest, didFailWithError error: any Error) {
-    deliver(.failed(error.localizedDescription))
+    let error = error as NSError
+    deliver(
+      .failed(domain: error.domain, code: error.code, description: error.localizedDescription))
   }
 
   /// The requests are made with the main queue, so the system calls back on the main thread.

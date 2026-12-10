@@ -4,6 +4,7 @@ import SwiftUI
 struct ContentView: View {
   let controller: FilterController
   let flows: RecentFlowsModel
+  @State private var confirmsUninstall = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -15,7 +16,15 @@ struct ContentView: View {
       HStack {
         Button("Install filter") { controller.install() }
         Button("Remove filter") { controller.removeFilter() }
-        Button("Uninstall extension") { controller.uninstall() }
+        Button("Uninstall Tiny Bouncer…") { confirmsUninstall = true }
+          .disabled(controller.uninstalling.isRunning)
+      }
+      .confirmationDialog("Uninstall Tiny Bouncer?", isPresented: $confirmsUninstall) {
+        Button("Uninstall", role: .destructive) { controller.uninstall() }
+      } message: {
+        Text(
+          "This removes the filter, so the network is unfiltered at once, and then the system"
+            + " extension. Afterwards you can move the app to the Trash.")
       }
 
       if let seconds = controller.secondsLeft {
@@ -47,6 +56,9 @@ struct ContentView: View {
         }
         if let result = controller.lastResult {
           Text(result)
+        }
+        if let uninstall = controller.uninstalling.sentence {
+          Text(uninstall)
         }
         ForEach(Array(controller.errors.messages.enumerated()), id: \.offset) { _, message in
           Text(message)
