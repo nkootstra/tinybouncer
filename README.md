@@ -378,8 +378,11 @@ becomes active; and while Setup shows the filter on but there is no connection, 
 and 16 seconds and then every 30 seconds, as long as a window can be seen.
 
 The **Proposals** tab lists the proposals waiting for a person, newest first, and the latest
-resolved ones under **Resolved**. It reads them when the tab opens, on **Refresh**, and every 15
-seconds while it is open, since the extension has no event stream yet. Each proposal shows every
+resolved ones under **Resolved**. The extension has no event stream yet, so for as long as the app
+runs, whatever the window shows, it reads the status and the proposals every 15 seconds over its one
+connection; while it does not reach the extension it waits twice as long after each failed read, up
+to two minutes, and a copy that cannot connect never asks. Opening the window or a tab reads at once.
+Each proposal shows every
 change in plain words (a rule added, changed or removed, with the rule as it is now; a mode change;
 a pause; agent access on), that it widens access, which is why it is a proposal at all, when it was
 asked and when it expires. Who asked is in two parts kept apart: what the extension verified (the

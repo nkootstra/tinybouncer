@@ -2,15 +2,13 @@ import AppLogic
 import SwiftUI
 
 /// The changes waiting for a person, newest first, each with everything needed to decide it, and
-/// the latest resolved ones below. Read when the tab opens, on Refresh, and every
-/// `ProposalsView.interval` while it is open: the extension has no event stream yet.
+/// the latest resolved ones below. Read when the tab opens, on Refresh, and while the app runs
+/// at the waits `PollingSchedule` gives (`PolicyModel.startWatching`).
 ///
 /// Text a caller chose is shown only as `DetailField` values and the reason, escaped in AppLogic,
 /// set in a monospaced font apart from the app's own words, and never in a button, title or
 /// accessibility label.
 struct ProposalsView: View {
-  static let interval = Duration.seconds(15)
-
   let policy: PolicyModel
 
   var body: some View {
@@ -42,13 +40,7 @@ struct ProposalsView: View {
       content
     }
     .padding(.top, 8)
-    .task {
-      while !Task.isCancelled {
-        await policy.refresh()
-        await policy.refreshProposals()
-        try? await Task.sleep(for: Self.interval)
-      }
-    }
+    .onAppear { policy.lookNow() }
   }
 
   @ViewBuilder private var content: some View {
