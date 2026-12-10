@@ -14,7 +14,7 @@ extension ServiceUnderTest {
   /// The audit log, newest first.
   fileprivate func audit() async throws -> [AuditEntry] {
     guard
-      case .success(.audit(let entries)) = try await send(
+      case .success(.audit(let entries, _)) = try await send(
         .listAudit(AuditQuery(limit: AuditQuery.maximumLimit)), as: .reader)
     else { throw ControlError.undecodableAnswer }
     return entries

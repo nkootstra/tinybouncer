@@ -42,9 +42,11 @@ struct AuditCommand: ClientCommand {
   func run(client: ControlClient, output: Output) async throws(ControlError) -> Int32 {
     let query = AuditQuery(
       since: since?.date(now: Date()), actor: actor, session: session, limit: limit)
-    let entries = try await client.audit(query: query)
+    let (entries, page) = try await client.audit(query: query)
     try output.show(
-      .audit(entries), text: verbose ? AuditText.detail(entries) : AuditText.table(entries))
+      .audit(entries, page: page),
+      text: (verbose ? AuditText.detail(entries) : AuditText.table(entries))
+        + page.note)
     return ExitStatus.success
   }
 }

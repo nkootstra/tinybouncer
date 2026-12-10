@@ -120,11 +120,11 @@ extension ToolDefinition {
       "limit": "At most this many entries, from 1 to 1000; 100 unless given.",
     ]
   ) { arguments, client throws(ControlError) in
-    let entries = try await client.audit(query: arguments.decode(AuditQuery.self))
+    let (entries, page) = try await client.audit(query: arguments.decode(AuditQuery.self))
     return try .answer(
-      ControlResponse.audit(entries),
+      ControlResponse.audit(entries, page: page),
       text: ToolText.list(
         entries, noun: "audit entries", header: ToolText.auditHeader,
-        row: ToolText.row))
+        row: ToolText.row) + page.note)
   }
 }

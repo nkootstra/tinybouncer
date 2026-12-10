@@ -236,6 +236,39 @@ public enum AuditResult: String, Hashable, Sendable, Codable, CaseIterable {
 extension AuditAction: ExtensibleValue {}
 extension AuditResult: ExtensibleValue {}
 
+/// What `listAudit` says about the part of the log its entries come from, under the key
+/// `auditPage` beside them: `{"audit": […], "auditPage": {"unreadable": 2}}`. Left out when it has
+/// nothing to say; a client that does not know the key reads the entries alone. Read tolerantly,
+/// like every answer.
+public struct AuditPage: Hashable, Sendable {
+  /// How many stored entries in the part of the log the answer covers cannot be read: from the
+  /// newest entry to the oldest one in the answer, or to the oldest one kept when no more entries
+  /// pass the query. They are not in the answer and could not be checked against the query, so
+  /// any of them may have passed it. Nil when every one could be read; never 0.
+  public var unreadable: Int?
+
+  public init(unreadable: Int? = nil) {
+    self.unreadable = unreadable
+  }
+}
+
+extension AuditPage: Codable {
+  private enum CodingKeys: String, CodingKey {
+    case unreadable
+  }
+
+  /// Ignores keys it does not know; refuses `null` where a key may be left out, as the schema does.
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    unreadable = try container.decodeUnlessAbsent(Int.self, forKey: .unreadable)
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encodeIfPresent(unreadable, forKey: .unreadable)
+  }
+}
+
 /// Narrows `listAudit` to the entries that pass every criterion that is set, newest first, at
 /// most `limit` of them: 100 unless set, and never more than 1,000. Nothing in it matches what a
 /// client claimed about itself.

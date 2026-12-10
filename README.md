@@ -460,6 +460,11 @@ column, `CLAIMS TO BE`, is the name and version the caller gave for itself, whic
 `--verbose` shows each entry under three headings: `Verified` by the extension, `Observed (best
 effort)`, which a process can hide or fake, and `Claimed`.
 
+A damaged audit log does not take the rules down. Entries that cannot be read are left as they
+are and counted, never skipped silently: `audit` says below the table how many in the part of the
+log it shows cannot be read (`auditPage.unreadable` in `--json`), and `status` shows an `Audit log`
+line saying it is damaged while the rules still apply. New entries are still recorded.
+
 ```sh
 swift run --quiet tinybouncer-demo audit --since 24h
 swift run --quiet tinybouncer-demo audit --verbose

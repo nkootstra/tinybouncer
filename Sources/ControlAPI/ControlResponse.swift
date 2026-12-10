@@ -23,8 +23,9 @@ public enum ControlResponse: Hashable, Sendable {
   case proposal(Proposal)
   /// The answer to `approveProposal` and `rejectProposal`.
   case resolution(ProposalResolution)
-  /// The answer to `listAudit`.
-  case audit([AuditEntry])
+  /// The answer to `listAudit`: the entries, and what `page` says about the part of the log they
+  /// come from, under its own key beside them.
+  case audit([AuditEntry], page: AuditPage = AuditPage())
   /// The answer to `explainVerdict`.
   case explanation(VerdictExplanation)
   /// The answer to `exportRules`.
@@ -41,7 +42,13 @@ extension ControlResponse: Codable {
     case imported = "import"
   }
 
-  /// Ignores keys it does not know; of those it knows, there must be exactly one.
+  /// What an answer may hold beside the key that names its kind.
+  private enum CompanionKeys: String, CodingKey {
+    case auditPage
+  }
+
+  /// Ignores keys it does not know; of those that name a kind of result, there must be exactly
+  /// one.
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     guard container.allKeys.count == 1, let key = container.allKeys.first else {
@@ -60,7 +67,11 @@ extension ControlResponse: Codable {
     case .proposal: self = .proposal(try container.decode(Proposal.self, forKey: key))
     case .resolution:
       self = .resolution(try container.decode(ProposalResolution.self, forKey: key))
-    case .audit: self = .audit(try container.decode([AuditEntry].self, forKey: key))
+    case .audit:
+      let page = try decoder.container(keyedBy: CompanionKeys.self)
+        .decodeUnlessAbsent(AuditPage.self, forKey: .auditPage)
+      self = .audit(
+        try container.decode([AuditEntry].self, forKey: key), page: page ?? AuditPage())
     case .explanation:
       self = .explanation(try container.decode(VerdictExplanation.self, forKey: key))
     case .export: self = .export(try container.decode(RulesExport.self, forKey: key))
@@ -80,7 +91,12 @@ extension ControlResponse: Codable {
     case .proposals(let proposals): try container.encode(proposals, forKey: .proposals)
     case .proposal(let proposal): try container.encode(proposal, forKey: .proposal)
     case .resolution(let resolution): try container.encode(resolution, forKey: .resolution)
-    case .audit(let entries): try container.encode(entries, forKey: .audit)
+    case .audit(let entries, let page):
+      try container.encode(entries, forKey: .audit)
+      if page != AuditPage() {
+        var companions = encoder.container(keyedBy: CompanionKeys.self)
+        try companions.encode(page, forKey: .auditPage)
+      }
     case .explanation(let explanation): try container.encode(explanation, forKey: .explanation)
     case .export(let export): try container.encode(export, forKey: .export)
     case .imported(let outcome): try container.encode(outcome, forKey: .imported)
@@ -104,6 +120,9 @@ public struct FirewallStatus: Hashable, Sendable, Codable {
   /// Whether the MCP server may use the Control API; `off` while `storeIssue` is set. Left out by
   /// a service older than the switch.
   public var agentAccess: Open<AgentAccess>?
+  /// What is wrong with the audit log while the rest of the saved policy was read and is in force;
+  /// left out when nothing is.
+  public var auditIssue: Open<AuditIssue>?
   /// The Control API version the service speaks.
   public let apiVersion: Int
   /// The Tiny Bouncer release, such as `0.1.0`.
@@ -116,6 +135,7 @@ public struct FirewallStatus: Hashable, Sendable, Codable {
     extensionHealth: ExtensionHealth,
     storeIssue: StoreIssue? = nil,
     agentAccess: AgentAccess? = nil,
+    auditIssue: AuditIssue? = nil,
     productVersion: String
   ) {
     self.filter = .known(filter)
@@ -124,6 +144,7 @@ public struct FirewallStatus: Hashable, Sendable, Codable {
     self.extensionHealth = .known(extensionHealth)
     self.storeIssue = storeIssue.map(Open.known)
     self.agentAccess = agentAccess.map(Open.known)
+    self.auditIssue = auditIssue.map(Open.known)
     self.apiVersion = ControlAPI.apiVersion
     self.productVersion = productVersion
   }
@@ -140,11 +161,12 @@ public enum ExtensionHealth: String, Hashable, Sendable, Codable, CaseIterable {
 
 extension FirewallStatus {
   private enum CodingKeys: String, CodingKey {
-    case filter, mode, activeProfile, extensionHealth, storeIssue, agentAccess, apiVersion
-    case productVersion
+    case filter, mode, activeProfile, extensionHealth, storeIssue, agentAccess, auditIssue
+    case apiVersion, productVersion
   }
 
-  /// Ignores keys it does not know; refuses `null` for `storeIssue` and `agentAccess`, as the
+  /// Ignores keys it does not know; refuses `null` for `storeIssue`, `agentAccess` and
+  /// `auditIssue`, as the
   /// schema does, where a service with nothing to report leaves the key out.
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -154,6 +176,7 @@ extension FirewallStatus {
     extensionHealth = try container.decode(Open<ExtensionHealth>.self, forKey: .extensionHealth)
     storeIssue = try container.decodeUnlessAbsent(Open<StoreIssue>.self, forKey: .storeIssue)
     agentAccess = try container.decodeUnlessAbsent(Open<AgentAccess>.self, forKey: .agentAccess)
+    auditIssue = try container.decodeUnlessAbsent(Open<AuditIssue>.self, forKey: .auditIssue)
     apiVersion = try container.decode(Int.self, forKey: .apiVersion)
     productVersion = try container.decode(String.self, forKey: .productVersion)
   }
@@ -168,6 +191,14 @@ public enum StoreIssue: String, Hashable, Sendable, Codable, CaseIterable {
   case newer
   /// It is damaged, or holds something this release cannot read.
   case unreadable
+}
+
+/// What is wrong with the audit log of a service whose rules, proposals and settings were read
+/// and are in force. Nothing is deleted or rewritten for it. A newer service may add values.
+public enum AuditIssue: String, Hashable, Sendable, Codable, CaseIterable {
+  /// Some entries cannot be read. The service keeps recording new ones, and `listAudit` counts
+  /// those it meets in its answer's `auditPage.unreadable`.
+  case unreadableEntries
 }
 
 /// Which release of Tiny Bouncer and of the Control API the service is.

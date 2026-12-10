@@ -34,7 +34,7 @@ private func entries(of service: ServiceUnderTest, limit: Int = AuditQuery.maxim
   async throws -> [AuditEntry]
 {
   guard
-    case .success(.audit(let entries)) = try await service.send(
+    case .success(.audit(let entries, _)) = try await service.send(
       .listAudit(AuditQuery(limit: limit)), as: .reader)
   else { throw ControlError.undecodableAnswer }
   return entries
@@ -318,7 +318,7 @@ func everyWriteOutcomeIsRecordedOnce(claim: ClaimedClient?) async throws {
   let newestFirst = Array(ids.reversed())
   func list(_ query: AuditQuery) async throws -> Result<[UUID], ControlError> {
     try await service.send(.listAudit(query), as: .reader).map {
-      guard case .audit(let entries) = $0 else { return [] }
+      guard case .audit(let entries, _) = $0 else { return [] }
       return entries.map(\.id)
     }
   }
@@ -370,7 +370,7 @@ func everyWriteOutcomeIsRecordedOnce(claim: ClaimedClient?) async throws {
   }
   func count(by actor: String) async throws -> Int {
     guard
-      case .success(.audit(let entries)) = try await service.send(
+      case .success(.audit(let entries, _)) = try await service.send(
         .listAudit(AuditQuery(actor: actor)), as: .reader)
     else { return -1 }
     return entries.count

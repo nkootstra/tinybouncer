@@ -362,7 +362,7 @@ func fakeServesWritesForEachCaller(caller: CallerKind) async throws {
   }
 
   // Every change made or filed above is in the audit log, newest first, under the caller's name.
-  let audit = try await client.audit()
+  let audit = try await client.audit().entries
   #expect(
     audit.map(\.id)
       == [
@@ -376,7 +376,7 @@ func fakeServesWritesForEachCaller(caller: CallerKind) async throws {
   #expect(identity.observed?.launchedBy?.isEmpty == false)
   #expect(audit.allSatisfy { $0.actor.identity == identity })
   #expect(audit.allSatisfy { $0.actor.claimedClient == nil })
-  #expect(try await client.audit(query: AuditQuery(session: identity.session)) == audit)
+  #expect(try await client.audit(query: AuditQuery(session: identity.session)).entries == audit)
 }
 
 /// Each client of the fake is a connection of its own: its writes carry a session no other
@@ -389,10 +389,10 @@ func fakeServesWritesForEachCaller(caller: CallerKind) async throws {
   deny.action = .deny
   deny.remote = .host("first.example.com")
   _ = try await first.addRule(NewRule(definition: deny))
-  let firstEntry = try #require(try await first.audit().first)
+  let firstEntry = try #require(try await first.audit().entries.first)
   deny.remote = .host("second.example.com")
   _ = try await second.addRule(NewRule(definition: deny))
-  let secondEntry = try #require(try await second.audit().first)
+  let secondEntry = try #require(try await second.audit().entries.first)
   #expect(firstEntry.actor.identity.session != secondEntry.actor.identity.session)
   #expect(firstEntry.actor.identity.name == "mcp")
   #expect(firstEntry.actor.claimedClient == ClaimedClient(name: "Example Agent", version: "2.0"))

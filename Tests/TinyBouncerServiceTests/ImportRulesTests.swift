@@ -42,7 +42,7 @@ private func existing(
 
 private func audit(of service: ServiceUnderTest) async throws -> [AuditEntry] {
   guard
-    case .success(.audit(let entries)) = try await service.send(
+    case .success(.audit(let entries, _)) = try await service.send(
       .listAudit(AuditQuery()), as: .reader)
   else { throw ControlError.undecodableAnswer }
   return entries

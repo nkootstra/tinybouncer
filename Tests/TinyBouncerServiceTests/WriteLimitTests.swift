@@ -36,7 +36,7 @@ private func isRateLimited(_ result: Result<ControlResponse, ControlError>) -> B
 
 private func auditEntries(of service: ServiceUnderTest) async throws -> [AuditEntry] {
   guard
-    case .success(.audit(let entries)) = try await service.send(
+    case .success(.audit(let entries, _)) = try await service.send(
       .listAudit(AuditQuery(limit: AuditQuery.maximumLimit)), as: .reader)
   else { throw ControlError.undecodableAnswer }
   return entries
