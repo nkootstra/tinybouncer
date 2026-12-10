@@ -14,8 +14,10 @@ less than its sender meant.
 - An unknown field, or an unknown value in a known field, is `invalidRequest`. So is an explicit
   `null` for a field that may be left out, such as `query` or a criterion in it: leaving the field
   out is the only way to say it is not set. A `listProposals` query names only statuses this
-  version knows. A `listAudit` query names only `since`, `actor`, `session` and `limit`, and a
-  limit outside 1 to 1,000 is `invalidRequest`.
+  version knows. A `listAudit` query names only `since`, `actor`, `session`, `limit` and
+  `before`, and a limit outside 1 to 1,000 is `invalidRequest`. `before` is optional, so a request
+  from a client that does not page reads as it did; one naming an entry the log does not hold,
+  never or no longer, is `notFound`.
 - The envelope's optional `client` names only `name` and `version`, each at most 100 Unicode
   scalars. An unknown key, a `null` or a missing field is `invalidRequest`, and so is a longer
   value: this one is checked with the envelope, before the caller's role, unlike the caps on
@@ -129,10 +131,13 @@ A client reads an answer from a newer service as far as it can.
   shows it as `not reported`, never as on (`humanOutputForOtherForms` in `CLITests.swift`).
 - Call names in `getCapabilities` that the client does not know are skipped.
 - The answer to `listAudit` is `{"audit": […]}` and, when the service has something to say about
-  that part of the log, `"auditPage": {…}` beside it, such as `"unreadable": 2` for entries it
-  cannot read. `auditPage` names no kind of answer, so a client that does not know it still finds
-  exactly one kind, `audit`, and reads the entries; `auditPage` itself is read tolerantly, and a
-  `null` there is refused as anywhere a key may be left out.
+  that part of the log, `"auditPage": {…}` beside it: `nextBefore`, the entry id to send as
+  `before` to read older entries, there only when older entries may pass the query, and
+  `unreadable`, how many entries in that part cannot be read. A cursor is an entry id rather than
+  a position, so it does not move as entries are added or dropped and says nothing of how many
+  there are. `auditPage` names no kind of answer, so a client that does not know it still finds
+  exactly one kind, `audit`, and reads the entries, the newest page; `auditPage` itself is read
+  tolerantly, and a `null` there is refused as anywhere a key may be left out.
 - A client reads the error of an envelope before it checks the envelope's version, so a newer
   service's `unsupportedVersion` refusal is reported as such. Any other answer for another version
   is `unsupportedVersion` naming that version as the one the service supports.

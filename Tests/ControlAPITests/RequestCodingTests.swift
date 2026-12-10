@@ -26,6 +26,9 @@ private func spelling(_ request: ControlRequest) throws -> String {
     try spelling(.listAudit(AuditQuery(session: ruleID)))
       == #"{"call":"listAudit","query":{"session":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B"}}"#)
   #expect(
+    try spelling(.listAudit(AuditQuery(before: ruleID)))
+      == #"{"call":"listAudit","query":{"before":"6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B"}}"#)
+  #expect(
     try JSONDecoder().decode(ControlRequest.self, from: Data(#"{"call":"listAudit"}"#.utf8))
       == .listAudit(AuditQuery()))
 }
@@ -37,6 +40,8 @@ private func spelling(_ request: ControlRequest) throws -> String {
   #"{"call":"listAudit","query":{"session":"cli"}}"#,
   #"{"call":"listAudit","query":{"session":null}}"#,
   #"{"call":"listAudit","query":{"limit":"10"}}"#, #"{"call":"listAudit","actor":"cli"}"#,
+  #"{"call":"listAudit","query":{"before":null}}"#,
+  #"{"call":"listAudit","query":{"before":42}}"#,
 ])
 func listAuditRefusesWhatItDoesNotKnow(json: String) {
   #expect(throws: DecodingError.self) {

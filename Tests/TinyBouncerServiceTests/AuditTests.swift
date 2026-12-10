@@ -346,6 +346,56 @@ func everyWriteOutcomeIsRecordedOnce(claim: ClaimedClient?) async throws {
   }
 }
 
+/// A reader walks back through the log a page at a time: each page but the last names the entry to
+/// read on from, the pages hold every entry once, with or without a criterion, and an entry the
+/// log does not hold is `notFound`.
+@Test func auditPagesWalkBackThroughTheLog() async throws {
+  let service = ServiceUnderTest()
+  var ids: [UUID] = []
+  for number in 1...150 {
+    let caller = number.isMultiple(of: 3) ? agent : person
+    // Spread out, so the agent's writes stay under the write limit.
+    service.clock.advance(by: 3)
+    guard
+      case .success(.change(let outcome)) = try await service.send(
+        .addRule(newRule(.deny, number: number)), as: caller),
+      let id = outcome.auditID
+    else {
+      Issue.record("Rule \(number) was not added")
+      return
+    }
+    ids.append(id)
+  }
+  for (actor, expected) in [
+    (nil, Array(ids.reversed())),
+    ("example-agent", ids.indices.reversed().filter { ($0 + 1).isMultiple(of: 3) }.map { ids[$0] }),
+  ] {
+    var query = AuditQuery(actor: actor, limit: 40)
+    var walked: [UUID] = []
+    var pages = 0
+    while true {
+      guard
+        case .success(.audit(let entries, let page)) = try await service.send(
+          .listAudit(query), as: .reader)
+      else {
+        Issue.record("listAudit failed")
+        return
+      }
+      pages += 1
+      walked += entries.map(\.id)
+      #expect(page.unreadable == nil)
+      guard let next = page.nextBefore else { break }
+      #expect(next == entries.last?.id)
+      query.before = next
+    }
+    #expect(walked == expected)
+    #expect(pages == (expected.count + 39) / 40)
+  }
+  #expect(
+    try await service.send(.listAudit(AuditQuery(before: TestIDs.id(9999))), as: .reader)
+      == .failure(.notFound))
+}
+
 /// The in-memory store keeps the newest 10,000 entries: the one after that pushes out the oldest,
 /// and only it, and the service lists what the store keeps.
 @Test func theAuditLogDropsTheOldestPastItsCap() async throws {
