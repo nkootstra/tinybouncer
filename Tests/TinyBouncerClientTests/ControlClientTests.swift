@@ -169,7 +169,8 @@ func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
   #expect(try await second.rules(query: RuleQuery()) == rules)
 }
 
-/// The shipping executables' client: until the real extension transport exists, nothing answers.
+/// The shipping executables' client in the test runner, which is not a tool the app embeds:
+/// nothing answers, and nothing is sent to an extension running on the machine.
 @Test func systemClientIsUnavailable() async {
   let client = ControlClient.system()
   await #expect(throws: ControlError.unavailable) { try await client.status() }

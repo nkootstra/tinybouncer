@@ -19,7 +19,9 @@ tables are planned.
 - TinyBouncerService: `PolicyService`, request bytes to response bytes over in-memory state, with
   the write gate. Clock, ids and session are arguments. No OS networking or XPC; builds on Linux.
 - TinyBouncerClient: `ControlClient` shared by the CLI and MCP server. `ControlClient.system()`
-  fails with `unavailable` until the extension exists. Does not depend on TinyBouncerService.
+  reaches the extension over XPC only from the team-signed tools the app embeds, and only for
+  `getVersion` (`SystemEndpoint`); any other build or call gets `unavailable`, so tests never
+  connect. Does not depend on TinyBouncerService.
 - FakeExtension: a `PolicyService` in-process with the fictional `PolicyState.demo`. Only the tests
   and `tinybouncer-demo` use it.
 - UntrustedText: `TerminalText`, which escapes and caps attacker-controlled text. Stdlib only.
@@ -110,7 +112,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - Audit log, caller identity, claims: `ControlAPI/Audit.swift`, `CallerIdentity.swift`,
   `TinyBouncerService/PolicyState.swift` → `TinyBouncerServiceTests/AuditTests.swift`,
   `ClaimedClientTests.swift`
-- Clients, the fake's callers: `TinyBouncerClient`, `FakeExtension` → `TinyBouncerClientTests`
+- Clients, the fake's callers: `TinyBouncerClient`, `FakeExtension` → `TinyBouncerClientTests`;
+  which build connects to the extension and which calls it sends: `SystemEndpoint.swift` →
+  `SystemEndpointTests.swift`
 - CLI commands, output formats, exit codes (`ExitStatus.swift`): `TinyBouncerCLI` →
   `TinyBouncerCLITests`
 - README `sh` blocks: `TinyBouncerCLITests/ReadmeTests.swift` runs each line: `tinybouncer-demo`

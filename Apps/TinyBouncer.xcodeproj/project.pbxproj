@@ -30,7 +30,6 @@
 		7B1D00000000000000000165 /* TinyBouncerService in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000606 /* TinyBouncerService */; };
 		7B1D00000000000000000166 /* TinyBouncerClient in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000607 /* TinyBouncerClient */; };
 		7B1D00000000000000000167 /* ControlAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000608 /* ControlAPI */; };
-		7B1D00000000000000000173 /* TinyBouncerClient in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000614 /* TinyBouncerClient */; };
 		7B1D00000000000000000137 /* TinyBouncerTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000060 /* TinyBouncerTool.swift */; };
 		7B1D00000000000000000138 /* TinyBouncerMCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000061 /* TinyBouncerMCPServer.swift */; };
 		7B1D00000000000000000151 /* tinybouncer in Embed Command-Line Tools */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000012 /* tinybouncer */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
@@ -40,6 +39,7 @@
 		7B1D00000000000000000170 /* TinyBouncerMCP in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000611 /* TinyBouncerMCP */; };
 		7B1D00000000000000000171 /* TinyBouncerClient in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000612 /* TinyBouncerClient */; };
 		7B1D00000000000000000172 /* TinyBouncerMCP in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000613 /* TinyBouncerMCP */; };
+		7B1D00000000000000000173 /* TinyBouncerClient in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000614 /* TinyBouncerClient */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -635,11 +635,6 @@
 			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
 			productName = ControlAPI;
 		};
-		7B1D00000000000000000614 /* TinyBouncerClient */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
-			productName = TinyBouncerClient;
-		};
 		7B1D00000000000000000609 /* TinyBouncerCLI */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
@@ -664,6 +659,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
 			productName = TinyBouncerMCP;
+		};
+		7B1D00000000000000000614 /* TinyBouncerClient */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
+			productName = TinyBouncerClient;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

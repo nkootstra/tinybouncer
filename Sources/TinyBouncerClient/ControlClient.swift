@@ -22,10 +22,16 @@ public struct ControlClient: Sendable {
     self.claimedClient = claimedClient
   }
 
-  /// A client of the system extension, the one the shipping executables use. Every call fails
-  /// with `ControlError.unavailable` until the transport to the extension exists.
+  /// A client of the system extension, the one the shipping executables use. Only the tools the
+  /// app embeds reach it, over XPC, and only for `getVersion` (`SystemEndpoint`); every other
+  /// call, and every call from any other build, fails with `ControlError.unavailable`.
   public static func system() -> ControlClient {
-    ControlClient(transport: UnavailableTransport())
+    #if os(macOS)
+      if let transport = SystemEndpoint.transportForThisProcess() {
+        return ControlClient(transport: transport)
+      }
+    #endif
+    return ControlClient(transport: UnavailableTransport())
   }
 
   public func status() async throws(ControlError) -> FirewallStatus {
