@@ -89,6 +89,8 @@ public struct UninstallFlow: Equatable, Sendable {
 public enum ExtensionRequestFailure: Equatable, Sendable {
   /// `OSSystemExtensionErrorExtensionNotFound`.
   case notFound
+  /// `OSSystemExtensionErrorUnsupportedParentBundleLocation`: the app is not in /Applications.
+  case unsupportedLocation
   case other(description: String)
 
   /// The value of `OSSystemExtensionErrorDomain`.
@@ -97,6 +99,7 @@ public enum ExtensionRequestFailure: Equatable, Sendable {
   public init(domain: String, code: Int, description: String) {
     self =
       switch (domain, code) {
+      case (Self.domain, 3): .unsupportedLocation
       case (Self.domain, 4): .notFound
       default: .other(description: description)
       }
