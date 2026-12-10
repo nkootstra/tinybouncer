@@ -9,11 +9,11 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
 > Tiny Bouncer is in early development and does not enforce rules yet. What exists is the rule
 > engine, the Control API, a command-line tool, an MCP server, and a development build of the
 > system extension that drops one test hostname and serves the Control API from its policy
-> database (see [Run the development build](#run-the-development-build)). The extension can decide
-> each connection from the rules, but by default only logs what they would do, and nothing feeds it
-> the saved rules yet, so no rule is enforced. Only the `tinybouncer` and `tinybouncer-mcp` the
-> development app embeds reach it; one built from this repository reports that the extension is
-> not running. `tinybouncer-demo` runs the same
+> database (see [Run the development build](#run-the-development-build)). The extension decides
+> each connection from the saved rules, but by default only logs what they would do, so no rule is
+> enforced. Only the `tinybouncer` and `tinybouncer-mcp` the development app embeds reach it; one
+> built from this repository reports that the extension is not running. `tinybouncer-demo` runs the
+> same
 > commands against an in-process fake of the extension that serves a fixed, fictional demo policy.
 
 ## Design rules
@@ -130,9 +130,11 @@ that drops connections to `example.com` and its subdomains and allows everything
 enforces no rules. At start it opens the policy store and serves the whole Control API from it
 (see [The policy store at start](#the-policy-store-at-start)), over XPC, to the app and to the
 `tinybouncer` tool and MCP server the app embeds, signed by the same team (see [The Control API
-over XPC](#the-control-api-over-xpc)). It decides each connection from the rules the policy
-service publishes to it, and nothing publishes any yet, so every connection is logged with
-`reason=noPolicy` (see [What the rules decide](#what-the-rules-decide)). It exists to prove
+over XPC](#the-control-api-over-xpc)). It decides each connection from the saved rules, which the
+policy service publishes to it at start and after each change, and by default only logs the
+result. A new store starts in `alert` mode with no rules, so until rules are added every
+connection is logged with `policy=ask reason=ask`; a store that cannot be read gives
+`reason=storeUnavailable` (see [What the rules decide](#what-the-rules-decide)). It exists to prove
 signing, activation, filtering and removal on a real Mac, and to show whether the extension can
 tell which code opens each connection
 (see [Watch the log](#watch-the-log)); that never changes what it allows or drops.
@@ -209,7 +211,7 @@ A connection whose code was found looks like this (`lookup=cached` when an earli
 the same process answered it; those lines are at debug level, so use `--level debug` to see them):
 
 ```text
-verdict=allow proto=tcp dir=out port=443 hostname=yes code=apple/com.apple.Safari anchor=platform lookup=1.204ms path=dynamic dynamic=guest:0.410ms,validity:0.598ms,info:0.151ms,anchor:0.045ms pid=812 place=system exe=Safari policy=none rule=none reason=noPolicy stage=shadow host=<private> remote=<private>
+verdict=allow proto=tcp dir=out port=443 hostname=yes code=apple/com.apple.Safari anchor=platform lookup=1.204ms path=dynamic dynamic=guest:0.410ms,validity:0.598ms,info:0.151ms,anchor:0.045ms pid=812 place=system exe=Safari policy=ask rule=none reason=ask stage=shadow host=<private> remote=<private>
 ```
 
 The lookup first reads the signature the kernel loaded with the code (`dynamic`), which needs no
@@ -231,7 +233,7 @@ returned it and the executable's whole path as private (`file=`):
 
 ```text
 Identity lookup failed: lookupFailed(100001) path=disk dynamic=guest:0.310ms,validity:0.902ms fallbackStep=validity fallbackStatus=-67065 disk=guest:1.210ms step=guest status=100001 pid=4242 place=home exe=tool; later ones are logged at info level
-verdict=allow proto=tcp dir=out port=443 hostname=yes identity=lookupFailed(100001) lookup=2.520ms path=disk dynamic=guest:0.310ms,validity:0.902ms fallbackStep=validity fallbackStatus=-67065 disk=guest:1.210ms step=guest status=100001 pid=4242 place=home exe=tool policy=none rule=none reason=noPolicy stage=shadow host=<private> remote=<private> file=<private>
+verdict=allow proto=tcp dir=out port=443 hostname=yes identity=lookupFailed(100001) lookup=2.520ms path=disk dynamic=guest:0.310ms,validity:0.902ms fallbackStep=validity fallbackStatus=-67065 disk=guest:1.210ms step=guest status=100001 pid=4242 place=home exe=tool policy=ask rule=none reason=ask stage=shadow host=<private> remote=<private> file=<private>
 ```
 
 `pathError=` instead of `place=` means the path could not be read either, with its `errno`.
@@ -250,23 +252,23 @@ described above, and the rules' verdict is only logged. With `TINYBOUNCER_ENFORC
 in `Apps/Config/Extension.xcconfig` the stage is `enforce`: the development filter no longer drops
 `example.com`, and a connection a deny rule matches is dropped instead.
 
-Even when enforcing, only a deny rule drops a connection. Everything else is allowed and logged
-with its reason: `allowRule`, `ask` (nobody can be asked yet), `modeAllow`, `modeDeny` (the mode
-would deny it; a mode can be tightened without a person's approval, so it does not drop
-connections yet), `filterOff` and `filterPaused`, `noPolicy` (no rules published yet),
+Even when enforcing, only a deny rule drops a connection. Everything else is allowed and logged with
+its reason: `allowRule`, `ask` (nobody can be asked yet), `modeAllow`, `modeDeny` (the mode would
+deny it; a mode can be tightened without a person's approval, so it does not drop connections yet),
+`filterOff` and `filterPaused`, `noPolicy` (the service has not published yet, just after start),
 `storeUnavailable` (the policy service cannot read its store, logged once as an error),
-`notDecidable` (no direction, or a protocol other than TCP, UDP and ICMP) and `noIdentityInTime`
-(a rule names a program and the connection's program was not known in time). While enforcing, a
-connection from a program the extension has not looked up yet is held until the lookup answers
-when a rule names a program, for at most 250 milliseconds, and then allowed with
-`noIdentityInTime`; so is one whose lookup is dropped because 64 are waiting, or that would be the
-257th held. While shadowing nothing is held. When the lookup fails in a way that may pass (the
-process exited, its executable could not be read, or the system returned an error) and a rule
-names a program, the connection is allowed with `lookupFailed`. A program whose signature does not
-hold is matched only by rules for any program, so a rule that names a program, deny or allow, does
-not apply to it; unsigned code is matched by its path. The rules see the hostname the system
-gives and the addresses; no packet is read, so a connection opened by address is matched by its
-address only. A shadow line looks like this:
+`notDecidable` (no direction, or a protocol other than TCP, UDP and ICMP) and `noIdentityInTime` (a
+rule names a program and the connection's program was not known in time). While enforcing, a
+connection from a program the extension has not looked up yet is held until the lookup answers when
+a rule names a program, for at most 250 milliseconds, and then allowed with `noIdentityInTime`; so
+is one whose lookup is dropped because 64 are waiting, or that would be the 257th held. While
+shadowing nothing is held. When the lookup fails in a way that may pass (the process exited, its
+executable could not be read, or the system returned an error) and a rule names a program, the
+connection is allowed with `lookupFailed`. A program whose signature does not hold is matched only
+by rules for any program, so a rule that names a program, deny or allow, does not apply to it;
+unsigned code is matched by its path. The rules see the hostname the system gives and the addresses;
+no packet is read, so a connection opened by address is matched by its address only. A shadow line
+looks like this:
 
 ```text
 verdict=allow proto=tcp dir=out port=443 hostname=yes code=apple/com.apple.Safari anchor=platform lookup=cached policy=deny rule=6F0C6E2A-0B1D-4B8E-9C11-000000000042 reason=denyRule stage=shadow host=<private> remote=<private>
@@ -286,8 +288,9 @@ tab; installing, keeping and removing the filter work the same either way.
 
 Once at start, off the path connections take, the extension opens the policy database in its own
 sandbox container, loads it and logs four lines, category `store`, then makes the policy service
-over the same file and logs one more, category `service`; nothing is enforced from it yet. They
-show whether a root, sandboxed process can keep the store there, and what the service serves:
+over the same file and logs one more, category `service`; the filter decides each connection from
+its rules, logging the result only by default (see [What the rules decide](#what-the-rules-decide)).
+They show whether a root, sandboxed process can keep the store there, and what the service serves:
 
 ```text
 Policy store place=container home=root resolved=yes created=yes euid=0
