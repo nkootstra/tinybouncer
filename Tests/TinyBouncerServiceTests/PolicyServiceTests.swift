@@ -105,6 +105,30 @@ func hostileRequestsGetAnErrorEnvelope(json: String, expected: ControlError) asy
   #expect(try await send(Data(json.utf8)) == .failure(expected))
 }
 
+/// A rule naming code no process can have would match nothing, so a request that carries one is
+/// refused like any malformed request, whether it adds a rule, replaces a definition, imports a
+/// rules file or describes a connection to explain.
+@Test(arguments: [
+  ControlRequest.addRule(NewRule(definition: sampleDefinition(action: .deny))),
+  .updateRule(
+    id: UUID(), ifRevision: 1, set: RuleUpdate(definition: sampleDefinition(action: .allow))),
+  .importRules(RulesFile(rules: [RulesFile.Entry(definition: sampleDefinition(action: .deny))])),
+  .explainVerdict(
+    connection: DescribedConnection(
+      codeID: CodeID("ABCDE12345/com.example.app")!, hostname: "example.com", port: 443)),
+])
+func aRequestNamingCodeInNoKnownFormIsRefused(request: ControlRequest) async throws {
+  let encoder = JSONEncoder()
+  encoder.outputFormatting = .withoutEscapingSlashes
+  let valid = String(decoding: try encoder.encode(RequestEnvelope(request)), as: UTF8.self)
+  #expect(try await send(Data(valid.utf8), as: .admin) != .failure(notAnEnvelope))
+  for codeID in ["cdhash/0123456789ABCDEF0123456789ABCDEF01234567", "TEAMID/com.example.app"] {
+    let edited = valid.replacingOccurrences(of: "ABCDE12345/com.example.app", with: codeID)
+    #expect(edited != valid)
+    #expect(try await send(Data(edited.utf8), as: .admin) == .failure(notAnEnvelope))
+  }
+}
+
 /// Padding a valid request with whitespace shows that the size alone decides the refusal.
 @Test func requestsAboveTheSizeCapAreRefusedUnread() async throws {
   let request = Data(#"{"apiVersion":1,"request":{"call":"getVersion"}}"#.utf8)

@@ -13,7 +13,8 @@ private func id(_ number: Int) -> UUID {
 
 private func definition(_ action: RuleAction, host: String) -> RuleDefinition {
   RuleDefinition(
-    process: .codeID("ABCDE12345/com.example.app"), owner: .me, remote: .host(DNSName(host)),
+    process: .codeID(CodeID("ABCDE12345/com.example.app")!), owner: .me,
+    remote: .host(DNSName(host)),
     ports: .only([PortRange(443)]), protocol: .tcp, direction: .outgoing, action: action,
     priority: .normal)
 }
@@ -222,6 +223,20 @@ private let tamperings: [(String, String, UUID)] = [
   (
     "UPDATE rules SET record = replace(record, '\"direction\"', '\"later\":1,\"direction\"') "
       + "WHERE id = '\(id(1).uuidString)'", "rules", id(1)
+  ),
+  // A code ID in no known form: the rule would match nothing, so skipping it or keeping it are
+  // both wrong.
+  (
+    "UPDATE rules SET record = replace(record, 'ABCDE12345', 'TEAMID') "
+      + "WHERE id = '\(id(1).uuidString)'", "rules", id(1)
+  ),
+  (
+    "UPDATE rules SET record = replace(record, 'ABCDE12345', 'abcde12345') "
+      + "WHERE id = '\(id(3).uuidString)'", "rules", id(3)
+  ),
+  (
+    "UPDATE proposals SET record = replace(record, 'ABCDE12345', 'TEAMID') "
+      + "WHERE id = '\(id(11).uuidString)'", "proposals", id(11)
   ),
   (
     "UPDATE proposals SET record = replace(record, '\"removeRule\"', '\"renameRule\"') "

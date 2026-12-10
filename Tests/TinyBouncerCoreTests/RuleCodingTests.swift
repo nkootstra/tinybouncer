@@ -32,7 +32,7 @@ private func decode<Value: Decodable>(_ type: Value.Type, _ json: String) throws
   let rule = Rule(
     id: try #require(UUID(uuidString: "6F1C2B9E-3D4A-4E5F-8A7B-0C1D2E3F4A5B")),
     definition: RuleDefinition(
-      process: .codeID("ABCDE12345/com.example.browser"),
+      process: .codeID(CodeID("ABCDE12345/com.example.browser")!),
       via: .path("/usr/libexec/example-helper"),
       owner: .me,
       remote: .ip(try #require(IPRange("2001:db8::/32"))),
@@ -155,6 +155,14 @@ func ruleLoadedWithFractionalSecondsSurvivesARoundTrip(original: String, replace
   #"{"lifetime":{"until":"next week"}}"#,
   #"{"process":"none"}"#,
   #"{"process":{"codeID":"A/b","path":"/bin/x"}}"#,
+  // A code ID no process can have would make the rule match nothing.
+  #"{"process":{"codeID":"TEAMID/com.example.app"}}"#,
+  #"{"process":{"codeID":"abcde12345/com.example.app"}}"#,
+  #"{"process":{"codeID":"cdhash/0123456789ABCDEF0123456789ABCDEF01234567"}}"#,
+  #"{"process":{"codeID":"ABCDE12345/com example"}}"#,
+  #"{"process":{"codeID":"com.example.app"}}"#,
+  #"{"process":{"codeID":""}}"#,
+  #"{"process":{"codeID":7}}"#,
   #"{"remote":{"cidr":"10.0.0.0/8"}}"#,
   #"{"remote":{"ip":"10.0.0.0/33"}}"#,
   #"{"ports":[]}"#,

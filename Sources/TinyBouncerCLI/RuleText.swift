@@ -116,7 +116,7 @@ enum RuleText {
   private static func name(of process: ProcessMatch) -> String {
     switch process {
     case .any: "any"
-    case .codeID(let codeID): codeID
+    case .codeID(let codeID): codeID.text
     case .path(let path): path
     }
   }

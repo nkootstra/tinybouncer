@@ -469,7 +469,10 @@ rule, when, or for which profile: the Mac that imports it decides that. The form
 A file is read strictly: a key or value this release does not know, another `format` or a newer
 `formatVersion` refuses the whole file, naming where, such as `rules[1].definition.remote`. No
 rule is skipped, since skipping a deny rule would let its traffic through. A file holds at most
-10,000 rules, and the firewall keeps no more than that: adding one more is refused. See [docs/compatibility.md](docs/compatibility.md#rules-files).
+10,000 rules, and the firewall keeps no more than that: adding one more is refused. A `codeID` is
+`<team id>/<signing id>` with a ten-character team id, `apple/<signing id>` or `cdhash/` and 40
+lowercase hexadecimal digits; any other spelling, a lowercase team id or uppercase hex included,
+is refused rather than corrected. See [docs/compatibility.md](docs/compatibility.md#rules-files).
 
 `tinybouncer rules export` writes the rules as such a file, sorted so the same rules give the same
 file. A rule of one profile, or one that lasts until an app quits or the user logs out, cannot be

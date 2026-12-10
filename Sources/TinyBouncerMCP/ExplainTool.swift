@@ -20,7 +20,8 @@ extension ToolDefinition {
       """,
     annotations: .readOnly,
     parameters: [
-      "codeID": "The app's code-signing identity, such as EXAMPLE123/com.example.app.",
+      "codeID": "The app's code ID: EXAMPLE123/com.example.app, apple/com.apple.Safari, or "
+        + "cdhash/ and 40 lowercase hexadecimal digits.",
       "path": "The app's executable path.",
       "hostname": "The hostname the app connects to; give it, address, or both.",
       "address": "The IP address of the far end; give it, hostname, or both.",

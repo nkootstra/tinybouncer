@@ -13,7 +13,7 @@ extension PolicyState {
       Rule(
         id: UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000001")!,
         definition: RuleDefinition(
-          process: .codeID("EXAMPLE123/com.example.browser"), owner: .me, remote: .any,
+          process: .codeID(CodeID("EXAMPLE123/com.example.browser")!), owner: .me, remote: .any,
           ports: .only([PortRange(80), PortRange(443)]), protocol: .tcp, direction: .outgoing,
           action: .allow, priority: .normal),
         lifetime: .forever, enabled: true, origin: .user, notes: "Web browsing",
@@ -28,7 +28,7 @@ extension PolicyState {
       Rule(
         id: UUID(uuidString: "6F0C6E2A-0B1D-4B8E-9C11-000000000003")!,
         definition: RuleDefinition(
-          process: .codeID("EXAMPLE123/com.example.app"), owner: .me,
+          process: .codeID(CodeID("EXAMPLE123/com.example.app")!), owner: .me,
           remote: .ip(IPRange("192.0.2.0/24")!), ports: .only([PortRange(8443)]), protocol: .tcp,
           direction: .outgoing, action: .allow, priority: .normal),
         lifetime: .forever, profile: "Work", enabled: true, origin: .alert, createdBy: "demo",

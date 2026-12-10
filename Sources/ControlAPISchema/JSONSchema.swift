@@ -60,6 +60,14 @@ struct JSONSchema: Sendable {
     return schema
   }
 
+  /// A string the ECMA-262 regular expression `pattern` matches. JSON Schema does not anchor a
+  /// pattern, so `pattern` carries its own `^` and `$`.
+  static func string(matching pattern: String) -> JSONSchema {
+    var schema = string
+    schema.keywords["pattern"] = .string(pattern)
+    return schema
+  }
+
   /// An integer from `minimum` to `maximum`, both included.
   static func integer(from minimum: Int, to maximum: Int) -> JSONSchema {
     var schema = integer
