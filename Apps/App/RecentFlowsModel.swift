@@ -9,13 +9,7 @@ import Synchronization
 @MainActor
 @Observable
 final class RecentFlowsModel {
-  struct Row: Identifiable {
-    let id: Int
-    let time: Date
-    let line: String
-  }
-
-  private(set) var rows: [Row] = []
+  private(set) var rows: [FlowColumns] = []
   private(set) var counters: [String] = []
   private(set) var message: String? = "Click Refresh to ask the extension for its recent flows."
   private(set) var isRefreshing = false
@@ -29,7 +23,7 @@ final class RecentFlowsModel {
       switch result {
       case .success(let snapshot):
         rows = snapshot.records.enumerated().map { index, record in
-          Row(id: index, time: record.time, line: FlowLine.text(record))
+          FlowColumns(record, id: index)
         }
         counters = FlowLine.counters(snapshot.counters)
         message = rows.isEmpty ? "The extension has seen no flows yet." : nil

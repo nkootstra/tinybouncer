@@ -81,7 +81,7 @@ public enum FilterSaveFailure: Equatable, Sendable {
   public var sentence: String {
     switch self {
     case .permissionDenied:
-      "macOS was told not to allow Tiny Bouncer to filter network content. Click Try again to"
+      "macOS was told not to allow Tiny Bouncer to filter network content. Click Try Again to"
         + " save the filter once more; if macOS asks again, click Allow."
     case .other(let description):
       StatusText.capped("Could not enable the filter: \(description)")

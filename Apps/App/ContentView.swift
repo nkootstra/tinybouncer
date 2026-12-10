@@ -1,126 +1,210 @@
+import AppKit
 import AppLogic
 import SwiftUI
 
+/// The app's one window: the name and state at the top, then Setup (the steps, one primary
+/// action, and the messages) and Recent flows in their own tabs.
 struct ContentView: View {
   let controller: FilterController
   let flows: RecentFlowsModel
   @State private var confirmsUninstall = false
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      Text(
-        "Development build. The filter drops connections to example.com and allows everything else."
-      )
-      .fixedSize(horizontal: false, vertical: true)
-
-      if !controller.location.canActivate {
-        GroupBox {
-          VStack(alignment: .leading, spacing: 8) {
-            Text(AppLocation.elsewhereSentence)
-              .fixedSize(horizontal: false, vertical: true)
-            Button("Show in Finder") { controller.showInFinder() }
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-        }
+    VStack(spacing: 0) {
+      HeaderView(controller: controller) { confirmsUninstall = true }
+        .padding([.horizontal, .top], 20)
+        .padding(.bottom, 12)
+      TabView {
+        SetupView(controller: controller)
+          .tabItem { Label("Setup", systemImage: "checklist") }
+        RecentFlowsView(flows: flows)
+          .tabItem { Label("Recent Flows", systemImage: "list.bullet.rectangle") }
       }
-
-      HStack {
-        Button("Install filter") { controller.install() }
-          .disabled(!controller.location.canActivate)
-        Button("Remove filter") { controller.removeFilter() }
-        Button("Uninstall Tiny Bouncer…") { confirmsUninstall = true }
-          .disabled(controller.uninstalling.isRunning)
-      }
-      .confirmationDialog("Uninstall Tiny Bouncer?", isPresented: $confirmsUninstall) {
-        Button("Uninstall", role: .destructive) { controller.uninstall() }
-      } message: {
-        Text(
-          "This removes the filter, so the network is unfiltered at once, and then the system"
-            + " extension. Afterwards you can move the app to the Trash.")
-      }
-
-      if let seconds = controller.secondsLeft {
-        GroupBox {
-          VStack(alignment: .leading, spacing: 8) {
-            Text("The filter is on. If other sites still load, keep it.")
-            Text("It will be removed in \(seconds) seconds.")
-              .monospacedDigit()
-            Button("Keep filter") { controller.keep() }
-              .keyboardShortcut(.defaultAction)
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-        }
-      }
-
-      Divider()
-
-      SetupStepsView(progress: controller.progress)
-      if controller.awaitsApproval {
-        Button("Open Login Items & Extensions") { controller.openApprovalSettings() }
-      }
-      if controller.progress.offersTryAgain {
-        Button("Try again") { controller.tryAgain() }
-      }
-
-      VStack(alignment: .leading, spacing: 4) {
-        if controller.filterState == .on && !controller.awaitsConfirmation {
-          Text("The filter stays on, also when this app is closed, until you click Remove filter.")
-        }
-        if let check = controller.networkCheck.sentence {
-          Text(check)
-        }
-        if let result = controller.lastResult {
-          Text(result)
-        }
-        if let uninstall = controller.uninstalling.sentence {
-          Text(uninstall)
-        }
-        ForEach(Array(controller.errors.messages.enumerated()), id: \.offset) { _, message in
-          Text(message)
-            .foregroundStyle(.red)
-        }
-      }
-      .textSelection(.enabled)
-      .fixedSize(horizontal: false, vertical: true)
-
-      Divider()
-
-      RecentFlowsView(flows: flows)
+      .padding([.horizontal, .bottom], 20)
     }
-    .padding(20)
-    .frame(width: 640, alignment: .leading)
+    .frame(minWidth: 680, minHeight: 560)
+    .confirmationDialog("Uninstall Tiny Bouncer?", isPresented: $confirmsUninstall) {
+      Button("Uninstall", role: .destructive) { controller.uninstall() }
+    } message: {
+      Text(
+        "This removes the filter, so the network is unfiltered at once, and then the system"
+          + " extension. Afterwards you can move the app to the Trash.")
+    }
   }
 }
 
-/// The first-run steps, one line each with its status, and a sentence under the one that needs it.
-struct SetupStepsView: View {
-  let progress: SetupProgress
+/// The app's icon and name, the state in one line, the development note, and the quieter actions
+/// in a menu.
+private struct HeaderView: View {
+  let controller: FilterController
+  let uninstall: () -> Void
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      ForEach(progress.steps, id: \.title) { step in
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Image(systemName: Self.symbol(step.status))
-            .foregroundStyle(Self.color(step.status))
-            .accessibilityLabel(Self.label(step.status))
-          VStack(alignment: .leading, spacing: 2) {
-            Text(step.title)
-              .fontWeight(step.status == .current ? .semibold : .regular)
-            if let detail = step.detail {
-              Text(detail)
-                .font(.callout)
-                .foregroundStyle(.secondary)
+    HStack(alignment: .center, spacing: 14) {
+      Image(nsImage: NSApplication.shared.applicationIconImage)
+        .resizable()
+        .frame(width: 56, height: 56)
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 2) {
+        Text("Tiny Bouncer")
+          .font(.title2.weight(.semibold))
+        Text(controller.progress.headline)
+          .font(.headline)
+          .foregroundStyle(.secondary)
+        Text("Development build: the filter drops connections to example.com and allows the rest.")
+          .font(.callout)
+          .foregroundStyle(.tertiary)
+      }
+      .accessibilityElement(children: .combine)
+      Spacer(minLength: 12)
+      Menu {
+        Button("Install Filter") { controller.install() }
+          .disabled(!controller.location.canActivate)
+        Button("Remove Filter") { controller.removeFilter() }
+        Divider()
+        Button("Uninstall Tiny Bouncer…", action: uninstall)
+          .disabled(controller.uninstalling.isRunning)
+      } label: {
+        Label("Actions", systemImage: "ellipsis.circle")
+      }
+      .menuStyle(.borderlessButton)
+      .fixedSize()
+      .help("Install, remove or uninstall")
+    }
+  }
+}
+
+/// The steps as the centre piece, each with its guidance and errors under it, the one next action
+/// at the bottom, and other messages apart.
+private struct SetupView: View {
+  let controller: FilterController
+
+  var body: some View {
+    let progress = controller.progress
+    VStack(spacing: 0) {
+      Form {
+        if !controller.location.canActivate {
+          Section {
+            Label(AppLocation.elsewhereSentence, systemImage: "exclamationmark.triangle.fill")
+              .symbolRenderingMode(.multicolor)
+          }
+        }
+        Section("Steps") {
+          ForEach(Array(progress.steps.enumerated()), id: \.offset) { index, step in
+            StepRow(step: step, errors: errors(under: index), secondsLeft: secondsLeft(index))
+          }
+        }
+        if !messages.isEmpty {
+          Section("Messages") {
+            ForEach(messages, id: \.self) { message in
+              Text(message)
             }
           }
         }
       }
+      .formStyle(.grouped)
+      .textSelection(.enabled)
+
+      Divider()
+      HStack {
+        Spacer()
+        if let action = progress.nextAction(
+          canActivate: controller.location.canActivate,
+          uninstalling: controller.uninstalling.isRunning)
+        {
+          Button(action.title) { perform(action) }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .keyboardShortcut(.defaultAction)
+        }
+      }
+      .padding(.horizontal, 16)
+      .padding(.vertical, 12)
     }
-    .textSelection(.enabled)
-    .fixedSize(horizontal: false, vertical: true)
   }
 
-  private static func symbol(_ status: SetupProgress.Status) -> String {
-    switch status {
+  private func errors(under index: Int) -> [String] {
+    controller.errors.entries
+      .filter { SetupProgress.stepIndex(for: $0.step) == index }
+      .map(\.message)
+  }
+
+  /// The seconds left on the countdown, shown under the last step while it runs.
+  private func secondsLeft(_ index: Int) -> Int? {
+    index == controller.progress.steps.count - 1 ? controller.secondsLeft : nil
+  }
+
+  /// The lines that belong to no single step.
+  private var messages: [String] {
+    var lines: [String] = []
+    if let check = controller.networkCheck.sentence { lines.append(check) }
+    if controller.filterState == .on && !controller.awaitsConfirmation {
+      lines.append(
+        "The filter stays on, also when this app is closed, until you remove it from the Actions"
+          + " menu.")
+    }
+    if let uninstall = controller.uninstalling.sentence { lines.append(uninstall) }
+    if let result = controller.lastResult { lines.append(result) }
+    return lines
+  }
+
+  private func perform(_ action: SetupProgress.NextAction) {
+    switch action {
+    case .showInFinder: controller.showInFinder()
+    case .install: controller.install()
+    case .openSettings: controller.openApprovalSettings()
+    case .tryAgain: controller.tryAgain()
+    case .keepFilter: controller.keep()
+    }
+  }
+}
+
+/// One step: its status symbol, title, guidance, and any error that belongs to it.
+private struct StepRow: View {
+  let step: SetupProgress.Step
+  let errors: [String]
+  let secondsLeft: Int?
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 10) {
+      Image(systemName: symbol)
+        .foregroundStyle(color)
+        .imageScale(.large)
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 4) {
+        Text(step.title)
+          .fontWeight(step.status == .current ? .semibold : .regular)
+        if let detail = step.detail {
+          Text(detail)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        if let secondsLeft {
+          Text(
+            "Removed in \(secondsLeft) seconds unless it is kept. If other sites still load, click"
+              + " Keep Filter."
+          )
+          .font(.callout)
+          .monospacedDigit()
+        }
+        ForEach(errors, id: \.self) { error in
+          Label(error, systemImage: "exclamationmark.triangle.fill")
+            .font(.callout)
+            .foregroundStyle(.red)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+      }
+    }
+    .padding(.vertical, 2)
+    // The title, guidance, countdown and errors are read as the label; the status as the value,
+    // since the symbol that shows it is hidden from VoiceOver.
+    .accessibilityElement(children: .combine)
+    .accessibilityValue(statusWord)
+  }
+
+  private var symbol: String {
+    switch step.status {
     case .pending: "circle"
     case .current: "arrow.right.circle.fill"
     case .done: "checkmark.circle.fill"
@@ -128,8 +212,8 @@ struct SetupStepsView: View {
     }
   }
 
-  private static func color(_ status: SetupProgress.Status) -> Color {
-    switch status {
+  private var color: Color {
+    switch step.status {
     case .pending: .secondary
     case .current: .accentColor
     case .done: .green
@@ -137,12 +221,12 @@ struct SetupStepsView: View {
     }
   }
 
-  private static func label(_ status: SetupProgress.Status) -> String {
-    switch status {
-    case .pending: "Not yet"
-    case .current: "Now"
-    case .done: "Done"
-    case .failed: "Failed"
+  private var statusWord: String {
+    switch step.status {
+    case .pending: "not yet"
+    case .current: "in progress"
+    case .done: "done"
+    case .failed: "failed"
     }
   }
 }
@@ -152,37 +236,46 @@ struct RecentFlowsView: View {
   let flows: RecentFlowsModel
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack {
-        Text("Recent flows").font(.headline)
-        Spacer()
-        Button("Refresh") { flows.refresh() }
-          .disabled(flows.isRefreshing)
-      }
-      if let message = flows.message {
-        Text(message)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-      ForEach(flows.counters, id: \.self) { line in
-        Text(line).font(.callout.monospaced())
-      }
-      if !flows.rows.isEmpty {
-        ScrollView {
-          LazyVStack(alignment: .leading, spacing: 4) {
-            ForEach(flows.rows) { row in
-              HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(row.time, format: .dateTime.hour().minute().second())
-                  .monospacedDigit()
-                Text(row.line)
-              }
-              .font(.caption.monospaced())
-            }
+    VStack(alignment: .leading, spacing: 10) {
+      HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: 2) {
+          ForEach(flows.counters, id: \.self) { line in
+            Text(line).font(.callout.monospaced())
           }
-          .frame(maxWidth: .infinity, alignment: .leading)
+          if let message = flows.message {
+            Text(message)
+              .foregroundStyle(.secondary)
+              .fixedSize(horizontal: false, vertical: true)
+          }
         }
-        .frame(height: 240)
+        .textSelection(.enabled)
+        Spacer()
+        Button {
+          flows.refresh()
+        } label: {
+          Label("Refresh", systemImage: "arrow.clockwise")
+        }
+        .disabled(flows.isRefreshing)
       }
+      Table(flows.rows) {
+        TableColumn("Time") { row in
+          Text(row.time, format: .dateTime.hour().minute().second())
+            .monospacedDigit()
+        }
+        .width(min: 70, ideal: 80, max: 100)
+        TableColumn("Program", value: \.program)
+          .width(min: 160, ideal: 260)
+        TableColumn("Hostname", value: \.hostname)
+          .width(min: 70, ideal: 80, max: 100)
+        TableColumn("Connection", value: \.connection)
+          .width(min: 110, ideal: 130)
+        TableColumn("Verdict", value: \.verdict)
+          .width(min: 60, ideal: 70, max: 90)
+      }
+      Text("The extension keeps no hostnames; Hostname says whether the system gave one.")
+        .font(.footnote)
+        .foregroundStyle(.secondary)
     }
-    .textSelection(.enabled)
+    .padding(.top, 8)
   }
 }
