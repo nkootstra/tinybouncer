@@ -3,7 +3,8 @@ import LocalAuthentication
 
 /// Asks macOS to confirm that the Mac's owner is at it before the app sends something that can
 /// widen access (`PersonAction.requiresPresence`): Touch ID, or the account password where there
-/// is no Touch ID or the person chooses it (`deviceOwnerAuthentication`). The SDK's headers name
+/// is no Touch ID or the person chooses it (`deviceOwnerAuthentication`; Apple's documentation
+/// also lets a paired Apple Watch satisfy it, which has not been tried). The SDK's headers name
 /// no entitlement for it; that the prompt appears from this sandboxed app has not been tried on a
 /// Mac yet, and if it cannot, the check fails closed and nothing is approved.
 ///

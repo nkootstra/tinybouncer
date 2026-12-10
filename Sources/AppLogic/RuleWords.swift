@@ -35,6 +35,10 @@ func shown(_ text: String, limit: Int = TerminalText.cellLimit) -> String {
 public enum RuleWords {
   /// The most Unicode scalars of a rule's notes the app shows.
   public static let notesLimit = 200
+  /// The most Unicode scalars of a value that says what a rule acts on, a program, a remote or a
+  /// signature, the app shows: enough for any real path (1,024 bytes) or hostname (253), escapes
+  /// included, so the part that decides, often the end, is never cut from a person's sight.
+  public static let identifyingLimit = 1_100
 
   /// What a rule does, in a few of the app's words, such as "Allow" or "Ask".
   public static func action(_ action: RuleAction) -> String {
@@ -49,12 +53,14 @@ public enum RuleWords {
   public static func fields(_ definition: RuleDefinition) -> [DetailField] {
     var fields = [
       DetailField("Action", action(definition.action)),
-      DetailField("Program", process(definition.process)),
+      DetailField("Program", process(definition.process), limit: identifyingLimit),
     ]
-    if let via = definition.via { fields.append(DetailField("Through", process(via))) }
+    if let via = definition.via {
+      fields.append(DetailField("Through", process(via), limit: identifyingLimit))
+    }
     fields += [
       DetailField("Owner", owner(definition.owner)),
-      DetailField("Remote", remote(definition.remote)),
+      DetailField("Remote", remote(definition.remote), limit: identifyingLimit),
       DetailField("Traffic", traffic(definition)),
     ]
     if definition.priority == .high { fields.append(DetailField("Priority", "high")) }
@@ -96,12 +102,13 @@ public enum RuleWords {
     }
   }
 
+  /// The app's words come first, so cutting a long value never drops what kind of match it is.
   static func remote(_ remote: RemoteMatch) -> String {
     switch remote {
     case .any: "anywhere"
     case .localNetwork: "the local network"
     case .host(let host): host.text
-    case .domain(let domain): "\(domain.text) and its subdomains"
+    case .domain(let domain): "domain and subdomains: \(domain.text)"
     case .ip(let range): range.description
     }
   }

@@ -22,8 +22,8 @@ public struct RuleColumns: Identifiable, Hashable, Sendable {
       RuleWords.action(definition.action) + (definition.priority == .high ? " (high)" : "")
     var program = RuleWords.process(definition.process)
     if let via = definition.via { program += " through " + RuleWords.process(via) }
-    self.program = shown(program)
-    remote = shown(RuleWords.remote(definition.remote))
+    self.program = shown(program, limit: RuleWords.identifyingLimit)
+    remote = shown(RuleWords.remote(definition.remote), limit: RuleWords.identifyingLimit)
     traffic = RuleWords.traffic(definition)
     lasts = RuleWords.lifetime(rule.lifetime)
     state =

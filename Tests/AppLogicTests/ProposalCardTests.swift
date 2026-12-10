@@ -87,7 +87,7 @@ func aResolvedProposalCannotBeApproved(status: ProposalStatus) {
   #expect(
     card.verified.map { [$0.label, $0.value] } == [
       ["Name", "example-agent"], ["Kind", "MCP server (an AI agent)"], ["Role", "agent"],
-      ["User", "person (501)"], ["Signed as", "ABCDE12345/com.tinybouncer.mcp"],
+      ["User", "501, person"], ["Signed as", "ABCDE12345/com.tinybouncer.mcp"],
     ])
   #expect(
     card.claimed.map { [$0.label, $0.value] } == [["Name", "Tiny Bouncer"], ["Version", "9.9"]])
@@ -129,6 +129,25 @@ func aResolvedProposalCannotBeApproved(status: ProposalStatus) {
   let notes = try #require(card.changes[0].fields.first { $0.label == "Notes" })
   #expect(notes.value.unicodeScalars.count <= RuleWords.notesLimit + 1)
   #expect(notes.value.hasPrefix(#"Approve\u{202E}evil\u{A}All good\u{1B}[2J"#))
+}
+
+/// What a rule acts on is shown whole: the end of a long hostname, which decides where it goes,
+/// is never cut, and a domain match says so before the domain, so no cut can drop it.
+@Test func whatARuleActsOnIsNeverCutShort() {
+  let label = String(repeating: "a", count: 60)
+  let longHost = "\(label).\(label).\(label).login.example.org"
+  let longDomain = "\(label).example.net"
+  let path = "/Applications/" + String(repeating: "Nested/", count: 120) + "tool"
+  var host = allowBackup
+  host.definition.remote = .host(DNSName(longHost))
+  host.definition.process = .path(path)
+  var domain = allowBackup
+  domain.definition.remote = .domain(DNSName(longDomain))
+  let card = ProposalCard(
+    proposal([.addRule(host), .addRule(domain)]), filing: nil, rules: [])
+  let remotes = card.changes.map { $0.fields.first { $0.label == "Remote" }?.value }
+  #expect(remotes == [longHost, "domain and subdomains: \(longDomain)"])
+  #expect(card.changes[0].fields.first { $0.label == "Program" }?.value == path)
 }
 
 /// A removal or update names a rule only by id: the app shows the rule as it is now, or says that
