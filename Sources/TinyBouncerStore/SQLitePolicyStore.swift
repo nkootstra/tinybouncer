@@ -8,16 +8,16 @@ import TinyBouncerService
 ///
 /// Each row keeps its identifying and ordering values as columns (ids as canonical upper-case
 /// UUID text, revision, times as whole seconds since 1970, a proposal's status, the audit
-/// sequence) and the whole record as JSON in the Control API's own coding, keys sorted, so the
-/// wire coding stays the one definition of a rule. Loading checks that the columns and the JSON
-/// agree and refuses the whole load on the first row it cannot read. The mode and the filter state
+/// sequence, and the verified name and session of an audit entry's actor, which a read of the log
+/// narrows by through an index) and the whole record as JSON in the Control API's own coding, keys
+/// sorted, so the wire coding stays the one definition of a rule. Reading checks that the columns
+/// and the JSON agree, and loading refuses the whole load on the first row it cannot read. The mode and the filter state
 /// are rows of the `settings` table, named `mode` and `filter`, their values in the same JSON
 /// coding; a name this release does not know fails the load too.
 ///
 /// The audit table is append-only: this file holds the only SQL that touches it, and no UPDATE or
 /// DELETE statement on it exists (`auditTableIsOnlyAppendedTo` checks the source). It has no
-/// retention yet; one is planned. Resolved and expired proposals stay, as history. The service
-/// reads the audit log in pages, newest first, a chunk of rows at a time.
+/// retention yet; one is planned. Resolved and expired proposals stay, as history.
 ///
 /// Not `Sendable`, like the connection it holds: hand it to `PolicyService` as `sending`.
 public final class SQLitePolicyStore: PolicyStore {
@@ -89,7 +89,68 @@ public final class SQLitePolicyStore: PolicyStore {
           ) STRICT
           """)
       },
+      StoreMigration(indexAuditByCaller),
     ])
+
+  /// Gives each audit row its actor's verified name and session as columns, indexed, so a read
+  /// narrowed by either does not decode every entry. The values come from each entry, read in
+  /// Swift; a row it cannot read keeps both empty and is reported as unreadable whenever it is
+  /// read, rather than failing the migration and with it the rules. The table is rebuilt rather
+  /// than updated, its other columns copied as they are, so no row is rewritten.
+  private static func indexAuditByCaller(_ database: StoreDatabase) throws(StoreError) {
+    try database.execute(
+      """
+      CREATE TABLE audit_callers (
+        sequence INTEGER PRIMARY KEY,
+        actor TEXT NOT NULL,
+        session TEXT NOT NULL
+      ) STRICT
+      """)
+    var after: Int64 = 0
+    while true {
+      let rows = try database.query(
+        """
+        SELECT sequence, id, at, '', '', entry FROM audit WHERE sequence > ?
+        ORDER BY sequence LIMIT ?
+        """, [.integer(after), .integer(auditChunkSize)])
+      guard let last = rows.last, case .integer(let sequence) = last.first else { break }
+      after = sequence
+      for row in rows {
+        guard case .text(let text) = row[5],
+          let entry = try? JSONDecoder().decode(AuditEntry.self, from: Data(text.utf8))
+        else { continue }
+        try database.execute(
+          "INSERT INTO audit_callers (sequence, actor, session) VALUES (?, ?, ?)",
+          [
+            row[0], .text(entry.actor.identity.name),
+            .text(entry.actor.identity.session.uuidString),
+          ])
+      }
+    }
+    try database.execute(
+      """
+      CREATE TABLE audit_indexed (
+        sequence INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE CHECK (length(id) = 36),
+        at INTEGER NOT NULL,
+        actor TEXT,
+        session TEXT CHECK ((actor IS NULL) = (session IS NULL)),
+        entry TEXT NOT NULL
+      ) STRICT
+      """)
+    try database.execute(
+      """
+      INSERT INTO audit_indexed (sequence, id, at, actor, session, entry)
+      SELECT audit.sequence, audit.id, audit.at, audit_callers.actor, audit_callers.session,
+        audit.entry
+      FROM audit LEFT JOIN audit_callers ON audit_callers.sequence = audit.sequence
+      """)
+    try database.execute("DROP TABLE audit_callers")
+    try database.execute("DROP TABLE audit")
+    try database.execute("ALTER TABLE audit_indexed RENAME TO audit")
+    try database.execute("CREATE INDEX audit_by_actor ON audit (actor, sequence)")
+    try database.execute("CREATE INDEX audit_by_session ON audit (session, sequence)")
+  }
 
   // MARK: Loading
 
@@ -111,10 +172,10 @@ public final class SQLitePolicyStore: PolicyStore {
       }
       // Every audit row must be readable too, though the service reads the log only when asked.
       var after: Int64 = 0
-      while let last = try Self.auditChunk(
-        database, "SELECT sequence, id, at, entry FROM audit WHERE sequence > ? ORDER BY sequence",
-        from: after
-      ).last {
+      while true {
+        let rows = try Self.auditRows(database, where: ["sequence > ?"], [.integer(after)], .up)
+        guard let last = rows.last else { break }
+        for row in rows { _ = try row.entry.get() }
         after = last.sequence
       }
       return stored
@@ -125,45 +186,76 @@ public final class SQLitePolicyStore: PolicyStore {
     }
   }
 
-  /// The audit rows a chunk at a time, so a long log is never in memory whole.
+  /// How many audit rows one query reads at most, so a long log is never in memory whole.
   private static let auditChunkSize: Int64 = 500
 
+  /// Narrows the rows in SQL by the `actor` and `session` columns, indexed, and by `at`, so the
+  /// only rows decoded are those that pass; each decoded entry is checked against its columns.
   public func audit(matching query: AuditQuery, limit: Int) throws(PolicyStoreIssue)
     -> StoredAuditPage
   {
     let database = try ready()
+    var criteria: [String] = []
+    var values: [StoreValue] = []
+    if let since = query.since {
+      criteria.append("at >= ?")
+      values.append(.integer(Self.seconds(since)))
+    }
+    if let actor = query.actor {
+      criteria.append("actor = ?")
+      values.append(.text(actor))
+    }
+    if let session = query.session {
+      criteria.append("session = ?")
+      values.append(.text(session.uuidString))
+    }
     var page = StoredAuditPage()
     var before = Int64.max
     do {
       while page.entries.count < limit {
-        let chunk = try Self.auditChunk(
-          database,
-          "SELECT sequence, id, at, entry FROM audit WHERE sequence < ? ORDER BY sequence DESC",
-          from: before)
-        guard let last = chunk.last else { break }
+        let rows = try Self.auditRows(
+          database, where: ["sequence < ?"] + criteria, [.integer(before)] + values, .down)
+        guard let last = rows.last else { break }
+        for row in rows where page.entries.count < limit {
+          let entry = try row.entry.get()
+          if query.passes(entry) { page.entries.append(entry) }
+        }
         before = last.sequence
-        page.entries.append(contentsOf: chunk.lazy.map(\.entry).filter(query.passes))
       }
     } catch let error as PolicyStoreIssue {
       throw error
     } catch {
       throw .unreadable(reason: "\(error)")
     }
-    page.entries = Array(page.entries.prefix(limit))
     return page
   }
 
-  /// Up to `auditChunkSize` audit rows from `sql`, which selects `sequence, id, at, entry` past
-  /// the bound `from`, each read as an entry.
-  private static func auditChunk(_ database: StoreDatabase, _ sql: String, from bound: Int64)
-    throws -> [(sequence: Int64, entry: AuditEntry)]
-  {
-    try database.query("\(sql) LIMIT ?", [.integer(bound), .integer(auditChunkSize)]).map {
-      row throws(PolicyStoreIssue) in
-      guard case .integer(let sequence) = row.first else {
-        throw Place(table: "audit", row: row, idColumn: 1).unreadable("unexpected columns")
-      }
-      return (sequence, try auditEntry(row))
+  /// One audit row: its sequence, and its entry or why it cannot be read.
+  private struct AuditRow {
+    let sequence: Int64
+    let entry: Result<AuditEntry, PolicyStoreIssue>
+  }
+
+  private enum Direction: String {
+    case up = "ASC"
+    case down = "DESC"
+  }
+
+  /// Up to `auditChunkSize` audit rows that meet every one of `criteria`, fixed SQL whose values
+  /// are bound from `values`, in order of `sequence`.
+  private static func auditRows(
+    _ database: StoreDatabase, where criteria: [String], _ values: [StoreValue],
+    _ direction: Direction
+  ) throws(StoreError) -> [AuditRow] {
+    try database.query(
+      """
+      SELECT sequence, id, at, actor, session, entry FROM audit
+      WHERE \(criteria.joined(separator: " AND ")) ORDER BY sequence \(direction.rawValue) LIMIT ?
+      """, values + [.integer(auditChunkSize)]
+    ).compactMap { row in
+      guard case .integer(let sequence) = row.first else { return nil }
+      return AuditRow(
+        sequence: sequence, entry: Result { () throws(PolicyStoreIssue) in try auditEntry(row) })
     }
   }
 
@@ -216,9 +308,13 @@ public final class SQLitePolicyStore: PolicyStore {
 
   private static func auditEntry(_ row: [StoreValue]) throws(PolicyStoreIssue) -> AuditEntry {
     let place = Place(table: "audit", row: row, idColumn: 1)
-    guard row.count == 4, case .integer = row[0], case .text(let id) = row[1],
-      case .integer(let at) = row[2], case .text(let text) = row[3]
+    guard row.count == 6, case .integer = row[0], case .text(let id) = row[1],
+      case .integer(let at) = row[2], case .text(let text) = row[5]
     else { throw place.unreadable("unexpected columns") }
+    // Left empty by the migration that added them, for a row it could not read.
+    guard case .text(let actor) = row[3], case .text(let session) = row[4] else {
+      throw place.unreadable("it could not be read when the log was indexed")
+    }
     let entry = try place.decode(AuditEntry.self, from: text)
     let roleIsKnown =
       switch entry.actor.role {
@@ -241,7 +337,9 @@ public final class SQLitePolicyStore: PolicyStore {
       filtersAreKnown,
       case .known = entry.actor.identity.kind
     else { throw place.unreadable("it holds a value this release cannot read") }
-    guard entry.id.uuidString == id, seconds(entry.at) == at else {
+    guard entry.id.uuidString == id, seconds(entry.at) == at,
+      entry.actor.identity.name == actor, entry.actor.identity.session.uuidString == session
+    else {
       throw place.unreadable("its columns and its record disagree")
     }
     return entry
@@ -341,7 +439,8 @@ public final class SQLitePolicyStore: PolicyStore {
           """, values)
       }
       for values in audit {
-        try database.execute("INSERT INTO audit (id, at, entry) VALUES (?, ?, ?)", values)
+        try database.execute(
+          "INSERT INTO audit (id, at, actor, session, entry) VALUES (?, ?, ?, ?, ?)", values)
       }
       for values in settings {
         try database.execute("DELETE FROM settings WHERE name = ?", [values[0]])
@@ -375,7 +474,10 @@ public final class SQLitePolicyStore: PolicyStore {
   }
 
   private static func auditValues(_ entry: AuditEntry) throws -> [StoreValue] {
-    [.text(entry.id.uuidString), .integer(seconds(entry.at)), .text(try json(entry))]
+    [
+      .text(entry.id.uuidString), .integer(seconds(entry.at)), .text(entry.actor.identity.name),
+      .text(entry.actor.identity.session.uuidString), .text(try json(entry)),
+    ]
   }
 
   private static func json(_ value: some Encodable) throws -> String {
