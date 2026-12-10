@@ -163,6 +163,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - Serving a connection (size cap, requests in flight) and the `service` log lines:
   `ControlConnection`, `ServiceLog` → `ControlConnectionTests.swift`; the kept client connection:
   `KeptXPCTransport` → `KeptXPCTransportTests.swift` (anonymous listeners only, never the system)
+- The rules' verdict for a flow, what drops it, shadow and enforce, the snapshot holder:
+  `ExtensionLogic/PolicyOutcome.swift`, `FlowFacts.swift`, `FlowPolicy.swift` → `FlowPolicyTests`
 - Public type names: `NameClashTests`, which does not compile on a clash
 
 ## Rules that must hold
