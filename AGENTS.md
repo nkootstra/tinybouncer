@@ -142,7 +142,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   (`ProposalCard`, `ProposalBoard`, `RuleWords`): `AppLogic` → `ProposalCardTests.swift`
 - What waits for the owner's Touch ID or password, its reason, approving only after it
   (`PersonAction`, `PresenceReason`, `ControlSession.approve`): `PersonCheck.swift` →
-  `ApproveTests.swift`; the LocalAuthentication call: `Apps/App/OwnerCheck.swift`
+  `ApproveTests.swift`; the LocalAuthentication call: `Apps/App/OwnerCheck.swift`; the mode and
+  other direct changes, asked only when the dry run is not tightening (`PersonChange`,
+  `ModeWords`): `PersonChange.swift` → `PersonChangeTests.swift`
 - The app's agent access switch, on only after the owner confirms (`AgentAccessState`,
   `ControlSession.setAgentAccess`): `PersonCheck.swift` → `AgentAccessTests.swift`
 - The app's Status tab: filter, mode, a degraded service and a damaged audit log in plain words

@@ -208,6 +208,26 @@ final class PolicyModel {
     scheduleRetry()
   }
 
+  // MARK: The person's own changes
+
+  /// What came of the person's last change from the menu-bar item's controls.
+  private(set) var changeOutcome: DecisionOutcome?
+  private(set) var isChanging = false
+
+  /// Makes `change`, asking macOS to confirm the owner is present (`OwnerCheck`) unless the
+  /// service's dry run calls it tightening; then reads the status again, so the controls show
+  /// what the service says.
+  func make(_ change: PersonChange) async {
+    guard !isChanging else { return }
+    isChanging = true
+    changeOutcome = await session.make(change) { reason in
+      await OwnerCheck.confirm(reason)
+    }
+    noteConnection()
+    isChanging = false
+    await refresh()
+  }
+
   // MARK: Watching
 
   @ObservationIgnored private var schedule = PollingSchedule()

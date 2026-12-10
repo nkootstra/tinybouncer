@@ -408,7 +408,14 @@ The app also has a menu-bar item, its icon faint unless the filter is on and the
 runs, with the number of proposals waiting beside it. Its popover shows the state in a few words
 (**Connected and filtering**, **Filter paused**, **Filter off**, **Connecting…** or **Cannot
 connect**), **Keep Filter** while the countdown runs, every waiting proposal in short with
-**Reject** and **Approve…**, the agent access switch, **Open Tiny Bouncer** and **Quit**. Approve…
+**Reject** and **Approve…**, the mode, the agent access switch, **Open Tiny Bouncer** and **Quit**.
+
+The mode is a segmented control with the service's three modes, **Ask** (alert), **Allow unknown**
+(silent allow) and **Deny unknown** (silent deny), and one line on what the selected one does and
+that this build does not enforce it yet. A change is the one `setMode` call, asked first as a dry
+run: the app is served as `admin`, so the service would make even a widening change at once, and
+only a move its dry run calls tightening is sent without Touch ID or the password. A cancel sends
+nothing after the dry run. Approve…
 there opens the proposal in the window, outlined, and approving happens there: whether macOS shows
 the Touch ID prompt reliably over a menu-bar popover has not been tried. Closing the window leaves
 the app running in the menu bar; a countdown that runs then still removes the filter at its end
