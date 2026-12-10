@@ -111,6 +111,8 @@ enum AuditText {
     ]
     if let ruleID = entry.ruleID { what.append(["Rule", ruleID.uuidString]) }
     if let proposalID = entry.proposalID { what.append(["Proposal", proposalID.uuidString]) }
+    if let added = entry.added { what.append(["New rules", String(added)]) }
+    if let skipped = entry.skipped { what.append(["Skipped", String(skipped)]) }
     text += indented(what)
 
     var verified = [

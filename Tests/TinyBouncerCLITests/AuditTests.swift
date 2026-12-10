@@ -252,3 +252,28 @@ func hostileAuditTextIsEscaped(arguments: [String]) async throws {
     #expect(verbose.stdout.split(separator: "\n").contains(Substring(heading)))
   }
 }
+
+/// An import's entry says how many rules it added and skipped.
+@Test func anImportEntryCountsItsRules() async throws {
+  var entry = AuditEntry(
+    id: id(304), at: Date(timeIntervalSince1970: 1_790_000_000),
+    actor: AuditActor(identity: terminalIdentity, role: .editor), action: .importRules,
+    result: .applied)
+  entry.added = 3
+  entry.skipped = 2
+  let (client, _) = stub(.success(.audit([entry])))
+  let outcome = await invoke(["audit", "--verbose"], client: client)
+  #expect(outcome.exitCode == 0)
+  #expect(
+    outcome.stdout.hasPrefix(
+      """
+      Entry 6F0C6E2A-0B1D-4B8E-9C11-000000000304
+        Time       2026-09-21T14:13:20Z
+        Action     importRules
+        Result     applied
+        New rules  3
+        Skipped    2
+      Verified
+
+      """))
+}

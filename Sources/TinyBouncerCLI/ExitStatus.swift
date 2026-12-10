@@ -6,9 +6,8 @@ enum ExitStatus {
   static let failure: Int32 = 1
   static let usage: Int32 = 2
   /// The change was filed as a proposal for a person to approve, and nothing changed yet:
-  /// `rules add`, `rules update`, `rules remove`, `mode set` and `filter pause` without
-  /// `--dry-run`. Not an error: the answer
-  /// goes to standard output.
+  /// `rules add`, `rules update`, `rules remove`, `rules import`, `mode set` and `filter pause`
+  /// without `--dry-run`. Not an error: the answer goes to standard output.
   static let proposed: Int32 = 4
 
   static func of(_ error: ControlError) -> Int32 {
