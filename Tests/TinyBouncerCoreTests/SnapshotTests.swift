@@ -139,3 +139,41 @@ func snapshotBoundaries(_ test: SnapshotCase) {
     #expect(explanation.inactive.isEmpty)
   }
 }
+
+/// A snapshot says whether a rule in it names a process, so the filter knows when a verdict needs
+/// no code identity. Rules left out of the decision do not count.
+@Test(arguments: [
+  ([Rule](), false),
+  ([denyAll, rule(remote: .host("example.com"), action: .deny)], false),
+  ([rule(process: .codeID(browserCodeID), action: .deny)], true),
+  ([rule(process: .path(browserPath))], true),
+  ([rule(via: .codeID(helperCodeID))], true),
+  ([rule(process: .codeID(browserCodeID), enabled: false)], false),
+  ([rule(process: .codeID(browserCodeID), profile: "Home")], false),
+])
+func aSnapshotSaysWhetherItNamesProcesses(rules: [Rule], expected: Bool) {
+  let snapshot = PolicySnapshot(
+    rules: rules, activeProfile: "Work", mode: .alert, filter: .running, generation: 0)
+  #expect(snapshot.namesProcesses == expected)
+}
+
+/// A program the filter could not identify has no code ID and no path: rules that name a process
+/// pass it by, whatever their action, and the rules for any process decide alone.
+@Test func anUnidentifiedProgramIsDecidedByTheRulesForAnyProcess() {
+  let unidentified = connection(host: "api.example.com", codeID: nil, path: nil)
+  let browserAllowed = rule(process: .codeID(browserCodeID), action: .allow)
+  let browserDenied = rule(process: .path(browserPath), action: .deny)
+  let cases: [([Rule], Evaluation.Verdict)] = [
+    // The browser's own exception cannot apply, so the broad deny holds.
+    ([denyAll, browserAllowed], .deny),
+    // The browser's own deny cannot apply either, so the broad allow holds.
+    ([allowAll, browserDenied], .allow),
+    // Only rules that name a process: the mode decides.
+    ([browserAllowed, browserDenied], .ask),
+  ]
+  for (rules, verdict) in cases {
+    let snapshot = PolicySnapshot(
+      rules: rules, activeProfile: nil, mode: .alert, filter: .running, generation: 0)
+    #expect(snapshot.evaluate(unidentified, at: now).verdict == verdict)
+  }
+}
