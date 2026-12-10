@@ -1,8 +1,9 @@
 import AppLogic
 import SwiftUI
 
-/// What the extension reports about the policy, and the switch for agent access. Read when the
-/// tab opens, on Refresh, and every `ProposalsView.interval` while it is open.
+/// What the extension reports about the policy: the connection, any problem in plain words with
+/// what the person can do, the filter and mode, and the switch for agent access. Read when the tab
+/// opens, on Refresh, and every `ProposalsView.interval` while it is open.
 struct StatusView: View {
   let policy: PolicyModel
 
@@ -25,6 +26,15 @@ struct StatusView: View {
           ConnectionLine(state: policy.connection)
         }
         if let status = policy.status {
+          let summary = StatusSummary(status)
+          ForEach(summary.problems, id: \.self) { problem in
+            Section {
+              ProblemView(problem: problem)
+            }
+          }
+          Section("Policy") {
+            FieldGrid(fields: summary.fields)
+          }
           AgentAccessSection(policy: policy, state: AgentAccessState(status))
         }
       }
@@ -36,6 +46,26 @@ struct StatusView: View {
         try? await Task.sleep(for: ProposalsView.interval)
       }
     }
+  }
+}
+
+/// Something wrong with the policy: what, what it means, and what the person can do.
+struct ProblemView: View {
+  let problem: StatusProblem
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Label(problem.title, systemImage: "exclamationmark.triangle.fill")
+        .symbolRenderingMode(.multicolor)
+        .font(.headline)
+      Text(problem.meaning)
+        .fixedSize(horizontal: false, vertical: true)
+      Text(problem.remedy)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .padding(.vertical, 2)
+    .accessibilityElement(children: .combine)
   }
 }
 
