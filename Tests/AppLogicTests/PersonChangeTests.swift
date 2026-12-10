@@ -44,6 +44,48 @@ func onlyAWideningMoveAsksTheOwner(to target: OperationMode, asks: Bool) async t
   #expect(try await auditCount(session) == audit)
 }
 
+private func filter(_ session: ControlSession) async throws -> Open<FilterState> {
+  try await session.call { try await $0.status() }.get().filter
+}
+
+/// A pause widens, so it waits for the owner and is not sent without; resuming tightens and is
+/// sent at once.
+@Test func aPauseAsksAndAResumeDoesNot() async throws {
+  let session = ControlSession { _ in appClient() }
+  let declined = Owner(answer: false)
+  #expect(!(await session.make(.pause(minutes: 30)) { await declined.confirm($0) }).succeeded)
+  #expect(
+    declined.asked.withLock { $0 } == ["pause the filter for 30 minutes, allowing every connection"]
+  )
+  #expect(try await filter(session) == .known(.running))
+
+  let owner = Owner(answer: true)
+  let paused = await session.make(.pause(minutes: 30)) { await owner.confirm($0) }
+  #expect(paused.succeeded)
+  #expect(paused.message == "The filter is paused for 30 minutes.")
+  #expect(FilterWords.pausedUntil(try await filter(session)) != nil)
+  #expect(!FilterWords.canPause(try await filter(session)))
+
+  let nobody = Owner(answer: false)
+  let resumed = await session.make(.resume) { await nobody.confirm($0) }
+  #expect(resumed.succeeded)
+  #expect(nobody.asked.withLock { $0 }.isEmpty)
+  #expect(try await filter(session) == .known(.running))
+}
+
+/// The filter row's words, for each state the extension reports.
+@Test(
+  arguments: [
+    (Open<FilterState>.known(.running), "Running", true),
+    (.known(.paused(until: Date(timeIntervalSince1970: 1_800_000_000))), "Paused", false),
+    (.known(.off), "Off", false),
+    (nil, "Not known", false),
+  ] as [(Open<FilterState>?, String, Bool)])
+func theFilterRowSaysTheState(state: Open<FilterState>?, words: String, canPause: Bool) {
+  #expect(FilterWords.state(state) == words)
+  #expect(FilterWords.canPause(state) == canPause)
+}
+
 /// A refusal of the dry run, such as the mode it is in already, asks nobody.
 @Test func aRefusedDryRunAsksNobody() async {
   let session = ControlSession { _ in appClient() }

@@ -79,6 +79,7 @@ struct MenuBarPopover: View {
       if let status = policy.status {
         Divider()
         ModeControl(policy: policy, status: status)
+        FilterRow(policy: policy, status: status)
         if let outcome = policy.changeOutcome {
           DecisionLine(outcome: outcome)
         }
@@ -177,6 +178,51 @@ struct ModeControl: View {
     } else {
       Text("The extension reported a mode this app does not know.")
         .foregroundStyle(.secondary)
+    }
+  }
+}
+
+/// Whether the filter runs or is paused, with Pause, for a few set lengths and after Touch ID or
+/// the password, since a pause allows every connection, and Resume, which asks nothing.
+struct FilterRow: View {
+  let policy: PolicyModel
+  let status: FirewallStatus
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack {
+        Label {
+          if let until = FilterWords.pausedUntil(status.filter) {
+            Text("Filter paused until \(until, format: .dateTime.hour().minute())")
+          } else {
+            Text("Filter: \(FilterWords.state(status.filter))")
+          }
+        } icon: {
+          Image(
+            systemName: FilterWords.pausedUntil(status.filter) == nil ? "shield" : "pause.circle")
+        }
+        Spacer()
+        if FilterWords.pausedUntil(status.filter) != nil {
+          Button("Resume") { Task { await policy.make(.resume) } }
+            .disabled(policy.isChanging)
+            .accessibilityHint("Ends the pause now.")
+        } else {
+          Menu("Pause") {
+            ForEach(PersonChange.pauseChoices, id: \.self) { minutes in
+              Button("For \(FilterWords.minutes(minutes))…") {
+                Task { await policy.make(.pause(minutes: minutes)) }
+              }
+            }
+          }
+          .fixedSize()
+          .disabled(policy.isChanging || !FilterWords.canPause(status.filter))
+          .accessibilityHint("Asks for Touch ID or your password, then allows every connection.")
+        }
+      }
+      Text(FilterWords.notEnforced)
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
   }
 }
