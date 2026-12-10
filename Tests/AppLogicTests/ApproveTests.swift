@@ -9,7 +9,10 @@ import TinyBouncerCore
 import TinyBouncerService
 
 /// Only what can widen access waits for the owner to confirm.
-@Test(arguments: [(PersonAction.approve, true), (.reject, false)])
+@Test(arguments: [
+  (PersonAction.approve, true), (.reject, false), (.turnAgentAccessOn, true),
+  (.turnAgentAccessOff, false),
+])
 func onlyWideningActionsNeedAPerson(action: PersonAction, needed: Bool) {
   #expect(action.requiresPresence == needed)
 }
@@ -50,7 +53,7 @@ func theReasonNamesOnlyTheKindsOfChange(changes: [PolicyChange], reason: String)
 }
 
 /// Records each reason it was asked to confirm, and answers `answer`.
-private final class Owner: Sendable {
+final class Owner: Sendable {
   let asked = Mutex<[String]>([])
   let answer: Bool
 

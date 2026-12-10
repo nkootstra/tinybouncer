@@ -382,6 +382,12 @@ same team. A build of the app signed by that team without this check, or code th
 some other way, is not stopped by it. That the prompt appears from the sandboxed app has not been
 tried on a Mac yet; if it cannot appear, nothing is approved.
 
+The **Status** tab has the **Agent access** switch, which shows what the extension last reported,
+never what was clicked. Turning it off is sent at once; turning it on, after `tinybouncer agents off`
+for example, asks for Touch ID or the password first, as approving does, and a cancel leaves it off.
+An extension that does not report agent access, or reports a value this release does not know, is
+never shown as on, and the switch is not offered then.
+
 To remove it:
 
 - **Remove Filter** (in the **Actions** menu) removes the filter configuration; the network is unfiltered again at once.

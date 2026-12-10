@@ -50,6 +50,23 @@ final class PolicyModel {
     }
   }
 
+  /// What came of the person's last use of the agent access switch.
+  private(set) var agentAccessOutcome: DecisionOutcome?
+  private(set) var isSwitchingAgentAccess = false
+
+  /// Turns agent access on, once macOS confirmed the owner is present (`OwnerCheck`), or off at
+  /// once: one call, then the status is read again, so the switch shows what the service says.
+  func setAgentAccess(on: Bool) async {
+    guard !isSwitchingAgentAccess else { return }
+    isSwitchingAgentAccess = true
+    agentAccessOutcome = await session.setAgentAccess(on ? .on : .off) { reason in
+      await OwnerCheck.confirm(reason)
+    }
+    connection = session.connection
+    isSwitchingAgentAccess = false
+    await refresh()
+  }
+
   /// Approves the proposal `id` once macOS confirmed the owner is present (`OwnerCheck`): reads
   /// it, asks, and sends `approveProposal` only on a confirmation; then reads the proposals again.
   func approve(_ id: UUID) async {
