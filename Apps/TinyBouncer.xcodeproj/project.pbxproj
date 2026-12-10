@@ -13,6 +13,7 @@
 		7B1D00000000000000000123 /* SystemExtensionRequester.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000023 /* SystemExtensionRequester.swift */; };
 		7B1D00000000000000000124 /* RecentFlowsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000026 /* RecentFlowsModel.swift */; };
 		7B1D00000000000000000127 /* PolicyModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000028 /* PolicyModel.swift */; };
+		7B1D00000000000000000128 /* ProposalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000029 /* ProposalsView.swift */; };
 		7B1D00000000000000000174 /* ControlAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000615 /* ControlAPI */; };
 		7B1D00000000000000000125 /* FlowLogService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000050 /* FlowLogService.swift */; };
 		7B1D00000000000000000126 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000027 /* Assets.xcassets */; };
@@ -103,6 +104,7 @@
 		7B1D00000000000000000023 /* SystemExtensionRequester.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemExtensionRequester.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000026 /* RecentFlowsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentFlowsModel.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000028 /* PolicyModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolicyModel.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000029 /* ProposalsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProposalsView.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000027 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7B1D00000000000000000024 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		7B1D00000000000000000025 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
@@ -206,6 +208,7 @@
 				7B1D00000000000000000023 /* SystemExtensionRequester.swift */,
 				7B1D00000000000000000026 /* RecentFlowsModel.swift */,
 				7B1D00000000000000000028 /* PolicyModel.swift */,
+				7B1D00000000000000000029 /* ProposalsView.swift */,
 				7B1D00000000000000000027 /* Assets.xcassets */,
 				7B1D00000000000000000024 /* Info.plist */,
 				7B1D00000000000000000025 /* App.entitlements */,
@@ -409,6 +412,7 @@
 				7B1D00000000000000000123 /* SystemExtensionRequester.swift in Sources */,
 				7B1D00000000000000000124 /* RecentFlowsModel.swift in Sources */,
 				7B1D00000000000000000127 /* PolicyModel.swift in Sources */,
+				7B1D00000000000000000128 /* ProposalsView.swift in Sources */,
 				7B1D00000000000000000125 /* FlowLogService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
