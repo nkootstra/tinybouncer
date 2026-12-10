@@ -144,6 +144,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - What waits for the owner's Touch ID or password, its reason, approving only after it
   (`PersonAction`, `PresenceReason`, `ControlSession.approve`): `PersonCheck.swift` →
   `ApproveTests.swift`; the LocalAuthentication call: `Apps/App/OwnerCheck.swift`
+- The app's agent access switch, on only after the owner confirms (`AgentAccessState`,
+  `ControlSession.setAgentAccess`): `PersonCheck.swift` → `AgentAccessTests.swift`
 - Development extension's verdict, recent flows, counters, flow line and its lookup trace with
   the executable's place (`ExecutablePlace`), snapshot, who may read them
   over XPC (`PeerRequirement`): `ExtensionLogic` → `ExtensionLogicTests`
