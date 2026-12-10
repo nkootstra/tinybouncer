@@ -1,12 +1,14 @@
 import ArgumentParser
 import ControlAPI
 import TinyBouncerClient
+import UntrustedText
 
 /// Runs the command line `arguments` (without the program name) of `tool` and returns the exit
 /// code.
 ///
 /// The executable is a thin wrapper around this, so tests run every command in-process. Help and
-/// `--version` go to stdout; usage errors go to stderr with exit code 2, not the parser's 64.
+/// `--version` go to stdout; usage errors go to stderr with exit code 2, not the parser's 64, and
+/// escaped, since they can repeat any argument.
 ///
 /// - Parameters:
 ///   - tool: The executable, which names itself in help and usage. Only `.demo` takes `--as`.
@@ -20,6 +22,7 @@ public func run(
   serveMCP: @Sendable (ControlClient) async -> Int32
 ) async -> Int32 {
   let root = tool.root
+  let given = arguments
   var arguments = arguments
   var demoRole: CallerRole?
   var parsed: any ParsableCommand
@@ -33,7 +36,7 @@ public func run(
         "--as does not apply to mcp: the demo's MCP server always runs as agent.")
     }
   } catch {
-    return report(parserError: error, root: root, console: console)
+    return report(parserError: error, root: root, arguments: given, console: console)
   }
   if parsed is any ServesMCP {
     // A client made for the MCP server, so the server can never inherit the CLI's role.
@@ -45,7 +48,7 @@ public func run(
       try parsed.run()
       return ExitStatus.success
     } catch {
-      return report(parserError: error, root: root, console: console)
+      return report(parserError: error, root: root, arguments: given, console: console)
     }
   }
   let output = Output(console: console, json: command.format.json || !console.isTerminal)
@@ -95,16 +98,35 @@ private func takeDemoRole(from arguments: inout [String]) throws -> CallerRole? 
 }
 
 private func report(
-  parserError error: any Error, root: any ParsableCommand.Type, console: Console
+  parserError error: any Error, root: any ParsableCommand.Type, arguments: [String],
+  console: Console
 ) -> Int32 {
   let code = root.exitCode(for: error)
-  let message = root.fullMessage(for: error, columns: nil)
   if code.isSuccess {
-    console.standardOutput(message + "\n")
+    // Help, version or a completion script: the parser's own text, with no argument in it.
+    console.standardOutput(
+      TerminalText.sanitizedLines(root.fullMessage(for: error, columns: nil)) + "\n")
     return ExitStatus.success
   }
-  console.standardError(message + "\n")
+  console.standardError(escapedError(error, root: root, arguments: arguments) + "\n")
   return code == .validationFailure ? ExitStatus.usage : code.rawValue
+}
+
+/// The parser's text for a refused command line, escaped: its message can repeat any argument,
+/// such as "The value '…' is invalid for '--port <port>'". Only the line feeds keep their place,
+/// and when an argument holds one, the message is escaped as one line, so a value can neither
+/// act on the terminal nor print a line that looks like the parser's.
+private func escapedError(
+  _ error: any Error, root: any ParsableCommand.Type, arguments: [String]
+) -> String {
+  let full = root.fullMessage(for: error, columns: nil)
+  let message = root.message(for: error)
+  guard arguments.contains(where: { $0.unicodeScalars.contains("\n") }), !message.isEmpty,
+    let range = full.firstRange(of: message)
+  else { return TerminalText.sanitizedLines(full) }
+  return TerminalText.sanitizedLines(String(full[..<range.lowerBound]))
+    + TerminalText.sanitized(message, limit: .max)
+    + TerminalText.sanitizedLines(String(full[range.upperBound...]))
 }
 
 /// A leaf command: it calls the Control API and writes through `Output`, so error reporting and
