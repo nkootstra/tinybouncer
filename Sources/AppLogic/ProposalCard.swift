@@ -63,20 +63,27 @@ public struct ProposalCard: Identifiable, Hashable, Sendable {
       + " may let more traffic through or give agents more power."
     reason = proposal.rationale.isEmpty ? nil : shown(proposal.rationale, limit: Self.reasonLimit)
 
-    var verified = [DetailField("Name", proposal.requestedBy)]
+    // Names and claims hold at most `ClaimedClient.maximumLength` scalars where the service checks
+    // them; the cap leaves room for their escapes, so none is cut short.
+    let nameLimit = ClaimedClient.maximumLength * 2
+    var verified = [DetailField("Name", proposal.requestedBy, limit: nameLimit)]
     var claimed: [DetailField] = []
     if let filing {
       let actor = filing.actor
       verified.append(DetailField("Kind", ProposalWords.kind(actor.identity.kind)))
       if let role = actor.role { verified.append(DetailField("Role", role.shown(\.rawValue))) }
       if let user = actor.identity.user {
-        verified.append(DetailField("User", "\(user.name) (\(user.id))"))
+        verified.append(DetailField("User", "\(user.id), \(user.name)", limit: nameLimit))
       }
       if let codeID = actor.identity.code?.codeID {
-        verified.append(DetailField("Signed as", codeID))
+        verified.append(
+          DetailField("Signed as", codeID, limit: RuleWords.identifyingLimit))
       }
       if let claim = actor.claimedClient {
-        claimed = [DetailField("Name", claim.name), DetailField("Version", claim.version)]
+        claimed = [
+          DetailField("Name", claim.name, limit: nameLimit),
+          DetailField("Version", claim.version, limit: nameLimit),
+        ]
       }
       auditNote = nil
     } else {
