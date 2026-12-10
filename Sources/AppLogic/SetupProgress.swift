@@ -125,6 +125,9 @@ public struct SetupProgress: Equatable, Sendable {
   /// Whether the extension waits for the person to turn it on in System Settings.
   public var awaitsApproval: Bool { extensionState == .awaitingApproval }
 
+  /// Whether to offer Try again: macOS was told not to allow filtering, and no save is under way.
+  public var offersTryAgain: Bool { save == .denied && !filterIsSaved }
+
   private var extensionIsEnabled: Bool {
     if case .enabled = extensionState { true } else { false }
   }
@@ -160,10 +163,14 @@ public struct SetupProgress: Equatable, Sendable {
     if filterIsSaved { return Step(title, .done) }
     if save == .denied { return Step(title, .failed, FilterSaveFailure.permissionDenied.sentence) }
     if save == .saving || (extensionIsEnabled && filter == .notInstalled) {
-      return Step(title, .current)
+      return Step(title, .current, Self.allowSentence)
     }
-    return Step(title, .pending)
+    return Step(title, .pending, Self.allowSentence)
   }
+
+  /// Said before the first save, so the alert macOS shows then is expected.
+  public static let allowSentence =
+    "macOS will ask whether Tiny Bouncer may filter network content. Click Allow."
 
   private var filterStep: Step {
     let title = Self.filterTitle

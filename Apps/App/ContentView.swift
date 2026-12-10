@@ -37,6 +37,9 @@ struct ContentView: View {
       if controller.awaitsApproval {
         Button("Open Login Items & Extensions") { controller.openApprovalSettings() }
       }
+      if controller.progress.offersTryAgain {
+        Button("Try again") { controller.tryAgain() }
+      }
 
       VStack(alignment: .leading, spacing: 4) {
         if controller.filterState == .on && !controller.awaitsConfirmation {
