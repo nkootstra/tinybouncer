@@ -56,7 +56,7 @@ private typealias UnqualifiedNames = (
 // Every public type of TinyBouncerStore, which the system extension imports alongside the rest.
 private typealias UnqualifiedStoreNames = (
   SQLiteLibrary, SQLiteSwitch, StoreDatabase, StoreStatement, StoreValue, StoreError, StoreKind,
-  StoreMigration, StoreSchema, StoreOpening, SQLitePolicyStore
+  StoreMigration, StoreSchema, StoreOpening, SQLitePolicyStore, StoreProbe
 )
 
 // Every public type of Identity, which the system extension imports alongside the rest.

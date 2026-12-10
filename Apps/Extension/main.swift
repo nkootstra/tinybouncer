@@ -6,4 +6,6 @@ import NetworkExtension
 NEProvider.startSystemExtensionMode()
 // Serves the recent flows to the app; held here for the life of the process.
 let flowLog = FlowLogListener.start()
+// Opens the policy store once, in the background, and logs what it found.
+StoreSpike.start()
 dispatchMain()

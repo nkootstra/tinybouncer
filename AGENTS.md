@@ -4,8 +4,8 @@ Open-source macOS application firewall. People, scripts and AI agents control it
 Control API; the `tinybouncer` CLI and the `tinybouncer-mcp` server, and later the menu-bar app,
 are thin clients of it. It enforces no rules yet: `Apps/` holds only a development app and system
 extension that drop one test hostname and log which code opens each flow, unwired to the rules or
-the Control API; the real extension, the installer and menu-bar apps and the store's history tables
-are planned.
+the Control API (it opens the policy store once at start and logs what it found); the real
+extension, the installer and menu-bar apps and the store's history tables are planned.
 
 ## Modules (`Package.swift`)
 
@@ -28,8 +28,8 @@ are planned.
 - TinyBouncerMCP: the MCP server; each tool is a `ToolDefinition` wrapping one Control API call.
   Served by `tinybouncer-mcp`, `tinybouncer mcp` and `tinybouncer-demo mcp`; always role `agent`.
 - TinyBouncerStore: hardened connections to the OS SQLite (`CSQLite`, `CSQLiteShim`), file checks,
-  migrations, and `SQLitePolicyStore`, the policy service's store; nothing running uses it yet.
-  Builds on Linux with `libsqlite3-dev`.
+  migrations, and `SQLitePolicyStore`, the policy service's store; the development extension only
+  opens it at start (`StoreProbe`). Builds on Linux with `libsqlite3-dev`.
 - Identity: code identity and the Core `CodeID` it gives, pure (no Security or libproc), builds on
   Linux; IdentityResolver looks it up from an audit token on macOS (empty elsewhere), and the
   development extension logs it per flow. The public types of both go on the `NameClashTests` list
@@ -114,7 +114,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - MCP tools and server: `TinyBouncerMCP` → `MCPContractTests`, golden `Golden/tools-list.json`
 - Audit reads; unreadable entries counted, never fatal: `PolicyStore.swift` → `PolicyStoreTests.swift`
 - Store: `TinyBouncerStore` → `TinyBouncerStoreTests`; rules, proposals, audit and settings tables:
-  `SQLitePolicyStore.swift` → `PolicyStoreTests.swift`
+  `SQLitePolicyStore.swift` → `PolicyStoreTests.swift`; what the extension logs of it at start:
+  `StoreProbe.swift` → `StoreProbeTests.swift`
 - Code ID forms: `TinyBouncerCore/CodeID.swift` → `TinyBouncerCoreTests/CodeIDTests.swift`
 - Code identity, identity issues and their severity, interpreters, the identity cache and its
   shared, locked form, which lookup path settles (`LookupPath`): `Identity` → `IdentityTests`
