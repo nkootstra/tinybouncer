@@ -207,9 +207,10 @@ form it may have meant: a lowercase team id or uppercase hex names code no proce
 deny rule that matches nothing lets its traffic through. A change in a proposal that names one is
 kept as `unknown`, like any change a client cannot read. `rules explain --app` takes a path
 starting with `/` or a code ID in these forms; anything else is a usage error that spells out
-every form. Where the CLI or the MCP server refuses a code ID in a file or an argument, it names
-the place and spells out every form, whole, without repeating the refused text. The schema states
-the forms as a `pattern`.
+every form. Where the CLI or the MCP server refuses a code ID in a file or a tool argument, it
+names the place and spells out every form, whole, without repeating the refused text; the usage
+error for `--app` repeats the value in the parser's wording, escaped, as every usage error does.
+The schema states the forms as a `pattern`.
 
 Tests: `rejectsUnknownKeysInARuleDefinition`, `rejectsMalformedRuleValues` and
 `ignoresUnknownKeysBesideARuleDefinition` in `RuleCodingTests.swift`; `parserRefuses`,
@@ -219,6 +220,7 @@ Tests: `rejectsUnknownKeysInARuleDefinition`, `rejectsMalformedRuleValues` and
 `anUnreadableRowFailsTheWholeLoad` in `PolicyStoreTests.swift`;
 `explainRefusesAnIncompleteConnection` and `aRefusedAppNamesTheForms` in `ExplainTests.swift`;
 `importRefusesAFileItCannotRead` in `RulesFileCommandTests.swift`;
+`noArgumentReachesTheTerminalRaw` in `HostileArgumentTests.swift`;
 `unreadableFilesAreRefusedBeforeSending` in `RuleWriteTests.swift`; `invalidArgumentsAreRefused` in
 `ToolContractTests.swift`;
 `changesKeepTheirWireSpelling` in `RequestCodingTests.swift`;
