@@ -138,9 +138,23 @@ final class FilterController {
     Task { await remove() }
   }
 
-  /// Opens System Settings at Login Items & Extensions with the one documented call that does,
-  /// `SMAppService.openSystemSettingsLoginItems()`; it cannot open the Network Extensions sheet.
+  /// Where the Network Extensions switch is, if System Settings still answers to it. Undocumented:
+  /// `x-apple.systempreferences` is the scheme System Settings registers and
+  /// `com.apple.ExtensionsPreferences` the Login Items & Extensions pane, but the query naming the
+  /// network extension point was found by research, not in Apple's documentation, and may stop
+  /// working in any macOS release.
+  private static let networkExtensionsSettingsURL =
+    "x-apple.systempreferences:com.apple.ExtensionsPreferences"
+    + "?extensionPointIdentifier=com.apple.system_extension.network_extension.extension-point"
+
+  /// Opens System Settings at the Network Extensions switch with the undocumented URL above, and
+  /// at Login Items & Extensions with the one documented call that does,
+  /// `SMAppService.openSystemSettingsLoginItems()`, when that fails. The app cannot tell where
+  /// Settings landed, so the written directions stay on screen either way.
   func openApprovalSettings() {
+    if let url = URL(string: Self.networkExtensionsSettingsURL), NSWorkspace.shared.open(url) {
+      return
+    }
     SMAppService.openSystemSettingsLoginItems()
   }
 
