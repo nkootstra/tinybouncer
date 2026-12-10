@@ -130,6 +130,9 @@ final class PolicyModel {
   /// a connection the tab shows `connectionWords` as they are now.
   private(set) var rulesProblem: String?
 
+  /// How many rules the last read found; nil when it failed or none was made.
+  private(set) var ruleCount: Int?
+
   /// Reads the rules again: one call, `listRules`.
   func refreshRules() async {
     let answer = await session.ruleRows()
@@ -137,9 +140,11 @@ final class PolicyModel {
     switch answer {
     case .success(let rows):
       rules = rows
+      ruleCount = rows.count
       rulesProblem = rows.isEmpty ? "The extension holds no rules." : nil
     case .failure(let error):
       rules = []
+      ruleCount = nil
       rulesProblem =
         connection.isConnected
         ? "The rules could not be read. " + ControlErrorText.sentence(error) : nil

@@ -6,12 +6,15 @@ import Synchronization
 import TinyBouncerClient
 
 /// The recent flows the system extension reports, fetched over XPC when the person clicks
-/// Refresh; never polled. A failure is said in plain words and changes nothing else in the app.
+/// Refresh or opens the menu-bar item; never polled. A failure is said in plain words and changes
+/// nothing else in the app.
 @MainActor
 @Observable
 final class RecentFlowsModel {
   private(set) var rows: [FlowColumns] = []
   private(set) var counters: [String] = []
+  /// The counters as last read, for the menu-bar item; nil until read.
+  private(set) var latestCounters: FlowCounters?
   private(set) var message: String? = "Click Refresh to ask the extension for its recent flows."
   private(set) var isRefreshing = false
 
@@ -27,6 +30,7 @@ final class RecentFlowsModel {
           FlowColumns(record, id: index)
         }
         counters = FlowLine.counters(snapshot.counters)
+        latestCounters = snapshot.counters
         message = rows.isEmpty ? "The extension has seen no flows yet." : nil
       case .failure(let failure):
         message = StatusText.capped(failure.sentence)

@@ -50,13 +50,15 @@ enum MenuBarIcon {
 }
 
 /// The menu-bar item's popover, top to bottom: the name and the state at a glance, the filter
-/// waiting to be kept, the waiting proposals in short, the mode, agent access, and Open and Quit.
+/// waiting to be kept, the waiting proposals in short, the mode and the filter, agent access, the
+/// counters, and Open and Quit.
 ///
 /// Approve… here opens the proposal in the window, where it is approved with Touch ID or the
 /// password: whether macOS shows that prompt reliably over a menu-bar popover has not been tried.
 struct MenuBarPopover: View {
   let controller: FilterController
   let policy: PolicyModel
+  let flows: RecentFlowsModel
   let router: WindowRouter
   @Environment(\.openWindow) private var openWindow
 
@@ -90,6 +92,11 @@ struct MenuBarPopover: View {
           DecisionLine(outcome: outcome)
         }
       }
+      let tally = FlowTally(counters: flows.latestCounters, rules: policy.ruleCount)
+      if !tally.items.isEmpty {
+        Divider()
+        TallyRow(tally: tally)
+      }
       Divider()
       HStack {
         Button("Open Tiny Bouncer") { router.present() }
@@ -103,6 +110,8 @@ struct MenuBarPopover: View {
     .onAppear {
       router.openWindow = { openWindow(id: "main") }
       policy.lookNow()
+      flows.refresh()
+      Task { await policy.refreshRules() }
     }
   }
 
@@ -259,6 +268,31 @@ struct MCPConfigButton: View {
           ? "Copies an MCP server entry for the tinybouncer-mcp in this app, as JSON."
           : "This copy of the app has no tinybouncer-mcp.")
     }
+  }
+}
+
+/// The counters side by side: connections allowed and dropped since the extension started, and
+/// the rules it holds.
+struct TallyRow: View {
+  let tally: FlowTally
+
+  var body: some View {
+    HStack(spacing: 0) {
+      ForEach(tally.items, id: \.label) { item in
+        VStack(spacing: 1) {
+          Text(item.value, format: .number)
+            .font(.title3.weight(.semibold))
+            .monospacedDigit()
+          Text(item.label)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(item.label): \(item.value)")
+      }
+    }
+    .help("Connections since the extension started, and the rules it holds")
   }
 }
 

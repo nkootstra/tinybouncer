@@ -466,7 +466,10 @@ nothing after the dry run. Under it the filter row says whether the filter runs 
 until when, with **Pause** for 5, 15, 30 or 60 minutes, which asks for Touch ID or the password
 the same way, since a pause allows every connection, and **Resume**, which asks nothing. The
 extension records a pause; this build's filter does not follow it yet, and the row says so.
-Beside the agent access switch, **Copy MCP Config** copies the entry an agent needs, for the
+A row of counters at the bottom shows the connections allowed and dropped since the extension
+started, read from its recent flows each time the popover opens, and the number of rules; the
+extension counts no would-drop verdicts yet, so there is no such counter, and one not read is left
+out. Beside the agent access switch, **Copy MCP Config** copies the entry an agent needs, for the
 `tinybouncer-mcp` in this copy of the app, its path taken from where the app runs:
 
 ```json
