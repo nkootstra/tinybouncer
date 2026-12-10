@@ -46,6 +46,8 @@ public struct ProposalCard: Identifiable, Hashable, Sendable {
   public let reason: String?
   /// Why it cannot be approved, in the app's words; nil when it can.
   public let approvalBlocked: String?
+  /// How long what it allows lasts, when it ends by itself.
+  public let timeLimit: TimeLimit?
 
   /// - Parameters:
   ///   - filing: The audit entry that filed the proposal, nil when it was not found.
@@ -58,6 +60,7 @@ public struct ProposalCard: Identifiable, Hashable, Sendable {
     createdAt = proposal.createdAt
     expiresAt = proposal.expiresAt
     changes = proposal.changes.map { ProposalWords.card($0, rules: rules) }
+    timeLimit = TimeLimit(proposal.changes)
     effect =
       "Widens access. The extension files a change as a proposal only when, taken together, it"
       + " may let more traffic through or give agents more power."
