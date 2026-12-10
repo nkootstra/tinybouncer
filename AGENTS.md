@@ -148,10 +148,10 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - The app's Status tab: filter, mode, a degraded service and a damaged audit log in plain words
   (`StatusSummary`): `AppLogic` → `StatusSummaryTests.swift`; its read-only Rules tab
   (`RuleColumns`) → `RuleColumnsTests.swift`
-- Waiting proposals in short, the Dock badge, the tab the window opens on (`ProposalGlance`,
+- Waiting proposals in short, how long what they allow lasts (`TimeLimit`), the Dock badge, the tab the window opens on (`ProposalGlance`,
   `WindowOpening`), reading while the app runs (`PollingSchedule`), the menu-bar item's state
   (`MenuBarStatus`), notifications of new ones (`ProposalArrivals`, `ProposalNotice`): `AppLogic`
-  → `ProposalGlanceTests`, `PollingScheduleTests`, `MenuBarStatusTests`, `ProposalNoticeTests`
+  → `ProposalGlanceTests`, `PollingScheduleTests`, `MenuBarStatusTests`, `ProposalNoticeTests`, `TimeLimitTests`
 - Development extension's verdict, recent flows, counters, flow line and its lookup trace with
   the executable's place (`ExecutablePlace`), snapshot, who may read them
   over XPC (`PeerRequirement`): `ExtensionLogic` → `ExtensionLogicTests`

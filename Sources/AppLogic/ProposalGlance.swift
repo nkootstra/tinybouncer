@@ -56,6 +56,8 @@ public struct ProposalBrief: Identifiable, Hashable, Sendable {
   /// Who asked, as the extension verified it: the name it records, and the kind when known.
   public let verified: [DetailField]
   public let expiresAt: Date
+  /// How long what it allows lasts, when it ends by itself.
+  public let timeLimit: TimeLimit?
   /// Whether Approve… may be offered beside the short form.
   public let canApproveHere: Bool
 
@@ -63,6 +65,7 @@ public struct ProposalBrief: Identifiable, Hashable, Sendable {
     id = card.id
     summary = card.summary
     expiresAt = card.expiresAt
+    timeLimit = card.timeLimit
     verified = card.verified.filter { $0.label == "Name" || $0.label == "Kind" }
     if card.changes.count == 1, let change = card.changes.first {
       title = change.title
