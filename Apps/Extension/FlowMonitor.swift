@@ -106,10 +106,12 @@ final class FlowMonitor: Sendable {
       // the cache for the rest, which are cache hits, not lookups, and are not timed.
       let cached = resolver.cached(next.token)
       let start = clock.now
-      let (resolution, trace) =
+      let (resolution, attempts) =
         cached.map { ($0, nil) } ?? resolver.resolveTraced(next.token, verifying: .kernelOnly)
       let microseconds = cached == nil ? Self.microseconds(start.duration(to: clock.now)) : nil
-      let details = trace.map { Self.details($0, resolution: resolution, token: next.token) }
+      let details = attempts?.last.map {
+        Self.details($0, resolution: resolution, token: next.token)
+      }
 
       var record = next.record
       record.identity = FlowIdentity(resolution)
