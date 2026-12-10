@@ -286,6 +286,19 @@ func modeAndFilterToolsSayWhetherTheyAreDestructive(name: String, destructive: B
   #expect(validCalls.allSatisfy { !forbidden.contains($0.call) })
 }
 
+/// No tool turns agent access on: that is a person's decision. None turns it off either, so
+/// that one agent cannot shut out the person's other agents; the switch is a person's control.
+/// Every tool is in `validCalls` with the one call it makes, so none of them makes this one.
+@Test func noToolTurnsAgentAccessOn() async throws {
+  let tools = try await listedTools()
+  for tool in tools.values {
+    #expect(!tool.name.contains("agent"), "\(tool.name)")
+    #expect(tool.description?.contains(ControlCall.setAgentAccess.rawValue) != true, "\(tool.name)")
+  }
+  #expect(Set(tools.keys) == Set(validCalls.map(\.tool)))
+  #expect(validCalls.allSatisfy { $0.call != .setAgentAccess })
+}
+
 /// Calls import_rules, checking the structured content against its output schema.
 private func importing(
   _ arguments: [String: Value], on client: ControlClient
