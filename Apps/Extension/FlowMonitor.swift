@@ -1,5 +1,6 @@
 import ExtensionLogic
 import Foundation
+import Identity
 import IdentityResolver
 import Synchronization
 import os
@@ -15,7 +16,10 @@ import os
 ///
 /// One line per flow goes to the log, category `flow`: when the cache answered at debug level,
 /// otherwise at info level when the lookup finishes. The first failure of each kind is also logged
-/// once as an error, so a sandbox refusal stands out.
+/// once as an error, so a sandbox refusal stands out. A line whose lookup ran adds its trace
+/// (`FlowLine.lookup`): each step's time, the step that failed, the pid and the executable's place
+/// and file name, all public; a lookup that gave no identity adds the executable's whole path,
+/// private, as a folder can name a person.
 final class FlowMonitor: Sendable {
   static let shared = FlowMonitor()
 
@@ -102,8 +106,10 @@ final class FlowMonitor: Sendable {
       // the cache for the rest, which are cache hits, not lookups, and are not timed.
       let cached = resolver.cached(next.token)
       let start = clock.now
-      let resolution = cached ?? resolver.resolve(next.token, verifying: .kernelOnly)
+      let (resolution, trace) =
+        cached.map { ($0, nil) } ?? resolver.resolveTraced(next.token, verifying: .kernelOnly)
       let microseconds = cached == nil ? Self.microseconds(start.duration(to: clock.now)) : nil
+      let details = trace.map { Self.details($0, resolution: resolution, token: next.token) }
 
       var record = next.record
       record.identity = FlowIdentity(resolution)
@@ -119,21 +125,56 @@ final class FlowMonitor: Sendable {
       }
       if let firstOfItsKind {
         logger.error(
-          "Identity lookup failed: \(firstOfItsKind, privacy: .public); later ones are logged at info level"
+          "Identity lookup failed: \(firstOfItsKind, privacy: .public) \(details?.text ?? "", privacy: .public); later ones are logged at info level"
         )
       }
       log(
-        record, hostname: next.hostname, remote: next.remote,
+        record, hostname: next.hostname, remote: next.remote, details: details,
         level: cached == nil ? .info : .debug)
     }
   }
 
-  private func log(_ record: FlowRecord, hostname: String?, remote: String?, level: OSLogType) {
-    let line = FlowLine.text(record)
-    logger.log(
-      level: level,
-      "\(line, privacy: .public) host=\(hostname ?? "none", privacy: .private) remote=\(remote ?? "none", privacy: .private)"
-    )
+  /// The public part of a lookup's details and, when it gave no identity, the executable's path
+  /// for the private part.
+  private struct Details {
+    var text: String
+    var path: String?
+  }
+
+  /// Where `trace`'s lookup spent its time, and which executable it was about: from the identity
+  /// when it gave one, otherwise read from the token, which the sandbox may refuse too.
+  private static func details(_ trace: LookupTrace, resolution: Resolution, token: AuditToken)
+    -> Details
+  {
+    let executable: Result<String, ExecutablePathError>
+    var failed = true
+    if case .resolved(let identity, _) = resolution, let path = identity.executablePath {
+      executable = .success(path)
+      failed = false
+    } else {
+      executable = token.executablePath()
+    }
+    let path = failed ? (try? executable.get()).map(FlowLine.path) : nil
+    return Details(
+      text: FlowLine.lookup(trace, pid: token.fields.pid, executable: executable), path: path)
+  }
+
+  private func log(
+    _ record: FlowRecord, hostname: String?, remote: String?, details: Details? = nil,
+    level: OSLogType
+  ) {
+    let line = FlowLine.text(record) + (details.map { " " + $0.text } ?? "")
+    if let path = details?.path {
+      logger.log(
+        level: level,
+        "\(line, privacy: .public) host=\(hostname ?? "none", privacy: .private) remote=\(remote ?? "none", privacy: .private) path=\(path, privacy: .private)"
+      )
+    } else {
+      logger.log(
+        level: level,
+        "\(line, privacy: .public) host=\(hostname ?? "none", privacy: .private) remote=\(remote ?? "none", privacy: .private)"
+      )
+    }
   }
 
   /// A process that exited is not a failure worth an error line; it happens all the time.

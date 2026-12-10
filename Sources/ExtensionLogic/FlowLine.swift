@@ -1,12 +1,78 @@
+import Identity
 import UntrustedText
 
 /// A flow record as one line of `key=value` text, for the log and the app.
 ///
 /// The code ID and issue label are escaped with `TerminalText`, as a signing id is whatever the
-/// code's builder chose. The line holds nothing private: no hostname, address or path.
+/// code's builder chose. The line holds nothing private: no hostname, address or path. A lookup
+/// adds `lookup(_:pid:executable:)`, which names the executable's file but not its folder.
 public enum FlowLine {
   /// Longest code ID or issue label shown, in Unicode scalars.
   public static let valueLimit = 300
+  /// Longest executable file name shown, in Unicode scalars.
+  public static let nameLimit = 64
+  /// Longest path shown, in Unicode scalars.
+  public static let pathLimit = 1024
+
+  /// Where a lookup the cache did not answer spent its time and where it stopped, and which
+  /// executable it was about, as `key=value` text to follow `text(_:)` in the log.
+  ///
+  /// `steps=` lists each step's time in order. When a step failed, `step=` names it and `status=`
+  /// gives what the system returned there (`none` when the answer was refused rather than an
+  /// error). `executable` is the executable's path, or the `errno` reading it failed with
+  /// (`pathError=`). Of the path, only its `ExecutablePlace` and its file name (`exe=`, last,
+  /// escaped, with spaces and `=` spelled out so it cannot forge a field) are given: a folder can
+  /// name a person or a project, so the whole path belongs in the log as private, through
+  /// `path(_:)`.
+  public static func lookup(
+    _ trace: LookupTrace, pid: Int32, executable: Result<String, ExecutablePathError>?
+  ) -> String {
+    var parts = [
+      "steps="
+        + (trace.timings.isEmpty
+          ? "none"
+          : trace.timings.map { "\($0.step.rawValue):\(milliseconds($0.microseconds))" }
+            .joined(separator: ","))
+    ]
+    if let stop = trace.stop {
+      parts.append("step=\(stop.step.rawValue)")
+      parts.append("status=\(stop.status.map(String.init) ?? "none")")
+    }
+    parts.append("pid=\(pid)")
+    switch executable {
+    case .success(let path):
+      parts.append("place=\(ExecutablePlace(path: path).rawValue)")
+      parts.append("exe=\(word(fileName(path)))")
+    case .failure(let error):
+      parts.append("pathError=\(error.code)")
+    case nil: break
+    }
+    return parts.joined(separator: " ")
+  }
+
+  /// `path` escaped and cut off, for the log's private part.
+  public static func path(_ path: String) -> String {
+    TerminalText.sanitized(path, limit: pathLimit)
+  }
+
+  /// The last component of `path`, or `path` itself when it has none.
+  private static func fileName(_ path: String) -> String {
+    path.split(separator: "/").last.map(String.init) ?? path
+  }
+
+  /// `text` escaped, cut off at `nameLimit`, and with spaces and `=` spelled out as `\u{…}`, so it
+  /// reads as one value.
+  private static func word(_ text: String) -> String {
+    var result = ""
+    for scalar in TerminalText.sanitized(text, limit: nameLimit).unicodeScalars {
+      switch scalar {
+      case " ": result += "\\u{20}"
+      case "=": result += "\\u{3D}"
+      default: result.unicodeScalars.append(scalar)
+      }
+    }
+    return result
+  }
 
   public static func text(_ record: FlowRecord) -> String {
     var parts = [
