@@ -89,17 +89,51 @@ public struct SetupProgress: Equatable, Sendable {
     case removing
   }
 
+  /// Replacing an active extension with a build of another version.
+  public enum Update: Equatable, Sendable {
+    case none
+    /// macOS is replacing version `from` with `to`.
+    case updating(from: String, to: String)
+    /// The replacement finishes at the next restart.
+    case restartNeeded
+
+    /// The activation that replaced the extension finished.
+    public func finished(afterRestart: Bool) -> Update {
+      guard case .updating = self else { return self }
+      return afterRestart ? .restartNeeded : .none
+    }
+
+    /// The activation that was replacing the extension failed; the old version stays.
+    public func failed() -> Update {
+      if case .updating = self { .none } else { self }
+    }
+
+    public var sentence: String? {
+      switch self {
+      case .none:
+        nil
+      case .updating(let from, let to):
+        StatusText.capped("Updating the filter… (version \(from) to \(to))")
+      case .restartNeeded:
+        "Restart the Mac to finish updating the filter."
+      }
+    }
+  }
+
   public var extensionState: Extension
   public var filter: Filter
   public var save: Save
   public var confirmation: Confirmation
+  public var update: Update
   /// The steps whose error lines are showing.
   public var failed: Set<StepErrors.Step>
 
   public init(
     extensionState: Extension = .unknown, filter: Filter = .unknown, save: Save = .none,
-    confirmation: Confirmation = .none, failed: Set<StepErrors.Step> = []
+    confirmation: Confirmation = .none, update: Update = .none,
+    failed: Set<StepErrors.Step> = []
   ) {
+    self.update = update
     self.extensionState = extensionState
     self.filter = filter
     self.save = save
@@ -136,6 +170,11 @@ public struct SetupProgress: Equatable, Sendable {
 
   private var extensionStep: Step {
     let title = Self.extensionTitle
+    if let sentence = update.sentence {
+      // A new version may need approval too; its directions stay in view.
+      let detail = awaitsApproval ? sentence + " " + Self.approvalSentence : sentence
+      return Step(title, .current, detail)
+    }
     switch extensionState {
     case .enabled(let version):
       return Step(title, .done, version.map { "Version \($0)." })
