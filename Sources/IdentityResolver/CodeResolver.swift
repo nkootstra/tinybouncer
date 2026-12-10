@@ -50,6 +50,13 @@
       }
     }
 
+    /// What the cache already holds for `token` at `verification`, or nil; never looks up.
+    public func cached(
+      _ token: AuditToken, verifying verification: Resolution.Verification = .kernelOnly
+    ) -> Resolution? {
+      cache.cachedResolution(for: token.fields.image, verifying: verification)
+    }
+
     /// Looks up the code `token` names, with no cache.
     ///
     /// `verification` is how far to check: `.kernelOnly` stops after the dynamic check, and

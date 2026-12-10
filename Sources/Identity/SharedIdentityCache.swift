@@ -30,11 +30,7 @@ public final class SharedIdentityCache: Sendable {
     for image: ProcessImage, verifying verification: Resolution.Verification,
     lookUp: () -> Resolution
   ) -> Resolution {
-    if let stored = cache.withLock({ $0.resolution(for: image) }),
-      Self.answers(stored, verification)
-    {
-      return stored
-    }
+    if let stored = cachedResolution(for: image, verifying: verification) { return stored }
     let found = lookUp()
     guard Self.lasts(found) else { return found }
     cache.withLock { cache in
@@ -46,6 +42,17 @@ public final class SharedIdentityCache: Sendable {
       cache.remember(found, for: image)
     }
     return found
+  }
+
+  /// The stored resolution for `image` that answers a request checked as far as `verification`,
+  /// or nil; never looks up. For a caller that must not wait, such as a flow being decided.
+  public func cachedResolution(
+    for image: ProcessImage, verifying verification: Resolution.Verification
+  ) -> Resolution? {
+    guard let stored = cache.withLock({ $0.resolution(for: image) }),
+      Self.answers(stored, verification)
+    else { return nil }
+    return stored
   }
 
   private static func answers(_ stored: Resolution, _ verification: Resolution.Verification)
