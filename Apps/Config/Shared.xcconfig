@@ -6,7 +6,7 @@ SDKROOT = macosx
 MARKETING_VERSION = 0.1.0
 // Raise it for every build you install over an older one: the system replaces an activated
 // extension only when its version changes.
-CURRENT_PROJECT_VERSION = 4
+CURRENT_PROJECT_VERSION = 5
 
 SWIFT_VERSION = 6.0
 SWIFT_STRICT_CONCURRENCY = complete
