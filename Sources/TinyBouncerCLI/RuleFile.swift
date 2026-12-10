@@ -86,6 +86,9 @@ enum RuleFile {
       "the file has a value of the wrong type at \(place(context.codingPath))"
     case .dataCorrupted(let context) where context.underlyingError is UnknownKey:
       "the file has a key this version does not know: \(place(context.codingPath))"
+    case .dataCorrupted(let context) where context.underlyingError is CodeID.Refusal:
+      "the file has no code ID in a known form at \(place(context.codingPath)): write "
+        + CodeID.forms
     case .dataCorrupted(let context):
       "the file has a value this version does not accept at \(place(context.codingPath))"
     @unknown default:

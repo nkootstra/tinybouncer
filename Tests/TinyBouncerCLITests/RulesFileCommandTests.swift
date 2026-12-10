@@ -169,6 +169,14 @@ func importOutcomesAsJSON(_ golden: ImportGolden, terminal: Bool) async throws {
   #expect(try decode(ControlResponse.self, from: outcome.stdout) == .imported(golden.outcome))
 }
 
+/// A rules file whose one rule names code in no known form.
+private let badCodeIDFile = """
+  {"format":"tinybouncer-rules","formatVersion":1,"rules":[{"definition":{"action":"deny", \
+  "direction":"outgoing","owner":"anyone","ports":"any","priority":"normal", \
+  "process":{"codeID":"TEAMID/com.example.app"},"protocol":"any", \
+  "remote":{"domain":"ads.example.net"}}}]}
+  """
+
 /// The file is read as strictly as the service reads it, before anything is sent: a key this
 /// version does not know, a newer format version or a file for `rules add` is refused, naming
 /// where, escaped, and the service never hears of it.
@@ -177,6 +185,7 @@ func importOutcomesAsJSON(_ golden: ImportGolden, terminal: Bool) async throws {
     #"{"format":"tinybouncer-rules","formatVersion":1,"rules":[{"definition":{},"x\u001b[2J":1}]}"#,
     #"rules[0].x\u{1B}[2J: Unknown key"#
   ),
+  (badCodeIDFile, "rules[0].definition.process.codeID: Not a code ID: write \(CodeID.forms)"),
   (
     #"{"format":"tinybouncer-rules","formatVersion":2,"rules":[]}"#,
     "formatVersion: Format version 2; this release reads version 1"

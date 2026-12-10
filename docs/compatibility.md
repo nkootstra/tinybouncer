@@ -187,16 +187,18 @@ rule is read, in a request, an answer, a rules file and the store, and is never 
 form it may have meant: a lowercase team id or uppercase hex names code no process has, and a
 deny rule that matches nothing lets its traffic through. A change in a proposal that names one is
 kept as `unknown`, like any change a client cannot read. `rules explain --app` takes a path
-starting with `/` or a code ID in these forms; anything else is a usage error. The schema states
-the forms as a `pattern`.
+starting with `/` or a code ID in these forms; anything else is a usage error that spells out
+every form. Where the CLI refuses a code ID in a file, it names the place and spells out every
+form, whole, without repeating the refused text. The schema states the forms as a `pattern`.
 
 Tests: `rejectsUnknownKeysInARuleDefinition`, `rejectsMalformedRuleValues` and
-`ignoresUnknownKeysBesideARuleDefinition` in `RuleCodingTests.swift`; `parserRefuses` and
-`refusalNamesTheFlaw` in `CodeIDTests.swift`; `schemaAndDecoderAgreeOnCodeIDs` and
-`answersNamingCodeInNoKnownForm` in `SchemaTests.swift`;
+`ignoresUnknownKeysBesideARuleDefinition` in `RuleCodingTests.swift`; `parserRefuses`,
+`refusalNamesTheFlaw` and `refusalStatesTheForms` in `CodeIDTests.swift`;
+`schemaAndDecoderAgreeOnCodeIDs` and `answersNamingCodeInNoKnownForm` in `SchemaTests.swift`;
 `aRequestNamingCodeInNoKnownFormIsRefused` in `PolicyServiceTests.swift`;
 `anUnreadableRowFailsTheWholeLoad` in `PolicyStoreTests.swift`;
-`explainRefusesAnIncompleteConnection` in `ExplainTests.swift`;
+`explainRefusesAnIncompleteConnection` and `aRefusedAppNamesTheForms` in `ExplainTests.swift`;
+`importRefusesAFileItCannotRead` in `RulesFileCommandTests.swift`;
 `unreadableFilesAreRefusedBeforeSending` in `RuleWriteTests.swift`; `invalidArgumentsAreRefused` in
 `ToolContractTests.swift`;
 `changesKeepTheirWireSpelling` in `RequestCodingTests.swift`;

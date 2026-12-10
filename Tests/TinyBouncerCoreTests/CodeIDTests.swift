@@ -72,7 +72,16 @@ func refusalNamesTheFlaw(text: String, reason: String) throws {
     Issue.record("decoded \(text)")
   } catch DecodingError.dataCorrupted(let context) {
     #expect(context.debugDescription.contains(reason), "\(context.debugDescription)")
+    #expect(context.underlyingError is CodeID.Refusal, "so a reader can name the forms")
   }
+}
+
+/// What a reader shows for a refused code ID names every form and never the refused text.
+@Test func refusalStatesTheForms() {
+  #expect(
+    CodeID.Refusal().description
+      == "Not a code ID: write <team id>/<signing id> with a team id of 10 uppercase letters "
+      + "and digits, apple/<signing id>, or cdhash/ and 40 lowercase hexadecimal digits")
 }
 
 @Test func hashHasExactlyTwentyBytes() {

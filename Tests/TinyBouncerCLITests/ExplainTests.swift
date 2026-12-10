@@ -105,6 +105,22 @@ func explainRefusesAnIncompleteConnection(arguments: [String]) async throws {
   #expect(try transport.requests.isEmpty)
 }
 
+/// An app given in no form a rule can name is a usage error that spells out every form, whole.
+@Test func aRefusedAppNamesTheForms() async throws {
+  let (client, transport) = stub(.success(.explanation(anyExplanation)))
+  let outcome = await invoke(
+    [
+      "rules", "explain", "--app", "TEAMID/com.example.app", "--host", "example.com", "--port",
+      "443",
+    ],
+    client: client)
+  #expect(outcome.exitCode == 2)
+  #expect(
+    outcome.stderr.contains(
+      "Not a code ID or a path: write \(CodeID.forms), or a path starting with /."))
+  #expect(try transport.requests.isEmpty)
+}
+
 /// What a newer or degraded service says is shown, unknown values marked and escaped; an ask rule
 /// outside alert says why the verdict is the mode's.
 @Test func explanationsFromANewerServiceAreShownEscaped() async {

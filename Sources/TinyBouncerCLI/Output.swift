@@ -86,7 +86,8 @@ struct Output {
       "Not pending: the proposal is \(TerminalText.sanitized(status.shown(\.rawValue))) already, "
         + "so nothing was changed."
     case .invalidRequest(let reason):
-      "Invalid request (\(TerminalText.sanitized(reason, limit: 200))), so check the command "
+      // Room for a place in a rules file and the code ID forms after it.
+      "Invalid request (\(TerminalText.sanitized(reason, limit: 300))), so check the command "
         + "with --help."
     case .unavailable:
       "The Tiny Bouncer extension is not running: start Tiny Bouncer."

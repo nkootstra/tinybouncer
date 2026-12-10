@@ -93,9 +93,7 @@ private func parseApp(_ text: String) throws -> ProcessIdentity {
   if text.hasPrefix("/") { return ProcessIdentity(codeID: nil, path: text) }
   guard let codeID = CodeID(text) else {
     throw ValidationError(
-      "Not a code ID or a path: write <team id>/<signing id> with a ten-character team id, "
-        + "apple/<signing id>, cdhash/ and 40 lowercase hexadecimal digits, or a path "
-        + "starting with /.")
+      "Not a code ID or a path: write \(CodeID.forms), or a path starting with /.")
   }
   return ProcessIdentity(codeID: codeID, path: nil)
 }
