@@ -32,6 +32,7 @@ private typealias UnqualifiedNames = (
   // ControlAPI
   RequestEnvelope, ControlRequest, ControlCall, RuleQuery, CallerRole,
   ResponseEnvelope, ControlResponse, ControlError, FirewallStatus, ExtensionHealth, StoreIssue,
+  AgentAccess,
   ServiceVersion, ServiceCapabilities, Open<OperationMode>, any ExtensibleValue, JSONValue,
   RulesFile, RulesFileError, RulesExport, ImportOutcome, NewRule, PolicyChange, Proposal,
   ProposalStatus,

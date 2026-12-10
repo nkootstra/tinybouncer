@@ -39,7 +39,8 @@ public actor PolicyService {
   ) {
     let store = InMemoryPolicyStore(
       StoredPolicy(
-        rules: state.rules, proposals: state.proposals, mode: state.mode, filter: state.filter))
+        rules: state.rules, proposals: state.proposals, mode: state.mode, filter: state.filter,
+        agentAccess: state.agentAccess))
     var state = state
     state.adopt(store.load())
     self.init(loaded: state, store: store, now: now, newID: newID, serviceSession: serviceSession)
@@ -52,8 +53,8 @@ public actor PolicyService {
   ///
   /// When the store cannot be loaded, the service runs degraded rather than guess: no rules, no
   /// proposals and no audit log, `alert` mode, so that every connection asks a person instead of
-  /// being allowed or denied wholesale, `extensionHealth` `degraded` and `getStatus` naming the
-  /// issue. Reads answer from that; every write is refused with `storeUnavailable`, and the store
+  /// being allowed or denied wholesale, agent access off, since the store may hold it off,
+  /// `extensionHealth` `degraded` and `getStatus` naming the issue. Reads answer from that; every write is refused with `storeUnavailable`, and the store
   /// is never written to, so the file stays as it was for a person to look at.
   public init(
     state: PolicyState,
@@ -101,7 +102,8 @@ public actor PolicyService {
   /// nothing else: not the role, the gate or any cap. Never throws: oversized or unreadable input becomes `invalidRequest`, another API version
   /// becomes `unsupportedVersion`, a call this version does not know becomes `unsupportedCall`,
   /// and a request above the caller's role becomes `notPermitted` before the service looks at its
-  /// parameters. A write from a caller below `editor` beyond `WriteLimit.maximumWrites` a minute
+  /// parameters. While agent access is off, every request from the MCP server is `agentAccessOff`
+  /// right after the role check. A write from a caller below `editor` beyond `WriteLimit.maximumWrites` a minute
   /// becomes `rateLimited`, after the role check and before the write gate; it changes nothing,
   /// and only the first such refusal in a minute is recorded in the audit log, so a caller in a
   /// loop cannot push real history out of it.
@@ -127,6 +129,11 @@ public actor PolicyService {
     let request = envelope.request
     guard request.isPermitted(role: caller.role) else {
       return .failure(.notPermitted(requiredRole: .known(request.minimumRole)))
+    }
+    // Every call, reads and the status included: an agent told `agentAccessOff` knows all the
+    // status would add, and a person sees the switch in their own client.
+    if caller.identity.kind == .known(.mcp), state.agentAccess == .off {
+      return .failure(.agentAccessOff)
     }
     if storeIssue != nil {
       guard !Self.writes(request) else { return .failure(.storeUnavailable) }
@@ -208,6 +215,7 @@ public actor PolicyService {
     case .pauseFilter: .pauseFilter
     case .resumeFilter: .resumeFilter
     case .importRules: .importRules
+    case .setAgentAccess: .setAgentAccess
     }
   }
 
@@ -219,7 +227,7 @@ public actor PolicyService {
       .getProposal, .listAudit, .explainVerdict, .exportRules:
       false
     case .addRule, .removeRule, .updateRule, .approveProposal, .rejectProposal, .setMode,
-      .pauseFilter, .resumeFilter, .importRules:
+      .pauseFilter, .resumeFilter, .importRules, .setAgentAccess:
       true
     }
   }
@@ -237,7 +245,7 @@ public actor PolicyService {
           FirewallStatus(
             filter: state.filter.asOf(now), mode: state.mode, activeProfile: state.activeProfile,
             extensionHealth: state.extensionHealth, storeIssue: storeIssue,
-            productVersion: state.productVersion)))
+            agentAccess: state.agentAccess, productVersion: state.productVersion)))
     case .getVersion:
       .success(.version(ServiceVersion(productVersion: state.productVersion)))
     case .getCapabilities:
@@ -302,6 +310,11 @@ public actor PolicyService {
         file, on: &state, rationale: rationale, dryRun: dryRun, from: caller, claiming: client,
         at: now
       ).map(ControlResponse.imported)
+    case .setAgentAccess(let access, let rationale, let dryRun):
+      write(
+        .setAgentAccess(access), on: &state, notes: nil, rationale: rationale, dryRun: dryRun,
+        from: caller, claiming: client, at: now
+      ).map(ControlResponse.change)
     }
   }
 
@@ -419,6 +432,7 @@ public actor PolicyService {
         case .rule(let rule): .success(.applied(rule, auditID: auditID))
         case .mode(let mode): .success(.applied(mode: mode, auditID: auditID))
         case .filter(let filter): .success(.applied(filter: filter, auditID: auditID))
+        case .agentAccess(let access): .success(.applied(agentAccess: access, auditID: auditID))
         }
       } catch {
         return .failure(error)

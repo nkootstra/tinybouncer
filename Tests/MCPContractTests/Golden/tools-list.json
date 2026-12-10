@@ -17,6 +17,14 @@
       "name": "get_status",
       "outputSchema": {
         "$defs": {
+          "AgentAccess": {
+            "description": "Whether the MCP server may use the Control API. Changes no verdict.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
           "ExtensionHealth": {
             "description": "Whether the system extension that filters connections is working.",
             "enum": [
@@ -75,6 +83,16 @@
         "properties": {
           "activeProfile": {
             "type": "string"
+          },
+          "agentAccess": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AgentAccess"
+              },
+              {
+                "type": "string"
+              }
+            ]
           },
           "apiVersion": {
             "type": "integer"
@@ -816,6 +834,14 @@
       "name": "list_proposals",
       "outputSchema": {
         "$defs": {
+          "AgentAccess": {
+            "description": "Whether the MCP server may use the Control API. Changes no verdict.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
           "DirectionMatch": {
             "description": "Which way a rule applies.",
             "enum": [
@@ -962,6 +988,22 @@
                   }
                 },
                 "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "agentAccess": {
+                    "$ref": "#/$defs/AgentAccess"
+                  },
+                  "kind": {
+                    "const": "setAgentAccess"
+                  }
+                },
+                "required": [
+                  "agentAccess",
                   "kind"
                 ],
                 "type": "object"
@@ -1301,6 +1343,14 @@
       "name": "get_proposal",
       "outputSchema": {
         "$defs": {
+          "AgentAccess": {
+            "description": "Whether the MCP server may use the Control API. Changes no verdict.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
           "DirectionMatch": {
             "description": "Which way a rule applies.",
             "enum": [
@@ -1447,6 +1497,22 @@
                   }
                 },
                 "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "agentAccess": {
+                    "$ref": "#/$defs/AgentAccess"
+                  },
+                  "kind": {
+                    "const": "setAgentAccess"
+                  }
+                },
+                "required": [
+                  "agentAccess",
                   "kind"
                 ],
                 "type": "object"
@@ -1783,6 +1849,14 @@
       "name": "list_audit",
       "outputSchema": {
         "$defs": {
+          "AgentAccess": {
+            "description": "Whether the MCP server may use the Control API. Changes no verdict.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
           "AuditAction": {
             "description": "What a recorded write was.",
             "enum": [
@@ -1796,7 +1870,8 @@
               "approveProposal",
               "rejectProposal",
               "expireProposal",
-              "importRules"
+              "importRules",
+              "setAgentAccess"
             ],
             "type": "string"
           },
@@ -1839,7 +1914,7 @@
             "type": "object"
           },
           "AuditEntry": {
-            "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed, the mode before and after where the mode changed, or the filter state before and after where a pause began or ended; for an import, how many rules it added and how many entries it skipped.",
+            "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed, the mode before and after where the mode changed, or the filter state before and after where a pause began or ended, agent access before and after where it was turned on or off; for an import, how many rules it added and how many entries it skipped.",
             "properties": {
               "action": {
                 "anyOf": [
@@ -1859,6 +1934,16 @@
               },
               "after": {
                 "$ref": "#/$defs/Rule"
+              },
+              "afterAgentAccess": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AgentAccess"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
               },
               "afterFilter": {
                 "anyOf": [
@@ -1884,6 +1969,16 @@
               },
               "before": {
                 "$ref": "#/$defs/Rule"
+              },
+              "beforeAgentAccess": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AgentAccess"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
               },
               "beforeFilter": {
                 "anyOf": [
@@ -3277,6 +3372,14 @@
       "name": "add_rule",
       "outputSchema": {
         "$defs": {
+          "AgentAccess": {
+            "description": "Whether the MCP server may use the Control API. Changes no verdict.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
           "ChangeEffect": {
             "description": "Whether a change can only take traffic away or may let more through.",
             "enum": [
@@ -3466,6 +3569,22 @@
                   }
                 },
                 "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "agentAccess": {
+                    "$ref": "#/$defs/AgentAccess"
+                  },
+                  "kind": {
+                    "const": "setAgentAccess"
+                  }
+                },
+                "required": [
+                  "agentAccess",
                   "kind"
                 ],
                 "type": "object"
@@ -3824,8 +3943,18 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "What the service did with a requested change: the rule, the mode for a change of the mode, or the filter state for a pause or a resume, when applied; the proposal when proposed; the effect for a dry run.",
+        "description": "What the service did with a requested change: the rule, the mode for a change of the mode, the filter state for a pause or a resume, or agent access, when applied; the proposal when proposed; the effect for a dry run.",
         "properties": {
+          "agentAccess": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AgentAccess"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
           "auditID": {
             "format": "uuid",
             "type": "string"
@@ -4165,6 +4294,14 @@
       "name": "update_rule",
       "outputSchema": {
         "$defs": {
+          "AgentAccess": {
+            "description": "Whether the MCP server may use the Control API. Changes no verdict.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
           "ChangeEffect": {
             "description": "Whether a change can only take traffic away or may let more through.",
             "enum": [
@@ -4354,6 +4491,22 @@
                   }
                 },
                 "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "agentAccess": {
+                    "$ref": "#/$defs/AgentAccess"
+                  },
+                  "kind": {
+                    "const": "setAgentAccess"
+                  }
+                },
+                "required": [
+                  "agentAccess",
                   "kind"
                 ],
                 "type": "object"
@@ -4712,8 +4865,18 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "What the service did with a requested change: the rule, the mode for a change of the mode, or the filter state for a pause or a resume, when applied; the proposal when proposed; the effect for a dry run.",
+        "description": "What the service did with a requested change: the rule, the mode for a change of the mode, the filter state for a pause or a resume, or agent access, when applied; the proposal when proposed; the effect for a dry run.",
         "properties": {
+          "agentAccess": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AgentAccess"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
           "auditID": {
             "format": "uuid",
             "type": "string"
@@ -4809,6 +4972,14 @@
       "name": "remove_rule",
       "outputSchema": {
         "$defs": {
+          "AgentAccess": {
+            "description": "Whether the MCP server may use the Control API. Changes no verdict.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
           "ChangeEffect": {
             "description": "Whether a change can only take traffic away or may let more through.",
             "enum": [
@@ -4998,6 +5169,22 @@
                   }
                 },
                 "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "agentAccess": {
+                    "$ref": "#/$defs/AgentAccess"
+                  },
+                  "kind": {
+                    "const": "setAgentAccess"
+                  }
+                },
+                "required": [
+                  "agentAccess",
                   "kind"
                 ],
                 "type": "object"
@@ -5356,8 +5543,18 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "What the service did with a requested change: the rule, the mode for a change of the mode, or the filter state for a pause or a resume, when applied; the proposal when proposed; the effect for a dry run.",
+        "description": "What the service did with a requested change: the rule, the mode for a change of the mode, the filter state for a pause or a resume, or agent access, when applied; the proposal when proposed; the effect for a dry run.",
         "properties": {
+          "agentAccess": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AgentAccess"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
           "auditID": {
             "format": "uuid",
             "type": "string"
@@ -5715,6 +5912,14 @@
       "name": "import_rules",
       "outputSchema": {
         "$defs": {
+          "AgentAccess": {
+            "description": "Whether the MCP server may use the Control API. Changes no verdict.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
           "ChangeEffect": {
             "description": "Whether a change can only take traffic away or may let more through.",
             "enum": [
@@ -5879,6 +6084,22 @@
                   }
                 },
                 "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "agentAccess": {
+                    "$ref": "#/$defs/AgentAccess"
+                  },
+                  "kind": {
+                    "const": "setAgentAccess"
+                  }
+                },
+                "required": [
+                  "agentAccess",
                   "kind"
                 ],
                 "type": "object"
@@ -6332,6 +6553,14 @@
       "name": "set_mode",
       "outputSchema": {
         "$defs": {
+          "AgentAccess": {
+            "description": "Whether the MCP server may use the Control API. Changes no verdict.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
           "ChangeEffect": {
             "description": "Whether a change can only take traffic away or may let more through.",
             "enum": [
@@ -6521,6 +6750,22 @@
                   }
                 },
                 "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "agentAccess": {
+                    "$ref": "#/$defs/AgentAccess"
+                  },
+                  "kind": {
+                    "const": "setAgentAccess"
+                  }
+                },
+                "required": [
+                  "agentAccess",
                   "kind"
                 ],
                 "type": "object"
@@ -6879,8 +7124,18 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "What the service did with a requested change: the rule, the mode for a change of the mode, or the filter state for a pause or a resume, when applied; the proposal when proposed; the effect for a dry run.",
+        "description": "What the service did with a requested change: the rule, the mode for a change of the mode, the filter state for a pause or a resume, or agent access, when applied; the proposal when proposed; the effect for a dry run.",
         "properties": {
+          "agentAccess": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AgentAccess"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
           "auditID": {
             "format": "uuid",
             "type": "string"
@@ -6972,6 +7227,14 @@
       "name": "pause_filter",
       "outputSchema": {
         "$defs": {
+          "AgentAccess": {
+            "description": "Whether the MCP server may use the Control API. Changes no verdict.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
           "ChangeEffect": {
             "description": "Whether a change can only take traffic away or may let more through.",
             "enum": [
@@ -7161,6 +7424,22 @@
                   }
                 },
                 "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "agentAccess": {
+                    "$ref": "#/$defs/AgentAccess"
+                  },
+                  "kind": {
+                    "const": "setAgentAccess"
+                  }
+                },
+                "required": [
+                  "agentAccess",
                   "kind"
                 ],
                 "type": "object"
@@ -7519,8 +7798,18 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "What the service did with a requested change: the rule, the mode for a change of the mode, or the filter state for a pause or a resume, when applied; the proposal when proposed; the effect for a dry run.",
+        "description": "What the service did with a requested change: the rule, the mode for a change of the mode, the filter state for a pause or a resume, or agent access, when applied; the proposal when proposed; the effect for a dry run.",
         "properties": {
+          "agentAccess": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AgentAccess"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
           "auditID": {
             "format": "uuid",
             "type": "string"
@@ -7603,6 +7892,14 @@
       "name": "resume_filter",
       "outputSchema": {
         "$defs": {
+          "AgentAccess": {
+            "description": "Whether the MCP server may use the Control API. Changes no verdict.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
           "ChangeEffect": {
             "description": "Whether a change can only take traffic away or may let more through.",
             "enum": [
@@ -7792,6 +8089,22 @@
                   }
                 },
                 "required": [
+                  "kind"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "agentAccess": {
+                    "$ref": "#/$defs/AgentAccess"
+                  },
+                  "kind": {
+                    "const": "setAgentAccess"
+                  }
+                },
+                "required": [
+                  "agentAccess",
                   "kind"
                 ],
                 "type": "object"
@@ -8150,8 +8463,18 @@
           }
         },
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "What the service did with a requested change: the rule, the mode for a change of the mode, or the filter state for a pause or a resume, when applied; the proposal when proposed; the effect for a dry run.",
+        "description": "What the service did with a requested change: the rule, the mode for a change of the mode, the filter state for a pause or a resume, or agent access, when applied; the proposal when proposed; the effect for a dry run.",
         "properties": {
+          "agentAccess": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/AgentAccess"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
           "auditID": {
             "format": "uuid",
             "type": "string"

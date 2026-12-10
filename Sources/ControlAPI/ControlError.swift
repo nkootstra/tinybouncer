@@ -33,6 +33,9 @@ public enum ControlError: Error, Hashable, Sendable {
   /// changed nothing. It may write again at `retryAt`, `retryAfter` seconds after the refusal;
   /// both are whole seconds, rounded up. Only callers below `editor` are limited.
   case rateLimited(retryAt: Date, retryAfter: Int)
+  /// A person turned agent access off, so the service answers no call from the MCP server, reads
+  /// included, until a person turns it on again. See `AgentAccess`.
+  case agentAccessOff
   /// The request was written for an API version this service does not speak; `supported` lists
   /// the versions it does.
   case unsupportedVersion(requested: Int, supported: [Int])
@@ -55,7 +58,7 @@ extension ControlError: Codable {
     case notPermitted, notFound, alreadyExists, revisionConflict, tooManyProposals, notPending
     case invalidRequest
     case unavailable, storeUnavailable, unsupportedVersion, unsupportedCall
-    case rateLimited
+    case rateLimited, agentAccessOff
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -108,6 +111,8 @@ extension ControlError: Codable {
       self = .rateLimited(
         retryAt: try container.decode(WholeSecondDate.self, forKey: .retryAt).date,
         retryAfter: try container.decode(Int.self, forKey: .retryAfter))
+    case .agentAccessOff:
+      self = .agentAccessOff
     }
   }
 
@@ -148,6 +153,8 @@ extension ControlError: Codable {
       try container.encode(Code.rateLimited, forKey: .code)
       try container.encode(WholeSecondDate(retryAt), forKey: .retryAt)
       try container.encode(retryAfter, forKey: .retryAfter)
+    case .agentAccessOff:
+      try container.encode(Code.agentAccessOff, forKey: .code)
     case .unrecognized(let code):
       try container.encode(code, forKey: .code)
     case .undecodableAnswer:

@@ -3,7 +3,8 @@ import Foundation
 import TinyBouncerCore
 import TinyBouncerService
 
-/// The rules, proposals, audit log, mode and filter state in the policy database, a SQLite file of kind
+/// The rules, proposals, audit log, mode, filter state and agent access in the policy database, a
+/// SQLite file of kind
 /// `.policy`.
 ///
 /// Each row keeps its identifying and ordering values as columns (ids as canonical upper-case
@@ -11,9 +12,10 @@ import TinyBouncerService
 /// sequence, and the verified name and session of an audit entry's actor, which a read of the log
 /// narrows by through an index) and the whole record as JSON in the Control API's own coding, keys
 /// sorted, so the wire coding stays the one definition of a rule. Reading checks that the columns
-/// and the JSON agree, and loading refuses the whole load on the first row it cannot read. The mode and the filter state
-/// are rows of the `settings` table, named `mode` and `filter`, their values in the same JSON
-/// coding; a name this release does not know fails the load too.
+/// and the JSON agree, and loading refuses the whole load on the first row it cannot read. The mode, the filter state
+/// and agent access are rows of the `settings` table, named `mode`, `filter` and `agentAccess`,
+/// their values in the same JSON coding; a name this release does not know fails the load too, so
+/// an older release that finds `agentAccess` runs degraded, with agent access off.
 ///
 /// The audit table is append-only: this file holds the only SQL that touches it, and no UPDATE or
 /// DELETE statement on it exists (`auditTableIsOnlyAppendedTo` checks the source). It has no
@@ -334,8 +336,14 @@ public final class SQLitePolicyStore: PolicyStore {
       case .unknown: false
       }
     }
+    let accessIsKnown = [entry.beforeAgentAccess, entry.afterAgentAccess].allSatisfy { access in
+      switch access {
+      case nil, .known: true
+      case .unknown: false
+      }
+    }
     guard case .known = entry.action, case .known = entry.result, roleIsKnown, modesAreKnown,
-      filtersAreKnown,
+      filtersAreKnown, accessIsKnown,
       case .known = entry.actor.identity.kind
     else { throw place.unreadable("it holds a value this release cannot read") }
     guard entry.id.uuidString == id, seconds(entry.at) == at,
@@ -357,6 +365,7 @@ public final class SQLitePolicyStore: PolicyStore {
     switch name {
     case "mode": stored.mode = try place.decode(OperationMode.self, from: value)
     case "filter": stored.filter = try place.decode(FilterState.self, from: value)
+    case "agentAccess": stored.agentAccess = try place.decode(AgentAccess.self, from: value)
     default: throw place.unreadable("it is a setting this release does not know")
     }
   }
@@ -407,6 +416,9 @@ public final class SQLitePolicyStore: PolicyStore {
     if let mode = commit.mode { settings.append([.text("mode"), .text(try Self.json(mode))]) }
     if let filter = commit.filter {
       settings.append([.text("filter"), .text(try Self.json(filter))])
+    }
+    if let access = commit.agentAccess {
+      settings.append([.text("agentAccess"), .text(try Self.json(access))])
     }
     try database.transaction { database throws(StoreError) in
       for id in commit.removedRuleIDs {

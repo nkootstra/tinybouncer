@@ -1,5 +1,13 @@
 {
   "$defs": {
+    "AgentAccess": {
+      "description": "Whether the MCP server may use the Control API. Changes no verdict.",
+      "enum": [
+        "on",
+        "off"
+      ],
+      "type": "string"
+    },
     "AuditAction": {
       "description": "What a recorded write was.",
       "enum": [
@@ -13,7 +21,8 @@
         "approveProposal",
         "rejectProposal",
         "expireProposal",
-        "importRules"
+        "importRules",
+        "setAgentAccess"
       ],
       "type": "string"
     },
@@ -56,7 +65,7 @@
       "type": "object"
     },
     "AuditEntry": {
-      "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed, the mode before and after where the mode changed, or the filter state before and after where a pause began or ended; for an import, how many rules it added and how many entries it skipped.",
+      "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed, the mode before and after where the mode changed, or the filter state before and after where a pause began or ended, agent access before and after where it was turned on or off; for an import, how many rules it added and how many entries it skipped.",
       "properties": {
         "action": {
           "anyOf": [
@@ -76,6 +85,16 @@
         },
         "after": {
           "$ref": "#/$defs/Rule"
+        },
+        "afterAgentAccess": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentAccess"
+            },
+            {
+              "type": "string"
+            }
+          ]
         },
         "afterFilter": {
           "anyOf": [
@@ -101,6 +120,16 @@
         },
         "before": {
           "$ref": "#/$defs/Rule"
+        },
+        "beforeAgentAccess": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentAccess"
+            },
+            {
+              "type": "string"
+            }
+          ]
         },
         "beforeFilter": {
           "anyOf": [
@@ -211,7 +240,8 @@
         "resumeFilter",
         "explainVerdict",
         "exportRules",
-        "importRules"
+        "importRules",
+        "setAgentAccess"
       ],
       "type": "string"
     },
@@ -363,8 +393,18 @@
       "type": "string"
     },
     "ChangeOutcome": {
-      "description": "What the service did with a requested change: the rule, the mode for a change of the mode, or the filter state for a pause or a resume, when applied; the proposal when proposed; the effect for a dry run.",
+      "description": "What the service did with a requested change: the rule, the mode for a change of the mode, the filter state for a pause or a resume, or agent access, when applied; the proposal when proposed; the effect for a dry run.",
       "properties": {
+        "agentAccess": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentAccess"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
         "auditID": {
           "format": "uuid",
           "type": "string"
@@ -650,6 +690,18 @@
             "code",
             "retryAfter",
             "retryAt"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A person turned agent access off, so the service answers no call from the MCP server until a person turns it on.",
+          "properties": {
+            "code": {
+              "const": "agentAccessOff"
+            }
+          },
+          "required": [
+            "code"
           ],
           "type": "object"
         },
@@ -1006,6 +1058,22 @@
             }
           },
           "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "agentAccess": {
+              "$ref": "#/$defs/AgentAccess"
+            },
+            "kind": {
+              "const": "setAgentAccess"
+            }
+          },
+          "required": [
+            "agentAccess",
             "kind"
           ],
           "type": "object"
@@ -1617,6 +1685,29 @@
             "file"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "agentAccess": {
+              "$ref": "#/$defs/AgentAccess"
+            },
+            "call": {
+              "const": "setAgentAccess"
+            },
+            "dryRun": {
+              "type": "boolean"
+            },
+            "rationale": {
+              "maxLength": 500,
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "agentAccess"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -2126,6 +2217,16 @@
       "properties": {
         "activeProfile": {
           "type": "string"
+        },
+        "agentAccess": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentAccess"
+            },
+            {
+              "type": "string"
+            }
+          ]
         },
         "apiVersion": {
           "type": "integer"
