@@ -224,6 +224,13 @@ struct ToolResult: Hashable, Sendable {
         "Tiny Bouncer is running but cannot save changes, so nothing was changed; reads still "
           + "work. A person must fix Tiny Bouncer's storage."
       )
+    case .agentAccessOff:
+      (
+        "agentAccessOff",
+        "a person turned agent access off in Tiny Bouncer, so it answers no call from this "
+          + "server. Stop calling Tiny Bouncer tools and tell the user; only a person can turn "
+          + "it on again."
+      )
     case .rateLimited(let retryAt, let retryAfter):
       (
         "rateLimited",

@@ -25,6 +25,7 @@ private let permitted: [ControlCall: Set<CallerRole>] = [
   .explainVerdict: [.reader, .agent, .operator, .editor, .admin],
   .exportRules: [.reader, .agent, .operator, .editor, .admin],
   .importRules: [.agent, .operator, .editor, .admin],
+  .setAgentAccess: [.agent, .operator, .editor, .admin],
 ]
 
 /// One request for each call. The switch has no default, so a new call does not compile until it
@@ -88,6 +89,7 @@ func sampleRequest(for call: ControlCall) -> ControlRequest {
           notes: "Sample", enabled: false,
           lifetime: .until(Date(timeIntervalSince1970: 1_790_000_000)))
       ]), rationale: "Shared by a colleague", dryRun: true)
+  case .setAgentAccess: .setAgentAccess(.off, rationale: "Going away for the weekend", dryRun: true)
   }
 }
 

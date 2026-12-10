@@ -45,7 +45,7 @@ private let sampleStatuses: [FirewallStatus] = [
     filter: .off, mode: .silentDeny, extensionHealth: .degraded, productVersion: "0.1.0"),
   FirewallStatus(
     filter: .running, mode: .alert, extensionHealth: .degraded, storeIssue: .newer,
-    productVersion: "0.1.0"),
+    agentAccess: .off, productVersion: "0.1.0"),
   {
     // As a client reads a newer service's status.
     var status = FirewallStatus(
@@ -54,6 +54,7 @@ private let sampleStatuses: [FirewallStatus] = [
     status.mode = .unknown(.string("lockdown"))
     status.extensionHealth = .unknown(.string("updating"))
     status.storeIssue = .unknown(.string("locked"))
+    status.agentAccess = .unknown(.string("readOnly"))
     return status
   }(),
 ]
@@ -78,6 +79,7 @@ let sampleProposal = Proposal(
     .setMode(.silentAllow),
     .pauseFilter(minutes: 30),
     .resumeFilter,
+    .setAgentAccess(.on),
   ],
   rationale: "Needed for the sample", requestedBy: "example-agent", status: .approved,
   createdAt: createdAt, expiresAt: createdAt + 86_400, resolvedBy: "person",
@@ -100,6 +102,7 @@ let sampleOutcomes: [ChangeOutcome] = [
   .applied(sampleRules[2]), .applied(mode: .silentDeny, auditID: UUID()),
   .applied(filter: .paused(until: createdAt + 1_800), auditID: UUID()),
   .applied(filter: .running, auditID: UUID()),
+  .applied(agentAccess: .off, auditID: UUID()),
   ChangeOutcome(
     status: .known(.applied), filter: .unknown(.object(["state": .string("stopping")]))),
   .wouldApply(.tightening),
@@ -147,6 +150,7 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
     .failure(.invalidRequest(reason: "Unknown field")),
     .failure(.unavailable),
     .failure(.storeUnavailable),
+    .failure(.agentAccessOff),
     .failure(.rateLimited(retryAt: Date(timeIntervalSince1970: 1_790_000_061), retryAfter: 51)),
     .failure(.unsupportedVersion(requested: 2, supported: [1])),
     .failure(.unsupportedCall(call: "listConnections")),
@@ -239,6 +243,15 @@ let sampleAuditEntries: [AuditEntry] = [
     action: .rejectProposal, result: .rejected, proposalID: sampleProposal.id),
   {
     var entry = AuditEntry(
+      id: UUID(), at: createdAt, actor: sampleActor, action: .setAgentAccess, result: .applied)
+    entry.beforeAgentAccess = .known(.on)
+    entry.afterAgentAccess = .known(.off)
+    return entry
+  }(),
+  AuditEntry(
+    id: UUID(), at: createdAt, actor: sampleActor, action: .addRule, result: .rateLimited),
+  {
+    var entry = AuditEntry(
       id: UUID(), at: createdAt, actor: sampleActor, action: .importRules, result: .proposed,
       proposalID: sampleProposal.id)
     entry.added = 3
@@ -317,6 +330,7 @@ private func sampleEnvelopes() throws -> [Data] {
   (.setMode, ["rationale"], Proposal.maximumRationaleLength),
   (.pauseFilter, ["rationale"], Proposal.maximumRationaleLength),
   (.resumeFilter, ["rationale"], Proposal.maximumRationaleLength),
+  (.setAgentAccess, ["rationale"], Proposal.maximumRationaleLength),
   (.explainVerdict, ["connection", "hostname"], DescribedConnection.maximumHostnameLength),
   (.explainVerdict, ["connection", "path"], DescribedConnection.maximumProcessLength),
 ])

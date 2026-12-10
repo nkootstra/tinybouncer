@@ -93,6 +93,7 @@ private let golden = URL(filePath: #filePath).deletingLastPathComponent()
 @Test(arguments: [
   (ControlError.unavailable, "unavailable", "not running"),
   (.storeUnavailable, "storeUnavailable", "cannot save changes"),
+  (.agentAccessOff, "agentAccessOff", "Stop calling Tiny Bouncer tools and tell the user"),
   (
     .rateLimited(retryAt: Date(timeIntervalSince1970: 1_790_000_061), retryAfter: 51),
     "rateLimited", "Stop calling tools that change or dry-run the policy until 2026-09-21T14:14:21Z"

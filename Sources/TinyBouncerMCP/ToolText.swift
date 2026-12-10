@@ -144,6 +144,8 @@ enum ToolText {
         return "pause the filter for \(minutes) minutes, allowing every connection"
       case .resumeFilter:
         return "resume the filter"
+      case .setAgentAccess(let access):
+        return "turn agent access \(access.rawValue)"
       }
     }
   }
