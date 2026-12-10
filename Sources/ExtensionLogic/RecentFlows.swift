@@ -24,9 +24,11 @@ public struct FlowCounters: Hashable, Sendable, Codable {
   public var flowsHeld = 0
   /// Held flows allowed because the lookup did not answer within `FlowPause.timeout`.
   public var resumedByTimeout = 0
-  /// Held flows allowed with no answer before the timeout: their lookup was dropped from a full
-  /// queue, or the filter stopped.
-  public var resumedUnanswered = 0
+  /// Flows allowed without their identity because too many waited for it: held ones whose lookup
+  /// was dropped from the full queue, and ones not held because `FlowPause.capacity` were.
+  public var overflowed = 0
+  /// Held flows allowed with no answer because the filter stopped.
+  public var resumedOnStop = 0
   /// Finished lookups that gave no identity, by `FlowIdentity` failure: an issue label such as
   /// `lookupFailed(100001)`, `gone` or `noToken`.
   public var failures: [String: Int] = [:]
@@ -103,13 +105,18 @@ public struct RecentFlows: Sendable {
     counters.flowsHeld += 1
   }
 
-  /// A held flow was let go without the lookup's answer: at the timeout, or not.
-  public mutating func countResumedWithoutAnswer(byTimeout: Bool) {
-    if byTimeout {
-      counters.resumedByTimeout += 1
-    } else {
-      counters.resumedUnanswered += 1
+  /// A held flow was let go without the lookup's answer.
+  public mutating func countResumedWithoutAnswer(_ cause: UnansweredCause) {
+    switch cause {
+    case .timeout: counters.resumedByTimeout += 1
+    case .overflow: counters.overflowed += 1
+    case .stop: counters.resumedOnStop += 1
     }
+  }
+
+  /// A flow that would have been held was allowed at once: `FlowPause.capacity` flows were held.
+  public mutating func countNotHeld() {
+    counters.overflowed += 1
   }
 
   private mutating func count(_ policy: PolicyOutcome) {
@@ -200,3 +207,13 @@ public struct DropOldestQueue<Element> {
 }
 
 extension DropOldestQueue: Sendable where Element: Sendable {}
+
+/// Why a held flow was allowed without its lookup's answer.
+public enum UnansweredCause: Sendable {
+  /// The lookup did not answer within `FlowPause.timeout`.
+  case timeout
+  /// The lookup was dropped from the full queue.
+  case overflow
+  /// The filter stopped.
+  case stop
+}

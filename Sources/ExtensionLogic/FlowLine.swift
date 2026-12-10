@@ -131,7 +131,7 @@ public enum FlowLine {
       "lookups=\(counters.lookups) cached=\(counters.cacheHits) skipped=\(counters.lookupsSkipped)",
       "wouldDrop=\(counters.policyWouldDrop) ruleDropped=\(counters.policyDropped)"
         + " held=\(counters.flowsHeld) timedOut=\(counters.resumedByTimeout)"
-        + " unanswered=\(counters.resumedUnanswered)",
+        + " overflow=\(counters.overflowed) stopped=\(counters.resumedOnStop)",
     ]
     if counters.lookups > 0 {
       let average = counters.lookupMicrosecondsTotal / Int64(counters.lookups)
