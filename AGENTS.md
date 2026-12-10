@@ -135,8 +135,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   a change as widening unless shown otherwise, and only an `AuthorizedChange` reaches
   `PolicyState.apply`. Approving a proposal goes through the gate again.
 - While agent access is off, every MCP call gets `agentAccessOff`; only a person turns it on.
-- The MCP server has no tool that approves or rejects a proposal; that is a person's decision
-  (`noToolApprovesOrRejectsAProposal`).
+- The MCP server has no tool that approves or rejects a proposal or switches agent access; those
+  are a person's decisions (`noToolApprovesOrRejectsAProposal`, `noToolTurnsAgentAccessOn`).
 - Requests are strict, answers tolerant; rule definitions and rules files are strict both ways.
   Closed types read optional keys with `decodeUnlessAbsent`, never `decodeIfPresent`.
 - Attacker-controlled text (hostnames, paths, notes, claimed names) is escaped with `TerminalText`
