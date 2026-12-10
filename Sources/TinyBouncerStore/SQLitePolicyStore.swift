@@ -204,6 +204,22 @@ public final class SQLitePolicyStore: PolicyStore {
     }
   }
 
+  /// The file's schema version, as its header records it, and how many audit rows it keeps,
+  /// readable or not: what a host logs about the store it opened. Reads only.
+  public func census() throws(PolicyStoreIssue) -> (schemaVersion: Int, auditEntries: Int) {
+    let database = try ready()
+    do {
+      guard case .integer(let version) = try database.query("PRAGMA user_version").first?.first,
+        case .integer(let count) = try database.query("SELECT count(*) FROM audit").first?.first
+      else { throw PolicyStoreIssue.unreadable(reason: "no schema version or audit count") }
+      return (Int(version), Int(count))
+    } catch let error as PolicyStoreIssue {
+      throw error
+    } catch {
+      throw .unreadable(reason: "\(error)")
+    }
+  }
+
   /// How many audit rows one query reads at most, so a long log is never in memory whole.
   private static let auditChunkSize: Int64 = 500
 
