@@ -259,6 +259,37 @@ private func resolved(_ status: ProposalStatus) -> Proposal {
       """)
 }
 
+/// A proposal to let agents back in says so in the list, in full and once approved: it is what
+/// a person reads when deciding.
+@Test func aProposalToTurnAgentAccessOnSaysSo() async throws {
+  var pending = resolved(.pending)
+  pending.changes = [.known(.setAgentAccess(.on))]
+  let list = await invoke(
+    ["proposals", "list"],
+    client: ControlClient(transport: StubTransport(result: .success(.proposals([pending])))))
+  #expect(list.stdout.hasSuffix("  turn agent access on\n"), "\(list)")
+
+  let (showClient, _) = stub(.success(.proposal(pending)))
+  let show = await invoke(["proposals", "show", demoProposalID], client: showClient)
+  #expect(
+    show.stdout.hasSuffix(
+      """
+      Change 1 of 1: turn agent access on: AI agents may use Tiny Bouncer through its MCP server again
+
+      """), "\(show)")
+
+  var approved = pending
+  approved.status = .known(.approved)
+  let client = ControlClient(
+    transport: ScriptedTransport([
+      .getProposal: .success(.proposal(pending)),
+      .approveProposal: .success(.resolution(ProposalResolution(proposal: approved, rules: []))),
+    ]))
+  let outcome = await invoke(["proposals", "approve", demoProposalID], client: client)
+  #expect(outcome.exitCode == 0)
+  #expect(outcome.stdout.hasSuffix("is approved now.\nAgent access is on now.\n"), "\(outcome)")
+}
+
 @Test func rejectChangesNothing() async throws {
   let resolution = ProposalResolution(proposal: resolved(.rejected), rules: [])
   let (client, _) = stub(.success(.resolution(resolution)))
