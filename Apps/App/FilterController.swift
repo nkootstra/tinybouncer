@@ -11,10 +11,9 @@ import ServiceManagement
 @MainActor
 @Observable
 final class FilterController {
-  private(set) var extensionState = "Unknown"
-  private(set) var filterState = "Unknown"
-  /// Whether the extension waits for the person to turn it on in System Settings.
-  private(set) var awaitsApproval = false
+  private(set) var extensionState = SetupProgress.Extension.unknown
+  private(set) var filterState = SetupProgress.Filter.unknown
+  private(set) var saveState = SetupProgress.Save.none
   private(set) var lastResult: String?
   /// The errors to show; a later success clears the ones it makes stale.
   private(set) var errors = StepErrors()
@@ -22,6 +21,17 @@ final class FilterController {
   private(set) var secondsLeft: Int?
   /// Whether a filter may be on that nobody kept: counting down, or being removed.
   private(set) var awaitsConfirmation = false
+  private(set) var confirmation = SetupProgress.Confirmation.none
+
+  /// The first-run steps for the window's list.
+  var progress: SetupProgress {
+    SetupProgress(
+      extensionState: extensionState, filter: filterState, save: saveState,
+      confirmation: confirmation, failed: Set(errors.entries.map(\.step)))
+  }
+
+  /// Whether the extension waits for the person to turn it on in System Settings.
+  var awaitsApproval: Bool { extensionState == .awaitingApproval }
 
   @ObservationIgnored private var countdown = KeepFilterCountdown<ContinuousClock.Instant>()
   @ObservationIgnored private let clock = ContinuousClock()
@@ -60,7 +70,7 @@ final class FilterController {
   // MARK: Buttons
 
   func install() {
-    lastResult = "Asked the system to activate the extension."
+    extensionState = .requested
     submit(.activate)
   }
 
@@ -128,13 +138,11 @@ final class FilterController {
   ) {
     switch event {
     case .needsUserApproval:
-      extensionState = Self.awaitingApproval
-      awaitsApproval = true
+      extensionState = .awaitingApproval
     case .replacing(let old, let new):
       lastResult = StatusText.capped("Replacing extension \(old) with \(new).")
     case .found(let found):
-      extensionState = Self.describe(found)
-      awaitsApproval = extensionState == Self.awaitingApproval
+      extensionState = SetupProgress.Extension(found: found)
       errors.succeeded(.lookUpExtension)
     case .finished(let afterReboot):
       finished(kind, completesAfterReboot: afterReboot)
@@ -150,20 +158,21 @@ final class FilterController {
   private func finished(_ kind: SystemExtensionRequester.Kind, completesAfterReboot: Bool) {
     finishedRequest(kind)
     errors.succeeded(Self.step(kind))
-    if kind != .properties { awaitsApproval = false }
     switch kind {
     case .properties:
       return
     case .activate where completesAfterReboot:
-      extensionState = "Activated after the next restart"
+      extensionState = .activatedAfterRestart
     case .activate:
-      extensionState = "Activated"
+      // The look-up that follows gives the version.
+      extensionState = .enabled(version: nil)
+      submit(.properties)
       Task { await enableFilter() }
     case .deactivate where completesAfterReboot:
-      extensionState = "Deactivated after the next restart"
+      extensionState = .deactivatedAfterRestart
       lastResult = "The extension will be removed after the next restart."
     case .deactivate:
-      extensionState = "Not installed"
+      extensionState = .notInstalled
       lastResult = "Extension deactivated."
     }
   }
@@ -173,26 +182,6 @@ final class FilterController {
       requests.remove(at: index)
     }
   }
-
-  private static func describe(_ found: [SystemExtensionRequester.Found]) -> String {
-    if let active = found.first(where: \.isEnabled) {
-      return StatusText.capped("Activated, version \(active.version)")
-    }
-    if found.contains(where: \.isAwaitingUserApproval) {
-      return awaitingApproval
-    }
-    if found.contains(where: \.isUninstalling) {
-      return "Being uninstalled"
-    }
-    return found.isEmpty ? "Not installed" : "Installed, not enabled"
-  }
-
-  /// Where macOS 27 puts the switch: not in the list at the top of the page, but in the sheet
-  /// behind the info button next to Network Extensions, under Extensions at the bottom.
-  static let awaitingApproval =
-    "Waiting for your approval. In System Settings > General > Login Items & Extensions, scroll"
-    + " to Extensions at the bottom, click the info button next to Network Extensions and turn on"
-    + " Tiny Bouncer."
 
   private static func step(_ kind: SystemExtensionRequester.Kind) -> StepErrors.Step {
     switch kind {
@@ -220,6 +209,7 @@ final class FilterController {
       return
     }
     saving = true
+    saveState = .saving
     let manager = NEFilterManager.shared()
     // Armed before saving, so a crash between saving and starting the countdown is undone too.
     UserDefaults.standard.set(true, forKey: Self.awaitingConfirmationKey)
@@ -235,6 +225,7 @@ final class FilterController {
       manager.isEnabled = true
       try await manager.saveToPreferences()
       saving = false
+      saveState = .none
       countdown.filterSaved(at: clock.now)
       savesSucceeded += 1
       countdownChanged()
@@ -242,12 +233,13 @@ final class FilterController {
       errors.succeeded(.enableFilter)
     } catch {
       saving = false
+      saveState = .none
       countdownChanged()
       let error = error as NSError
       let failure = FilterSaveFailure(
         domain: error.domain, code: error.code, description: error.localizedDescription)
       if failure == .permissionDenied {
-        lastResult = failure.sentence
+        saveState = .denied
       } else {
         errors.failed(.enableFilter, failure.sentence)
       }
@@ -289,10 +281,10 @@ final class FilterController {
         try await manager.loadFromPreferences()
         filterState =
           manager.providerConfiguration == nil
-          ? "Not installed" : manager.isEnabled ? "On" : "Off"
+          ? .notInstalled : manager.isEnabled ? .on : .off
         errors.succeeded(.readFilter)
       } catch {
-        filterState = "Unknown"
+        filterState = .unknown
         errors.failed(
           .readFilter,
           StatusText.capped(
@@ -310,6 +302,7 @@ final class FilterController {
       countdown.awaitsConfirmation || saving, forKey: Self.awaitingConfirmationKey)
     secondsLeft = countdown.secondsLeft(at: clock.now)
     awaitsConfirmation = countdown.awaitsConfirmation
+    confirmation = Self.confirmation(countdown, secondsLeft: secondsLeft)
     guard countdown.needsTicks else {
       ticker?.cancel()
       ticker = nil
@@ -338,6 +331,18 @@ final class FilterController {
       Task { await remove() }
     } else {
       secondsLeft = countdown.secondsLeft(at: clock.now)
+      confirmation = Self.confirmation(countdown, secondsLeft: secondsLeft)
+    }
+  }
+
+  private static func confirmation(
+    _ countdown: KeepFilterCountdown<ContinuousClock.Instant>, secondsLeft: Int?
+  ) -> SetupProgress.Confirmation {
+    switch countdown.phase {
+    case .idle: .none
+    case .counting: .counting(secondsLeft: secondsLeft ?? 0)
+    case .kept: .kept
+    case .removing, .removalFailed: .removing
     }
   }
 }

@@ -1,3 +1,4 @@
+import AppLogic
 import SwiftUI
 
 struct ContentView: View {
@@ -32,13 +33,13 @@ struct ContentView: View {
 
       Divider()
 
+      SetupStepsView(progress: controller.progress)
+      if controller.awaitsApproval {
+        Button("Open Login Items & Extensions") { controller.openApprovalSettings() }
+      }
+
       VStack(alignment: .leading, spacing: 4) {
-        Text("Extension: \(controller.extensionState)")
-        if controller.awaitsApproval {
-          Button("Open Login Items & Extensions") { controller.openApprovalSettings() }
-        }
-        Text("Filter: \(controller.filterState)")
-        if controller.filterState == "On" && !controller.awaitsConfirmation {
+        if controller.filterState == .on && !controller.awaitsConfirmation {
           Text("The filter stays on, also when this app is closed, until you click Remove filter.")
         }
         if let result = controller.lastResult {
@@ -58,6 +59,61 @@ struct ContentView: View {
     }
     .padding(20)
     .frame(width: 640, alignment: .leading)
+  }
+}
+
+/// The first-run steps, one line each with its status, and a sentence under the one that needs it.
+struct SetupStepsView: View {
+  let progress: SetupProgress
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      ForEach(progress.steps, id: \.title) { step in
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          Image(systemName: Self.symbol(step.status))
+            .foregroundStyle(Self.color(step.status))
+            .accessibilityLabel(Self.label(step.status))
+          VStack(alignment: .leading, spacing: 2) {
+            Text(step.title)
+              .fontWeight(step.status == .current ? .semibold : .regular)
+            if let detail = step.detail {
+              Text(detail)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            }
+          }
+        }
+      }
+    }
+    .textSelection(.enabled)
+    .fixedSize(horizontal: false, vertical: true)
+  }
+
+  private static func symbol(_ status: SetupProgress.Status) -> String {
+    switch status {
+    case .pending: "circle"
+    case .current: "arrow.right.circle.fill"
+    case .done: "checkmark.circle.fill"
+    case .failed: "xmark.circle.fill"
+    }
+  }
+
+  private static func color(_ status: SetupProgress.Status) -> Color {
+    switch status {
+    case .pending: .secondary
+    case .current: .accentColor
+    case .done: .green
+    case .failed: .red
+    }
+  }
+
+  private static func label(_ status: SetupProgress.Status) -> String {
+    switch status {
+    case .pending: "Not yet"
+    case .current: "Now"
+    case .done: "Done"
+    case .failed: "Failed"
+    }
   }
 }
 
