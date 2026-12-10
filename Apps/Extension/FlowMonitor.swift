@@ -56,6 +56,8 @@ final class FlowMonitor: Sendable {
   /// A flow held for its identity: its record, and how to resume it.
   private struct Held: Sendable {
     var sequence: UInt64
+    /// When the flow was held, which its resume waits at least `resumeDelay` after.
+    var heldAt: DispatchTime
     var resume: @Sendable (FlowVerdict) -> Void
   }
 
@@ -149,7 +151,8 @@ final class FlowMonitor: Sendable {
         return (false, nil as Pending?, false)
       }
       let sequence = state.flows.add(record)
-      _ = state.held.hold(Held(sequence: sequence, resume: resume), as: flowID)
+      _ = state.held.hold(
+        Held(sequence: sequence, heldAt: .now(), resume: resume), as: flowID)
       state.flows.countHeld()
       let dropped = state.pending.push(
         Pending(
@@ -188,26 +191,47 @@ final class FlowMonitor: Sendable {
       state.flows.countResumedWithoutAnswer(byTimeout: byTimeout)
       return held
     }
-    taken?.resume(.allow)
+    if let taken { resume(taken, with: .allow) }
   }
 
-  /// Lets flows be held again, as when the filter starts after it stopped.
+  /// The least time between holding a flow and resuming it. Resuming a flow that is not paused is
+  /// invalid, and the system may count the flow paused only once `handleNewFlow` has returned the
+  /// pause verdict, which a lookup answered from the cache could otherwise beat. A heuristic: it
+  /// makes a resume before the pause unlikely, not impossible.
+  private static let resumeDelay = DispatchTimeInterval.milliseconds(5)
+
+  /// Resumes a held flow on `release`, the one queue every resume but the stop's runs on, no
+  /// sooner than `resumeDelay` after it was held.
+  private func resume(_ held: Held, with verdict: FlowVerdict) {
+    release.asyncAfter(deadline: held.heldAt + Self.resumeDelay) { held.resume(verdict) }
+  }
+
+  /// Lets flows be held again, as when the filter starts after it stopped; any still held from
+  /// before are allowed first.
   func start() {
-    state.withLock { $0.held = PausedFlows() }
-  }
-
-  /// Allows every held flow, and holds none from now on: the filter is stopping.
-  func stop() {
     let taken = state.withLock { state in
-      let taken = state.held.stop()
-      for held in taken {
-        state.flows.settle(
-          held.sequence, policy: .allowed(.stopped, stage: .enforce), verdict: .allow)
-        state.flows.countResumedWithoutAnswer(byTimeout: false)
-      }
+      let taken = Self.letGoAll(&state)
+      state.held = PausedFlows()
       return taken
     }
     for held in taken { held.resume(.allow) }
+  }
+
+  /// Allows every held flow, at once, and holds none from now on: the filter is stopping.
+  func stop() {
+    let taken = state.withLock { Self.letGoAll(&$0) }
+    for held in taken { held.resume(.allow) }
+  }
+
+  /// Takes every held flow, recorded as allowed for `stopped`, and holds none from now on.
+  private static func letGoAll(_ state: inout State) -> [Held] {
+    let taken = state.held.stop()
+    for held in taken {
+      state.flows.settle(
+        held.sequence, policy: .allowed(.stopped, stage: .enforce), verdict: .allow)
+      state.flows.countResumedWithoutAnswer(byTimeout: false)
+    }
+    return taken
   }
 
   /// Records a decided flow. Returns at once.
@@ -287,7 +311,7 @@ final class FlowMonitor: Sendable {
     if let taken {
       pending.record.policy = outcome
       pending.record.verdict = verdict
-      taken.resume(verdict)
+      resume(taken, with: verdict)
     } else {
       pending.record.policy = .allowed(.noIdentityInTime, stage: .enforce)
     }
