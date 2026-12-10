@@ -15,6 +15,10 @@ final class PolicyModel {
   }
 
   private(set) var connection: ConnectionState
+  /// What the window says about the connection, from it and what Setup shows.
+  var connectionWords: ConnectionWords {
+    ConnectionWords(connection, setup: setup, gaveUp: retry.hasGivenUp)
+  }
   private(set) var status: FirewallStatus?
   private(set) var isRefreshing = false
   /// The proposals as last read; nil until read, or when the last read failed.
@@ -122,7 +126,8 @@ final class PolicyModel {
 
   /// The rules as last read, for the read-only Rules tab.
   private(set) var rules: [RuleColumns] = []
-  /// Why the rules could not be read, in the app's words.
+  /// Why the rules could not be read, in the app's words, when the extension answered; without
+  /// a connection the tab shows `connectionWords` as they are now.
   private(set) var rulesProblem: String?
 
   /// Reads the rules again: one call, `listRules`.
@@ -137,8 +142,7 @@ final class PolicyModel {
       rules = []
       rulesProblem =
         connection.isConnected
-        ? "The rules could not be read. " + ControlErrorText.sentence(error)
-        : connection.headline + "."
+        ? "The rules could not be read. " + ControlErrorText.sentence(error) : nil
     }
   }
 

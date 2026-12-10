@@ -78,7 +78,7 @@ private struct HeaderView: View {
         Text("Development build: the filter drops connections to example.com and allows the rest.")
           .font(.callout)
           .foregroundStyle(.tertiary)
-        ConnectionLine(state: policy.connection)
+        ConnectionLine(state: policy.connection, words: policy.connectionWords)
         if policy.status.map(StatusSummary.init)?.isDegraded == true {
           Label(
             "The extension could not read its saved policy and refuses every change; see Status.",
@@ -111,13 +111,14 @@ private struct HeaderView: View {
 /// means when it does not.
 struct ConnectionLine: View {
   let state: ConnectionState
+  let words: ConnectionWords
 
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
-      Label(state.headline, systemImage: symbol)
+      Label(words.headline, systemImage: symbol)
         .font(.callout)
         .foregroundStyle(state.isConnected ? .secondary : .primary)
-      if let detail = state.detail {
+      if let detail = words.detail {
         Text(detail)
           .font(.footnote)
           .foregroundStyle(.secondary)
@@ -127,7 +128,8 @@ struct ConnectionLine: View {
   }
 
   private var symbol: String {
-    switch state {
+    if words.isConnecting { return "ellipsis.circle" }
+    return switch state {
     case .checking: "ellipsis.circle"
     case .connected: "checkmark.circle"
     case .notThisBuild, .otherRelease: "exclamationmark.triangle"

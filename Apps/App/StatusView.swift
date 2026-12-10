@@ -23,7 +23,7 @@ struct StatusView: View {
       .padding(.top, 8)
       Form {
         Section("Connection") {
-          ConnectionLine(state: policy.connection)
+          ConnectionLine(state: policy.connection, words: policy.connectionWords)
         }
         if let status = policy.status {
           let summary = StatusSummary(status)

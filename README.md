@@ -412,9 +412,11 @@ The app is a thin client of the same Control API: it keeps one connection for as
 asks the door for the `app` access, and is served as `admin` because the extension's table gives
 that to the app's signature, never because of anything the app sends. Each thing it does is one
 call, and it decides no policy. Under its name the window says whether it reaches the extension:
-**Connected to the extension**; **Extension not running**, when there is no connection, because the
-extension is not running or the system did not let the app through its requirement (the
-extension's `xpc` log says which); **The extension refused this app**, when the door has no
+**Connected to the extension**; **Connecting to the extension…**, while Setup shows the filter on
+and no call has got through yet, as while the extension starts or is replaced; **Cannot connect to
+the extension**, when that lasts through five checks in a row; **Extension not running**, when
+there is no connection and Setup does not show the filter on, because the extension is not running
+or the system did not let the app through its requirement (the extension's `xpc` log says which); **The extension refused this app**, when the door has no
 endpoint for it; **The extension is from another release**, when it cannot read the answers; or
 **This copy cannot reach the extension**, for a build not signed by a team, such as `make app`,
 which never connects. It checks again by itself, one call at a time on its one connection: at once

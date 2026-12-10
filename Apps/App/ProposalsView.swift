@@ -77,13 +77,13 @@ struct ProposalsView: View {
       ContentUnavailableView(
         "Proposals Not Read", systemImage: "exclamationmark.triangle",
         description: Text(problem))
-    } else if policy.connection.isConnected || policy.connection == .checking {
+    } else if policy.connection.isConnected || policy.connectionWords.isConnecting {
       ProgressView("Reading proposals…")
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     } else {
       ContentUnavailableView(
-        policy.connection.headline, systemImage: "bolt.horizontal.circle",
-        description: Text(policy.connection.detail ?? ""))
+        policy.connectionWords.headline, systemImage: "bolt.horizontal.circle",
+        description: Text(policy.connectionWords.detail ?? ""))
     }
   }
 }

@@ -2,17 +2,22 @@ import AppLogic
 import SwiftUI
 
 /// The rules the extension holds, read only, oldest first: what is in force. Read when the tab
-/// opens and on Refresh. Every cell a caller could have chosen is escaped in AppLogic and shown
-/// verbatim.
+/// opens, when the connection comes up or goes, and on Refresh. Every cell a caller could have
+/// chosen is escaped in AppLogic and shown verbatim.
 struct RulesView: View {
   let policy: PolicyModel
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(alignment: .firstTextBaseline) {
-        Text(policy.rulesProblem ?? "The rules the extension holds, oldest first. Read only.")
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
+        Text(
+          policy.rulesProblem
+            ?? (policy.connection.isConnected
+              ? "The rules the extension holds, oldest first. Read only."
+              : policy.connectionWords.headline)
+        )
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
         Spacer()
         Button {
           Task { await policy.refreshRules() }
@@ -43,6 +48,7 @@ struct RulesView: View {
       }
     }
     .padding(.top, 8)
-    .task { await policy.refreshRules() }
+    // Read again when the connection comes up or goes, so the tab follows the header.
+    .task(id: policy.connection.isConnected) { await policy.refreshRules() }
   }
 }
