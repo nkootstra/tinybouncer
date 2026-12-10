@@ -256,7 +256,7 @@ func pauseAndResumeRefuseWhatACallerMayNotSay(json: String) {
     try spelling(
       .explainVerdict(
         connection: DescribedConnection(
-          codeID: "EXAMPLE123/com.example.app", path: "/usr/local/bin/example",
+          codeID: CodeID("EXAMPLE123/com.example.app")!, path: "/usr/local/bin/example",
           hostname: "example.com",
           address: InternetAddress("2001:db8::1"), port: 53, protocol: .udp, direction: .incoming,
           owner: .system)))

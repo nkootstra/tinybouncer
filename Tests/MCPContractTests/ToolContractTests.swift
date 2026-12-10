@@ -163,6 +163,11 @@ let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] 
     ("get_proposal", ["id": 7], "argument id has the wrong type"),
     ("list_audit", ["since": "yesterday"], "argument since has a value this tool does not accept"),
     ("list_audit", ["user": "demo"], "unknown argument user"),
+    (
+      "explain_verdict",
+      ["codeID": "TEAMID/com.example.app", "hostname": "example.com", "port": 443],
+      "argument codeID has a value this tool does not accept"
+    ),
     ("add_rule", [:], "missing argument definition"),
     ("add_rule", ["definition": "deny"], "argument definition has the wrong type"),
     (
@@ -171,6 +176,22 @@ let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] 
     ),
     (
       "add_rule", ["definition": denyDefinition, "id": .string(browserRule)], "unknown argument id"
+    ),
+    (
+      "add_rule",
+      ["definition": denyDefinition.adding("process", ["codeID": "TEAMID/com.example.app"])],
+      "argument definition.process.codeID has a value this tool"
+    ),
+    (
+      "update_rule",
+      [
+        "id": .string(browserRule), "ifRevision": 1,
+        "set": [
+          "definition": denyDefinition.adding(
+            "via", ["codeID": "cdhash/0123456789ABCDEF0123456789ABCDEF01234567"])
+        ],
+      ],
+      "argument set.definition.via.codeID has a value this tool"
     ),
     (
       "add_rule", ["definition": denyDefinition, "dryRun": "yes"],

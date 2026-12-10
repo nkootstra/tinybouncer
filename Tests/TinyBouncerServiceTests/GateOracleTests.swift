@@ -26,9 +26,9 @@ private struct SeededGenerator: RandomNumberGenerator {
   }
 }
 
-private let browserCodeID = "ABCDE12345/com.example.browser"
+private let browserCodeID = CodeID("ABCDE12345/com.example.browser")!
 private let helper = ProcessIdentity(
-  codeID: "ABCDE12345/com.example.helper", path: "/usr/libexec/example-helper")
+  codeID: CodeID("ABCDE12345/com.example.helper")!, path: "/usr/libexec/example-helper")
 
 /// Small pools, so that new rules often compete with the rules already there.
 private let remotes: [RemoteMatch] = [
@@ -59,7 +59,7 @@ private func moment(_ generator: inout SeededGenerator) -> Date {
 private func randomDefinition(_ generator: inout SeededGenerator) -> RuleDefinition {
   RuleDefinition(
     process: generator.pick([.any, .codeID(browserCodeID)]),
-    via: generator.pick([nil, nil, .codeID("ABCDE12345/com.example.helper")]),
+    via: generator.pick([nil, nil, .codeID(CodeID("ABCDE12345/com.example.helper")!)]),
     owner: generator.pick([.anyone, .me]), remote: generator.pick(remotes),
     ports: generator.pick(portSets), protocol: generator.pick([.any, .tcp]),
     direction: generator.pick([.both, .outgoing]), action: generator.pick(RuleAction.allCases),

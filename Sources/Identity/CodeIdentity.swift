@@ -88,7 +88,7 @@ public struct CodeIdentity: Hashable, Sendable {
   /// - `platform`: `apple/<signing id>`. Only Apple's anchor gives this form, so code that merely
   ///   calls itself `com.apple.…` never gets it. A team id is left out: the anchor already says
   ///   Apple signed the code.
-  /// - A team anchor: `TEAMID/<signing id>`; nil without a team id.
+  /// - A team anchor: `<team id>/<signing id>`; nil without a team id.
   /// - `adHoc`: `cdhash/<hash>`, as its signing id proves nothing. A rebuild is a new identity.
   /// - `unsigned`: nil; only a path can name it.
   ///

@@ -68,7 +68,8 @@ private let anyExplanation = VerdictExplanation(
   ),
   (
     ["--app", "EXAMPLE123/com.example.app", "--host", "example.com", "--port", "443"],
-    DescribedConnection(codeID: "EXAMPLE123/com.example.app", hostname: "example.com", port: 443)
+    DescribedConnection(
+      codeID: CodeID("EXAMPLE123/com.example.app")!, hostname: "example.com", port: 443)
   ),
   (
     ["--host", "example.com", "--ip", "2001:db8::1", "--port", "443"],
@@ -85,9 +86,13 @@ func explainSendsTheDescribedConnection(arguments: [String], expected: Described
   #expect(try transport.requests == [.explainVerdict(connection: expected)])
 }
 
-/// A far end, a port and an address that parses are the tool's to ask for; nothing is sent.
+/// A far end, a port, an address that parses and an app in a form a rule can name are the tool's
+/// to ask for; nothing is sent.
 @Test(arguments: [
   ["--app", "EXAMPLE123/com.example.app", "--port", "443"],
+  ["--app", "TEAMID/com.example.app", "--host", "example.com", "--port", "443"],
+  ["--app", "cdhash/0123456789ABCDEF0123456789ABCDEF01234567", "--ip", "192.0.2.7", "--port", "1"],
+  ["--app", "com.example.app", "--host", "example.com", "--port", "443"],
   ["--host", "example.com"],
   ["--ip", "example.com", "--port", "443"],
   ["--host", "example.com", "--port", "443", "--protocol", "icmp"],

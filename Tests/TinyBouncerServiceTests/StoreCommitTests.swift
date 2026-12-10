@@ -346,7 +346,7 @@ func aStoreThatCannotBeLoadedRunsDegraded(issue: PolicyStoreIssue, expected: Sto
     try await service.send(
       .explainVerdict(
         connection: DescribedConnection(
-          codeID: "ABCDE12345/com.example.app", hostname: "example.com", port: 443)),
+          codeID: CodeID("ABCDE12345/com.example.app")!, hostname: "example.com", port: 443)),
       as: .reader)
       == .success(
         .explanation(

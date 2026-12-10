@@ -17,7 +17,8 @@ private func rule(
   Rule(
     id: id,
     definition: RuleDefinition(
-      process: .codeID("EXAMPLE123/com.example.app"), owner: .me, remote: .domain("example.com"),
+      process: .codeID(CodeID("EXAMPLE123/com.example.app")!), owner: .me,
+      remote: .domain("example.com"),
       ports: .any, protocol: .tcp, direction: .outgoing, action: action, priority: .normal),
     lifetime: .forever, enabled: enabled, origin: origin, createdBy: "test",
     createdAt: Date(timeIntervalSince1970: seconds))
@@ -58,7 +59,8 @@ private func client(role: CallerRole = .reader) -> ControlClient {
 @Test func fakeExplainsAVerdict() async throws {
   #expect(
     try await client().explainVerdict(
-      DescribedConnection(codeID: "EXAMPLE123/com.example.app", hostname: "example.com", port: 443))
+      DescribedConnection(
+        codeID: CodeID("EXAMPLE123/com.example.app")!, hostname: "example.com", port: 443))
       == VerdictExplanation(
         verdict: .known(.allow), decidedBy: .known(.filter), mode: .known(.silentDeny),
         filter: .known(state.filter)))

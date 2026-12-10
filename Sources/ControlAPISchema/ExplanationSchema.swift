@@ -10,8 +10,9 @@ extension DescribedConnection: JSONSchemaDescribing {
 
   /// Every key, each of which may be left out.
   static let properties: [String: JSONSchema] = [
-    "codeID": .string(atMost: maximumProcessLength)
-      .described("The app's code-signing identity, such as EXAMPLE123/com.example.app."),
+    "codeID": .string(matching: CodeID.pattern).described(
+      "The app's code ID: EXAMPLE123/com.example.app, apple/com.apple.Safari or cdhash/ and 40 "
+        + "lowercase hexadecimal digits."),
     "path": .string(atMost: maximumProcessLength).described("The app's executable path."),
     "hostname": .string(atMost: maximumHostnameLength)
       .described("The hostname the app asks for, such as api.example.com."),

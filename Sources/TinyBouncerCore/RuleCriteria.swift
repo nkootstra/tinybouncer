@@ -3,8 +3,9 @@
 /// In JSON: `"any"`, `{"codeID": "EXAMPLE123/com.example.app"}` or `{"path": "/path/to/binary"}`.
 public enum ProcessMatch: Hashable, Sendable {
   case any
-  /// A code-signing identity: team identifier and signing identifier, `EXAMPLE123/com.example.app`.
-  case codeID(String)
+  /// The code a process runs, by its code ID: `EXAMPLE123/com.example.app`,
+  /// `apple/com.apple.Safari` or `cdhash/<40 lowercase hex digits>`.
+  case codeID(CodeID)
   /// An executable path, for processes without a stable code-signing identity.
   case path(String)
 }
@@ -19,7 +20,7 @@ extension ProcessMatch: Codable {
     case .word("any"): self = .any
     case .word(let word): throw DecodingError.unknownWord(word, in: decoder)
     case .tagged(.codeID, let values):
-      self = .codeID(try values.decode(String.self, forKey: .codeID))
+      self = .codeID(try values.decode(CodeID.self, forKey: .codeID))
     case .tagged(.path, let values): self = .path(try values.decode(String.self, forKey: .path))
     }
   }

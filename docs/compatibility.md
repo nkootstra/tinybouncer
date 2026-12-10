@@ -39,10 +39,12 @@ less than its sender meant.
   one more is `invalidRequest`, also checked after the caller's role.
 - `explainVerdict` names only `connection`, which names only `codeID`, `path`, `hostname`,
   `address`, `port`, `protocol`, `direction` and `owner`; the last three default to `tcp`,
-  `outgoing` and `me`. After the caller's role the service refuses as `invalidRequest` a
-  connection without a hostname or an address, `tcp` or `udp` without a port, `icmp` with one, a
-  `hostname` over 254 Unicode scalars and a `codeID` or `path` over 1,024; the schema states the
-  caps. A later version may explain a recorded connection under a key beside `connection`.
+  `outgoing` and `me`. A `codeID` in none of the forms a rule may name (see below) is
+  `invalidRequest` with the envelope. After the caller's role the service refuses as
+  `invalidRequest` a connection without a hostname or an address, `tcp` or `udp` without a port,
+  `icmp` with one, a `hostname` over 254 Unicode scalars and a `path` over 1,024; the schema
+  states the caps. A later version may explain a recorded connection under a key beside
+  `connection`.
 - `importRules` names `file`, a rules file read as strictly as one on disk (see
   [Rules files](#rules-files)), besides `rationale` and `dryRun`; a profile, origin or anything
   else is an unknown field. The request, file included, must fit in the 64 KiB a request may
@@ -177,8 +179,26 @@ the caller set. But it does not fail the call: a change with a key or value the 
 kept as `unknown` as a whole. It is never shown as a smaller change than the one a person would
 approve, and the rest of the proposal still reads.
 
+A code ID, the `codeID` of a `process` or `via`, takes one of three forms:
+`<team id>/<signing id>`, where the team id is ten uppercase ASCII letters and digits;
+`apple/<signing id>`; or `cdhash/` and 40 lowercase hexadecimal digits. A signing id is 1 to 255
+printable ASCII characters other than space and `/`. Any other string is refused wherever a
+rule is read, in a request, an answer, a rules file and the store, and is never corrected to the
+form it may have meant: a lowercase team id or uppercase hex names code no process has, and a
+deny rule that matches nothing lets its traffic through. A change in a proposal that names one is
+kept as `unknown`, like any change a client cannot read. `rules explain --app` takes a path
+starting with `/` or a code ID in these forms; anything else is a usage error. The schema states
+the forms as a `pattern`.
+
 Tests: `rejectsUnknownKeysInARuleDefinition`, `rejectsMalformedRuleValues` and
-`ignoresUnknownKeysBesideARuleDefinition` in `RuleCodingTests.swift`;
+`ignoresUnknownKeysBesideARuleDefinition` in `RuleCodingTests.swift`; `parserRefuses` and
+`refusalNamesTheFlaw` in `CodeIDTests.swift`; `schemaAndDecoderAgreeOnCodeIDs` and
+`answersNamingCodeInNoKnownForm` in `SchemaTests.swift`;
+`aRequestNamingCodeInNoKnownFormIsRefused` in `PolicyServiceTests.swift`;
+`anUnreadableRowFailsTheWholeLoad` in `PolicyStoreTests.swift`;
+`explainRefusesAnIncompleteConnection` in `ExplainTests.swift`;
+`unreadableFilesAreRefusedBeforeSending` in `RuleWriteTests.swift`; `invalidArgumentsAreRefused` in
+`ToolContractTests.swift`;
 `changesKeepTheirWireSpelling` in `RequestCodingTests.swift`;
 `schemaAndDecoderAgreeOnEveryExtension` in `CompatibilityTests.swift` for changes.
 
@@ -202,7 +222,9 @@ a deny rule would let its traffic through.
 Every addition raises `formatVersion`: a new key at any level, a new value, and a new criterion or
 value in a rule definition, which a file shares with the Control API. An older reader must refuse
 what it does not understand, and the version lets it say why. A change that adds to the Control API
-without changing its version therefore still changes the file's.
+without changing its version therefore still changes the file's. Narrowing a value does not
+raise it, as when code IDs were held to their three forms: an older reader accepts every file a
+newer one writes.
 
 `exportRules` answers with a rules file under `file`, read as strictly as one on disk: a client
 that cannot read it fails the call with `undecodableAnswer` rather than show or save part of it.

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import TinyBouncerCore
 
@@ -16,6 +17,9 @@ func acceptedTextRoundTrips(_ text: String) throws {
   let codeID = try #require(CodeID(text))
   #expect(codeID.text == text)
   #expect(CodeID(codeID.text) == codeID)
+  let json = try JSONEncoder().encode(codeID)
+  #expect(try JSONDecoder().decode(String.self, from: json) == text, "JSON holds the text")
+  #expect(try JSONDecoder().decode(CodeID.self, from: json) == codeID)
 }
 
 @Test func parsedFormsHaveTheirParts() {
@@ -45,8 +49,30 @@ func acceptedTextRoundTrips(_ text: String) throws {
   "cdhash/0123456789abcdef0123456789abcdef01234567/",
   "CDHASH/0123456789abcdef0123456789abcdef01234567",
 ])
-func parserRefuses(_ text: String) {
+func parserRefuses(_ text: String) throws {
   #expect(CodeID(text) == nil)
+  let json = try JSONEncoder().encode(text)
+  #expect(throws: DecodingError.self, "decoding refuses it too") {
+    try JSONDecoder().decode(CodeID.self, from: json)
+  }
+}
+
+/// A refusal says which part is wrong, so a person can fix the rule.
+@Test(arguments: [
+  ("cdhash/ABC", "40 lowercase hexadecimal digits"),
+  ("apple/a b", "printable ASCII"),
+  ("TEAMID/com.example.app", "a team id is 10 uppercase"),
+  ("ABCDE12345/a b", "printable ASCII"),
+  ("com.example.app", "<team id>/<signing id>"),
+])
+func refusalNamesTheFlaw(text: String, reason: String) throws {
+  let json = try JSONEncoder().encode(text)
+  do {
+    _ = try JSONDecoder().decode(CodeID.self, from: json)
+    Issue.record("decoded \(text)")
+  } catch DecodingError.dataCorrupted(let context) {
+    #expect(context.debugDescription.contains(reason), "\(context.debugDescription)")
+  }
 }
 
 @Test func hashHasExactlyTwentyBytes() {

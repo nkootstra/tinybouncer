@@ -27,7 +27,8 @@ private func rule(
 /// Rules that between them use every form of every rule criterion.
 private let sampleRules: [Rule] = [
   rule(),
-  rule(process: .codeID("ABCDE12345/com.example.browser"), via: .path("/usr/libexec/helper")),
+  rule(
+    process: .codeID(CodeID("ABCDE12345/com.example.browser")!), via: .path("/usr/libexec/helper")),
   rule(process: .path("/usr/bin/curl"), remote: .localNetwork),
   rule(remote: .host("api.example.com"), ports: .only([PortRange(443)]), lifetime: .untilQuit),
   rule(remote: .domain("example.com"), lifetime: .untilLogout, profile: "Work"),
@@ -316,7 +317,6 @@ private func sampleEnvelopes() throws -> [Data] {
   (.pauseFilter, ["rationale"], Proposal.maximumRationaleLength),
   (.resumeFilter, ["rationale"], Proposal.maximumRationaleLength),
   (.explainVerdict, ["connection", "hostname"], DescribedConnection.maximumHostnameLength),
-  (.explainVerdict, ["connection", "codeID"], DescribedConnection.maximumProcessLength),
   (.explainVerdict, ["connection", "path"], DescribedConnection.maximumProcessLength),
 ])
 func schemaCapsWhatTheServiceCaps(call: ControlCall, field: [String], maximum: Int) throws {
@@ -334,6 +334,78 @@ func schemaCapsWhatTheServiceCaps(call: ControlCall, field: [String], maximum: I
   let atCap = String(repeating: "e\u{301}", count: maximum / 2)
   #expect(throws: Never.self) { try validator.validate(with(atCap)) }
   #expect(throws: SchemaViolation.self) { try validator.validate(with(atCap + "x")) }
+}
+
+/// The schema's code ID pattern and `CodeID` accept the same strings, in the requests that carry
+/// one and in a rules file: a rule a client could write that the service refuses, or the other
+/// way round, would be a rule nobody can rely on.
+@Test(arguments: [
+  "ABCDE12345/com.example.app", "EXAMPLE123/com.example.app-helper_2+x~!", "0123456789/a",
+  "apple/com.apple.Safari", "cdhash/0123456789abcdef0123456789abcdef01234567",
+  "ABCDE12345/" + String(repeating: "a", count: 255),
+  "TEAMID/com.example.app", "abcde12345/com.example.app", "Apple/com.apple.Safari",
+  "CDHASH/0123456789abcdef0123456789abcdef01234567",
+  "cdhash/0123456789ABCDEF0123456789ABCDEF01234567",
+  "cdhash/0123456789abcdef0123456789abcdef0123456", "ABCDE12345/com example",
+  "ABCDE12345/com.example/app", "ABCDE12345/com.example.app\n", "ABCDE12345/com.\u{435}xample",
+  "ABCDE12345/" + String(repeating: "a", count: 256), "apple/", "cdhash/", "", "/",
+  "com.example.app",
+])
+func schemaAndDecoderAgreeOnCodeIDs(text: String) throws {
+  func replacing(_ old: String, in value: JSON) -> JSON {
+    switch value {
+    case .string(old): .string(text)
+    case .array(let elements): .array(elements.map { replacing(old, in: $0) })
+    case .object(let members): .object(members.mapValues { replacing(old, in: $0) })
+    default: value
+    }
+  }
+  let accepted = CodeID(text) != nil
+
+  let validator = try SchemaValidator(schema: JSON(controlAPISchema()))
+  for call in [ControlCall.addRule, .importRules, .explainVerdict] {
+    let sample = try JSON(JSONEncoder().encode(RequestEnvelope(sampleRequest(for: call))))
+    let request = replacing("ABCDE12345/com.example.app", in: sample)
+    #expect(request != sample || text == "ABCDE12345/com.example.app")
+    #expect(((try? validator.validate(request)) != nil) == accepted, "\(call) schema")
+    let decoded = try? JSONDecoder().decode(RequestEnvelope.self, from: request.data)
+    #expect((decoded != nil) == accepted, "\(call) decoder")
+  }
+
+  let file = replacing("EXAMPLE123/com.example.browser", in: try JSON(sampleRulesFile.encoded()))
+  let fileValidator = try SchemaValidator(schema: JSON(rulesFileSchema()))
+  #expect(((try? fileValidator.validate(file)) != nil) == accepted, "rules file schema")
+  #expect(((try? RulesFile(decoding: file.data)) != nil) == accepted, "rules file reader")
+}
+
+/// In an answer, a rule whose code ID is in no known form is not read at all, while a change in a
+/// proposal that names one is kept as unknown, whole, and the rest of the proposal still reads.
+@Test func answersNamingCodeInNoKnownForm() throws {
+  func edited(_ value: some Encodable) throws -> Data {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .withoutEscapingSlashes
+    let text = String(decoding: try encoder.encode(value), as: UTF8.self)
+    let edited = text.replacingOccurrences(
+      of: "ABCDE12345/com.example.browser", with: "cdhash/ABCDE12345")
+    #expect(edited != text)
+    return Data(edited.utf8)
+  }
+  #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(Rule.self, from: edited(sampleRules[1]))
+  }
+  // The first and fifth changes carry that rule's definition.
+  let proposal = try JSONDecoder().decode(Proposal.self, from: edited(sampleProposal))
+  #expect(proposal.changes.count == sampleProposal.changes.count)
+  for (index, (read, sent)) in zip(proposal.changes, sampleProposal.changes).enumerated() {
+    if [0, 4].contains(index) {
+      guard case .unknown = read else {
+        Issue.record("Change \(index) read as a known change: \(read)")
+        continue
+      }
+    } else {
+      #expect(read == sent, "change \(index)")
+    }
+  }
 }
 
 /// The schema bounds an audit query's limit as the service does: 1 to 1,000.

@@ -21,8 +21,9 @@ struct ExplainVerdictCommand: ClientCommand {
       rule about a code ID does not cover a connection described by its path, nor the reverse.
       """)
 
-  @Option(help: "The app: its code ID, or its executable path starting with /.")
-  var app: String?
+  @Option(
+    help: "The app: its code ID, or its executable path starting with /.", transform: parseApp)
+  var app: ProcessIdentity?
 
   @Option(help: "The hostname the app asks for.")
   var host: String?
@@ -51,10 +52,9 @@ struct ExplainVerdictCommand: ClientCommand {
   }
 
   func run(client: ControlClient, output: Output) async throws(ControlError) -> Int32 {
-    let isPath = app?.hasPrefix("/") == true
     let explanation = try await client.explainVerdict(
       DescribedConnection(
-        codeID: isPath ? nil : app, path: isPath ? app : nil, hostname: host, address: ip,
+        codeID: app?.codeID, path: app?.path, hostname: host, address: ip,
         port: port, protocol: networkProtocol.value, direction: direction.value, owner: owner))
     try output.show(.explanation(explanation), text: ExplainText.text(explanation))
     return ExitStatus.success
@@ -86,6 +86,19 @@ enum ExplainedDirection: String, ExpressibleByArgument, CaseIterable {
 }
 
 extension ProcessOwner: ExpressibleByArgument {}
+
+/// A path starting with `/`, or a code ID in a form a rule can name: a spelling no process has
+/// is a usage error, not an explanation of a connection no rule could cover.
+private func parseApp(_ text: String) throws -> ProcessIdentity {
+  if text.hasPrefix("/") { return ProcessIdentity(codeID: nil, path: text) }
+  guard let codeID = CodeID(text) else {
+    throw ValidationError(
+      "Not a code ID or a path: write <team id>/<signing id> with a ten-character team id, "
+        + "apple/<signing id>, cdhash/ and 40 lowercase hexadecimal digits, or a path "
+        + "starting with /.")
+  }
+  return ProcessIdentity(codeID: codeID, path: nil)
+}
 
 private func parseAddress(_ text: String) throws -> InternetAddress {
   guard let address = InternetAddress(text) else {

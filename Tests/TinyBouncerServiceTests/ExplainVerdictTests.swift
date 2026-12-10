@@ -5,7 +5,7 @@ import TinyBouncerCore
 import TinyBouncerService
 
 private let start = TestClock.start
-private let appCodeID = "ABCDE12345/com.example.app"
+private let appCodeID = CodeID("ABCDE12345/com.example.app")!
 
 private func storedRule(
   _ number: Int, action: RuleAction, remote: RemoteMatch, priority: RulePriority = .normal,
@@ -133,11 +133,6 @@ func aPauseThatHasEndedIsExplainedAsRunning(storeFails: Bool) async throws {
   ),
   (
     DescribedConnection(
-      codeID: String(repeating: "a", count: DescribedConnection.maximumProcessLength + 1),
-      hostname: "example.com", port: 443), "codeID may hold at most"
-  ),
-  (
-    DescribedConnection(
       path: String(repeating: "a", count: DescribedConnection.maximumProcessLength + 1),
       hostname: "example.com", port: 443), "path may hold at most"
   ),
@@ -157,7 +152,8 @@ func connectionsThatCannotBeExplainedAreRefused(
 /// Text at its cap is explained; an address alone, or icmp without a port, is enough.
 @Test(arguments: [
   DescribedConnection(
-    codeID: String(repeating: "a", count: DescribedConnection.maximumProcessLength),
+    codeID: CodeID(
+      "ABCDE12345/" + String(repeating: "a", count: CodeID.maximumSigningIDLength))!,
     path: String(repeating: "a", count: DescribedConnection.maximumProcessLength),
     hostname: String(repeating: "a", count: DescribedConnection.maximumHostnameLength),
     port: 443),

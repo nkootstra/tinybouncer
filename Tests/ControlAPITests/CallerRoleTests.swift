@@ -40,7 +40,7 @@ func sampleRequest(for call: ControlCall) -> ControlRequest {
     .addRule(
       NewRule(
         definition: RuleDefinition(
-          process: .codeID("ABCDE12345/com.example.app"), owner: .me,
+          process: .codeID(CodeID("ABCDE12345/com.example.app")!), owner: .me,
           remote: .domain("example.com"), ports: .only([PortRange(443)]), protocol: .tcp,
           direction: .outgoing, action: .allow, priority: .normal),
         lifetime: .until(Date(timeIntervalSince1970: 1_790_000_000)), enabled: false,
@@ -53,7 +53,7 @@ func sampleRequest(for call: ControlCall) -> ControlRequest {
       id: UUID(), ifRevision: 3,
       set: RuleUpdate(
         definition: RuleDefinition(
-          process: .codeID("ABCDE12345/com.example.app"), owner: .me,
+          process: .codeID(CodeID("ABCDE12345/com.example.app")!), owner: .me,
           remote: .domain("example.com"), ports: .only([PortRange(443)]), protocol: .tcp,
           direction: .outgoing, action: .deny, priority: .normal),
         lifetime: .until(Date(timeIntervalSince1970: 1_790_000_000)), enabled: true,
@@ -72,7 +72,7 @@ func sampleRequest(for call: ControlCall) -> ControlRequest {
   case .explainVerdict:
     .explainVerdict(
       connection: DescribedConnection(
-        codeID: "ABCDE12345/com.example.app",
+        codeID: CodeID("ABCDE12345/com.example.app")!,
         path: "/Applications/Example.app/Contents/MacOS/Example",
         hostname: "api.example.com", address: InternetAddress("192.0.2.7"), port: 443,
         protocol: .udp, direction: .incoming, owner: .system))
@@ -82,7 +82,7 @@ func sampleRequest(for call: ControlCall) -> ControlRequest {
       RulesFile(rules: [
         RulesFile.Entry(
           definition: RuleDefinition(
-            process: .codeID("ABCDE12345/com.example.app"), owner: .me,
+            process: .codeID(CodeID("ABCDE12345/com.example.app")!), owner: .me,
             remote: .domain("example.com"), ports: .only([PortRange(443)]), protocol: .tcp,
             direction: .outgoing, action: .deny, priority: .normal),
           notes: "Sample", enabled: false,

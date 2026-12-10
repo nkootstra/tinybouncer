@@ -1,9 +1,9 @@
 import Foundation
 import TinyBouncerCore
 
-let browserCodeID = "ABCDE12345/com.example.browser"
+let browserCodeID = CodeID("ABCDE12345/com.example.browser")!
 let browserPath = "/Applications/Example Browser.app/Contents/MacOS/Example Browser"
-let helperCodeID = "ABCDE12345/com.example.helper"
+let helperCodeID = CodeID("ABCDE12345/com.example.helper")!
 let helper = ProcessIdentity(codeID: helperCodeID, path: "/usr/libexec/example-helper")
 
 /// A rule that covers everything unless told otherwise, enabled.
@@ -49,7 +49,7 @@ func connection(
   protocol: NetworkProtocol = .tcp,
   direction: Direction = .outgoing,
   owner: ProcessOwner = .me,
-  codeID: String? = browserCodeID,
+  codeID: CodeID? = browserCodeID,
   path: String? = browserPath,
   via: ProcessIdentity? = nil
 ) -> ConnectionAttempt {
