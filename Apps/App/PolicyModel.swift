@@ -17,9 +17,47 @@ final class PolicyModel {
   private(set) var connection: ConnectionState
   private(set) var status: FirewallStatus?
   private(set) var isRefreshing = false
+  /// The proposals as last read; nil until read, or when the last read failed.
+  private(set) var board: ProposalBoard?
+  /// Why the proposals could not be read, in the app's words.
+  private(set) var boardProblem: String?
+  private(set) var isReadingProposals = false
+  /// The proposal a decision is being sent for; one at a time.
+  private(set) var deciding: UUID?
+  /// What came of the person's last decision.
+  private(set) var lastDecision: DecisionOutcome?
 
   init() {
     connection = session.connection
+  }
+
+  /// Reads the proposals again, with what the tab shows beside them.
+  func refreshProposals() async {
+    guard !isReadingProposals else { return }
+    isReadingProposals = true
+    defer { isReadingProposals = false }
+    let answer = await session.proposalBoard()
+    connection = session.connection
+    switch answer {
+    case .success(let board):
+      self.board = board
+      boardProblem = nil
+    case .failure(let error):
+      board = nil
+      boardProblem =
+        connection.isConnected
+        ? "The proposals could not be read. " + ControlErrorText.sentence(error) : nil
+    }
+  }
+
+  /// Rejects the proposal `id`, one call, then reads the proposals again.
+  func reject(_ id: UUID) async {
+    guard deciding == nil else { return }
+    deciding = id
+    lastDecision = await session.reject(proposal: id)
+    connection = session.connection
+    deciding = nil
+    await refreshProposals()
   }
 
   /// Reads the status again; the connection state follows from the answer.

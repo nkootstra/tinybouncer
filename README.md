@@ -347,6 +347,18 @@ endpoint for it; **The extension is from another release**, when it cannot read 
 **This copy cannot reach the extension**, for a build not signed by a team, such as `make app`,
 which never connects.
 
+The **Proposals** tab lists the proposals waiting for a person, newest first, and the latest
+resolved ones under **Resolved**. It reads them when the tab opens, on **Refresh**, and every 15
+seconds while it is open, since the extension has no event stream yet. Each proposal shows every
+change in plain words (a rule added, changed or removed, with the rule as it is now; a mode change;
+a pause; agent access on), that it widens access, which is why it is a proposal at all, when it was
+asked and when it expires. Who asked is in two parts kept apart: what the extension verified (the
+name, and from the audit entry that filed it the kind, role, user and signature) and what the
+requester only claimed about itself, which nothing checks. Everything a caller could have chosen,
+such as paths, hostnames, notes, names and the reason, is escaped and shortened, and shown in a
+monospaced font apart from the app's own words, never in a button. **Reject** closes a proposal
+without changing anything.
+
 To remove it:
 
 - **Remove Filter** (in the **Actions** menu) removes the filter configuration; the network is unfiltered again at once.
