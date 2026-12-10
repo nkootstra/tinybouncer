@@ -43,6 +43,7 @@ TinyBouncerService or TinyBouncerStore; `make shipping` enforces it.
 
 - `make check`: swift-format lint, shipping check, build (warnings are errors), tests. CI runs it,
   and `make hooks` runs it before every push. `JOBS=n` sets build jobs (default: half the cores).
+- A test run over `TEST_TIME_LIMIT` seconds (600) is sampled into `.build/test-hang/` and stopped.
 - `make format`: apply swift-format.
 - `make shipping`: `Scripts/check-shipping-dependencies.sh`, the dependency check above.
 - `make schema`: regenerate `Schemas/control-api.schema.json` and

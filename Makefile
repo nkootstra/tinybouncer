@@ -17,9 +17,13 @@ shipping:
 format:
 	swift format format --in-place --recursive $(SWIFT_SOURCES)
 
+# A run longer than TEST_TIME_LIMIT seconds is sampled and stopped, so a hung test fails fast with
+# where it is stuck instead of holding CI until its job is cancelled.
+TEST_TIME_LIMIT ?= 600
+
 test:
 	swift build --build-tests -j $(JOBS)
-	swift test --skip-build
+	sh Scripts/test-with-time-limit.sh $(TEST_TIME_LIMIT)
 
 # Regenerates the JSON Schemas in Schemas/; the same test fails `make check` when one is stale.
 schema:
