@@ -123,8 +123,10 @@ macOS (kept in `.build/test-hang/`); override the limit in seconds with `TEST_TI
 
 The development build is the app Tiny Bouncer with an embedded system extension, a content filter
 that drops connections to `example.com` and its subdomains and allows everything else. It
-enforces no rules and does not serve the Control API; at start it opens the policy store once and
-logs what it found (see [The policy store at start](#the-policy-store-at-start)). It exists to prove signing, activation, filtering and
+enforces no rules; at start it opens the policy store once and logs what it found (see [The policy
+store at start](#the-policy-store-at-start)), and of the Control API it answers only `getVersion`,
+over XPC, to the `tinybouncer` tool and MCP server signed by the same team (see [The Control API
+over XPC](#the-control-api-over-xpc)). It exists to prove signing, activation, filtering and
 removal on a real Mac, and to show whether the extension can tell which code opens each connection
 (see [Watch the log](#watch-the-log)); that never changes what it allows or drops.
 
@@ -255,6 +257,33 @@ owner, mode and kind. Instead of `loaded`, `Policy store refused:` is logged as 
 such as `file(operation: "create", errno: 1)` when the sandbox refused creating the file, and
 `Policy store not opened:` with the `errno` when the directory could not be made. The last line
 says where the app group container is for the extension; it is not used.
+
+### The Control API over XPC
+
+The extension answers one Control API call, `getVersion`, to code signed by the same team as
+`com.tinybouncer.cli` (the `tinybouncer` tool) or `com.tinybouncer.mcp` (the MCP server), each
+with the `reader` role; every other call is answered `unsupportedCall`.
+
+The Mach service is a door: its requirement admits the app and both tools of the same team, and it
+hands each the endpoint for the signing identifier it names, recent flows for the app and the
+Control API for a tool. Each endpoint requires exactly the code it is for, a requirement the
+system checks against the connection on every message, so the role comes from the endpoint the
+system let the peer through, never from what it named or sent. The extension never looks a peer
+up by process id. It logs, category `xpc`, each door connection and endpoint handed out, and for
+each endpoint connection its acceptance, its first message, which the system delivers only once
+the requirement held, and its end:
+
+```text
+Door connection accepted, pid 4242
+Door pid=4242 asked for control.tinybouncer
+Endpoint control.tinybouncer connection accepted pid=4242 session=…
+Control caller tinybouncer role=reader session=…
+Endpoint control.tinybouncer session=…: first message delivered, the requirement held
+Endpoint control.tinybouncer session=… ended after 1 messages
+```
+
+`ended before any message` instead, logged as an error, means the requirement failed or the peer
+quit. The app's **Recent flows** goes through the same door to the `flows` endpoint.
 
 To remove it:
 

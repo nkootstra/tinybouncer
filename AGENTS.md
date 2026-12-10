@@ -3,9 +3,10 @@
 Open-source macOS application firewall. People, scripts and AI agents control it through one
 Control API; the `tinybouncer` CLI and the `tinybouncer-mcp` server, and later the menu-bar app,
 are thin clients of it. It enforces no rules yet: `Apps/` holds only a development app and system
-extension that drop one test hostname and log which code opens each flow, unwired to the rules or
-the Control API (it opens the policy store once at start and logs what it found); the real
-extension, the installer and menu-bar apps and the store's history tables are planned.
+extension that drop one test hostname and log which code opens each flow, unwired to the rules (it
+opens the policy store once at start and logs what it found) and serving only `getVersion` of the
+Control API over XPC; the real extension, the installer and menu-bar apps and the store's history
+tables are planned.
 
 ## Modules (`Package.swift`)
 
@@ -130,6 +131,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - Development extension's verdict, recent flows, counters, flow line and its lookup trace with
   the executable's place (`ExecutablePlace`), snapshot, who may read them
   over XPC (`PeerRequirement`): `ExtensionLogic` → `ExtensionLogicTests`
+- The XPC door, each peer's endpoint and requirement, the tools' role and the one call served
+  (`PeerDoor`, `ControlPeer`, `ControlEndpoint`): `ExtensionLogic/ControlPeer.swift` →
+  `ControlPeerTests.swift`; listeners in `Apps/Extension/FlowLogListener.swift`
 - Public type names: `NameClashTests`, which does not compile on a clash
 
 ## Rules that must hold
