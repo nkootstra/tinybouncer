@@ -71,13 +71,8 @@
       try identity(CodeResolver.lookUp(before), verified: .kernelOnly).codeID?.text
         == "apple/com.apple.zsh")
     child.send("go\n")
-    var after = try child.token()
-    for _ in 0..<500 where after.fields.pidVersion == before.fields.pidVersion {
-      usleep(10_000)
-      after = try child.token()
-    }
+    let after = try child.token(after: before)
     #expect(after.fields.pid == before.fields.pid)
-    try #require(after.fields.pidVersion != before.fields.pidVersion, "the child did not exec")
     #expect(CodeResolver.lookUp(before) == .gone)
     #expect(
       try identity(CodeResolver.lookUp(after), verified: .kernelOnly).codeID?.text
@@ -164,12 +159,7 @@
     let before = try child.token()
     let zsh = resolver.resolve(before)
     child.send("go\n")
-    var after = try child.token()
-    for _ in 0..<500 where after.fields.pidVersion == before.fields.pidVersion {
-      usleep(10_000)
-      after = try child.token()
-    }
-    try #require(after.fields.pidVersion != before.fields.pidVersion, "the child did not exec")
+    let after = try child.token(after: before)
     #expect(
       try identity(resolver.resolve(after), verified: .kernelOnly).codeID?.text
         == "apple/com.apple.sleep")

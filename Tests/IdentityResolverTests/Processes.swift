@@ -31,8 +31,8 @@
     return auditToken(ofTask: name)
   }
 
-  /// How long a child may take to exit after SIGKILL, to write its first byte, or to compile,
-  /// before the test fails instead of waiting on.
+  /// How long a child may take to exit after SIGKILL, to write its first byte or `exec`, or to
+  /// compile, before the test fails instead of waiting on.
   let exitLimit: Duration = .seconds(10)
   let startLimit: Duration = .seconds(10)
   let compileLimit: Duration = .seconds(120)
@@ -93,6 +93,23 @@
 
     func token() throws -> AuditToken {
       try #require(auditToken(ofPid: pid))
+    }
+
+    /// The token of the image that follows `before`, once the child has run `exec`. While the
+    /// kernel replaces the image its task cannot be looked up for a moment, which is no failure.
+    func token(after before: AuditToken, sourceLocation: SourceLocation = #_sourceLocation) throws
+      -> AuditToken
+    {
+      let clock = ContinuousClock()
+      let deadline = clock.now + startLimit
+      while clock.now < deadline {
+        if let after = auditToken(ofPid: pid), after.fields.pidVersion != before.fields.pidVersion {
+          return after
+        }
+        usleep(10_000)
+      }
+      Issue.record("the child did not exec within \(startLimit)", sourceLocation: sourceLocation)
+      throw RecordedFailure()
     }
 
     /// Kills the child and reaps it, so its pid names no process afterwards.
