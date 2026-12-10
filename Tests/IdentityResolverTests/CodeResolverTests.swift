@@ -70,7 +70,7 @@
     #expect(
       try identity(CodeResolver.lookUp(before), verified: .kernelOnly).codeID?.text
         == "apple/com.apple.zsh")
-    child.input.fileHandleForWriting.write(Data("go\n".utf8))
+    child.send("go\n")
     var after = try child.token()
     for _ in 0..<500 where after.fields.pidVersion == before.fields.pidVersion {
       usleep(10_000)
@@ -163,7 +163,7 @@
     let child = try Child("/bin/zsh", "-c", "read -r line; exec /bin/sleep 60")
     let before = try child.token()
     let zsh = resolver.resolve(before)
-    child.input.fileHandleForWriting.write(Data("go\n".utf8))
+    child.send("go\n")
     var after = try child.token()
     for _ in 0..<500 where after.fields.pidVersion == before.fields.pidVersion {
       usleep(10_000)
