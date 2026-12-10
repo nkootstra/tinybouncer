@@ -85,6 +85,7 @@ struct MenuBarPopover: View {
         }
         Divider()
         AgentAccessToggle(policy: policy, state: AgentAccessState(status))
+        MCPConfigButton()
         if let outcome = policy.agentAccessOutcome {
           DecisionLine(outcome: outcome)
         }
@@ -223,6 +224,40 @@ struct FilterRow: View {
         .font(.footnote)
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+}
+
+/// Copies the MCP server entry for the `tinybouncer-mcp` in this copy of the app, found from
+/// where the app runs (`MCPConfig`), and says so for a moment.
+struct MCPConfigButton: View {
+  @State private var copied = false
+  private let server = MCPConfig.serverPath(appBundlePath: Bundle.main.bundleURL.path)
+
+  var body: some View {
+    let available = FileManager.default.isExecutableFile(atPath: server)
+    HStack {
+      if copied {
+        Label("Copied. Paste it into the agent's MCP configuration.", systemImage: "checkmark")
+          .font(.callout)
+          .foregroundStyle(.secondary)
+      }
+      Spacer()
+      Button("Copy MCP Config") {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(MCPConfig.json(serverPath: server), forType: .string)
+        copied = true
+        AccessibilityNotification.Announcement("Copied the MCP server entry").post()
+        Task {
+          try? await Task.sleep(for: .seconds(3))
+          copied = false
+        }
+      }
+      .disabled(!available)
+      .help(
+        available
+          ? "Copies an MCP server entry for the tinybouncer-mcp in this app, as JSON."
+          : "This copy of the app has no tinybouncer-mcp.")
     }
   }
 }

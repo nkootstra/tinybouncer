@@ -418,7 +418,19 @@ only a move its dry run calls tightening is sent without Touch ID or the passwor
 nothing after the dry run. Under it the filter row says whether the filter runs or is paused, and
 until when, with **Pause** for 5, 15, 30 or 60 minutes, which asks for Touch ID or the password
 the same way, since a pause allows every connection, and **Resume**, which asks nothing. The
-extension records a pause; this build's filter does not follow it yet, and the row says so. Approve…
+extension records a pause; this build's filter does not follow it yet, and the row says so.
+Beside the agent access switch, **Copy MCP Config** copies the entry an agent needs, for the
+`tinybouncer-mcp` in this copy of the app, its path taken from where the app runs:
+
+```json
+{
+  "mcpServers" : {
+    "tinybouncer" : {
+      "command" : "/Applications/Tiny Bouncer.app/Contents/MacOS/tinybouncer-mcp"
+    }
+  }
+}
+``` Approve…
 there opens the proposal in the window, outlined, and approving happens there: whether macOS shows
 the Touch ID prompt reliably over a menu-bar popover has not been tried. Closing the window leaves
 the app running in the menu bar; a countdown that runs then still removes the filter at its end
