@@ -122,7 +122,7 @@ A client reads an answer from a newer service as far as it can.
   seconds later, both rounded up to whole seconds. It comes after the role check and before the
   write gate. A newer service may change the numbers; a client reads the time it is given.
   `agentAccessOff` answers every call, reads and `getStatus` included, from a caller the host
-  identified as the MCP server (`kind` `mcp`) while a person has agent access off, right after the
+  identified as the MCP server (`kind` `mcp`) while agent access is off, right after the
   role check; other callers are unaffected. A change that needs a person is not an error: it is an answer whose
   `status` is `proposed`.
 - A status without `agentAccess` comes from a service that does not have the switch; the CLI

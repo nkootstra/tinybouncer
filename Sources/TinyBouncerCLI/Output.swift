@@ -94,8 +94,8 @@ struct Output {
     case .storeUnavailable:
       "Tiny Bouncer is running but cannot save changes, so nothing was changed: reads still work."
     case .agentAccessOff:
-      "Agent access is off: a person turned it off in Tiny Bouncer, so AI agents may not use it "
-        + "until a person turns it on again."
+      "Agent access is off in Tiny Bouncer, so AI agents may not use it until a person turns it "
+        + "on again."
     case .rateLimited(let retryAt, let retryAfter):
       "Too many changes in a minute: Tiny Bouncer refused this one and changed nothing, so wait "
         + "and try again at \(retryAt.formatted(.iso8601)), in \(retryAfter) seconds."

@@ -608,7 +608,7 @@ error naming the argument.
 An agent may make at most 30 write calls, dry runs included, in any minute; the next is refused
 with a `rateLimited` error that tells it to stop until the time it names.
 
-While a person has agent access off (`tinybouncer agents off`), every tool call, `get_status`
+While agent access is off (`tinybouncer agents off`), every tool call, `get_status`
 included, is refused with an `agentAccessOff` error that tells the agent to stop and tell the
 user. No tool turns agent access on or off: only a person turns it on again.
 
