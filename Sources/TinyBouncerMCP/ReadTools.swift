@@ -110,7 +110,9 @@ extension ToolDefinition {
     description: """
       List the audit log, newest first: every change that was made, filed as a proposal or \
       refused, and every proposal that was approved, rejected or expired, with who did it. At \
-      most limit entries, 100 unless given. Read-only; calls the Control API's listAudit.
+      most limit entries, 100 unless given. When older entries pass the same arguments, \
+      auditPage.nextBefore names the entry to pass as before to read them; auditPage.unreadable \
+      counts entries that cannot be read. Read-only; calls the Control API's listAudit.
       """,
     annotations: .readOnly,
     parameters: [
@@ -126,6 +128,10 @@ extension ToolDefinition {
       ControlResponse.audit(entries, page: page),
       text: ToolText.list(
         entries, noun: "audit entries", header: ToolText.auditHeader,
-        row: ToolText.row) + page.note)
+        row: ToolText.row) + page.note
+        + (page.nextBefore.map {
+          "Older entries: call list_audit again with before \($0.uuidString) and the same "
+            + "arguments.\n"
+        } ?? ""))
   }
 }

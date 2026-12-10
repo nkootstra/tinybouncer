@@ -486,6 +486,22 @@ func serviceErrorsAreToolErrors(tool name: String, arguments: [String: Value], e
       2026-01-02T00:00:00Z  addRule  applied   mcp (mcp)  agent  Example Agent 2.0  00000000-0000-4000-8000-000000000001
 
       """)
+
+  // One page at a time: the first names the entry to read on from, the last does not.
+  let newest = try await call("list_audit", arguments: ["limit": 1], on: client)
+  let all = try await client.audit().entries
+  let next = all[0].id
+  #expect(
+    try structured(ControlResponse.self, in: newest)
+      == .audit([all[0]], page: AuditPage(nextBefore: next)))
+  #expect(
+    text(of: newest)?.hasSuffix(
+      "Older entries: call list_audit again with before \(next.uuidString) and the same "
+        + "arguments.\n") == true)
+  let older = try await call(
+    "list_audit", arguments: ["limit": 1, "before": .string(next.uuidString)], on: client)
+  #expect(try structured(ControlResponse.self, in: older) == .audit([all[1]]))
+  #expect(text(of: older)?.contains("Older entries") == false)
 }
 
 /// However many rules there are, the text shows at most 50 and says so; the structured content
