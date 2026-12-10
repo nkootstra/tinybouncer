@@ -7,13 +7,13 @@ import UntrustedText
 /// How the write commands report what the service did with a change, and the exit code for it.
 enum ChangeText {
   enum Kind {
-    case add, update, remove, setMode, pauseFilter, resumeFilter
+    case add, update, remove, setMode, pauseFilter, resumeFilter, setAgentAccess
 
     /// The command that shows what the change acts on.
     fileprivate var check: String {
       switch self {
       case .add, .update, .remove: "tinybouncer rules list"
-      case .setMode, .pauseFilter, .resumeFilter: "tinybouncer status"
+      case .setMode, .pauseFilter, .resumeFilter, .setAgentAccess: "tinybouncer status"
       }
     }
   }
@@ -148,6 +148,17 @@ enum ChangeText {
         case .known(.off): "The filter is off."
         case .unknown(let value):
           "The filter is \(TerminalText.sanitized("unknown: \(value)", limit: 300)) now."
+        }
+      return done + "\n" + audit(auditID)
+    case .setAgentAccess:
+      guard let access = outcome.agentAccess else { throw .undecodableAnswer }
+      let done =
+        switch access {
+        case .known(.on):
+          "Agent access is on: AI agents may use Tiny Bouncer through its MCP server."
+        case .known(.off): "Agent access is off: Tiny Bouncer answers no call from its MCP server."
+        case .unknown:
+          "Agent access is \(TerminalText.sanitized(access.shown(\.rawValue))) now."
         }
       return done + "\n" + audit(auditID)
     }

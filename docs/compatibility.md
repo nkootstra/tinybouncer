@@ -125,6 +125,8 @@ A client reads an answer from a newer service as far as it can.
   identified as the MCP server (`kind` `mcp`) while a person has agent access off, right after the
   role check; other callers are unaffected. A change that needs a person is not an error: it is an answer whose
   `status` is `proposed`.
+- A status without `agentAccess` comes from a service that does not have the switch; the CLI
+  shows it as `not reported`, never as on (`humanOutputForOtherForms` in `CLITests.swift`).
 - Call names in `getCapabilities` that the client does not know are skipped.
 - A client reads the error of an envelope before it checks the envelope's version, so a newer
   service's `unsupportedVersion` refusal is reported as such. Any other answer for another version

@@ -10,6 +10,7 @@ import TinyBouncerCore
 private let demoStatus = """
   Filter           running
   Mode             alert
+  Agent access     on
   Active profile   Work
   Extension        healthy
   API version      1
@@ -312,6 +313,13 @@ private let newerAnswers: [NewerAnswer] = [
     ],
     arguments: ["status"], exitCode: 0, output: #"Mode             unknown: "lockdown""#),
   NewerAnswer(
+    testDescription: "new agent access",
+    replies: [
+      .getStatus: newerStatus(
+        #""filter":"running","mode":"alert","extensionHealth":"healthy","agentAccess":"readOnly""#)
+    ],
+    arguments: ["status"], exitCode: 0, output: #"Agent access     unknown: "readOnly""#),
+  NewerAnswer(
     testDescription: "new filter state",
     replies: [
       .getStatus: newerStatus(#""filter":"draining","mode":"alert","extensionHealth":"healthy""#)
@@ -480,6 +488,7 @@ private let unusualRule = Rule(
     """
     Filter           paused until 2026-09-21T15:13:20Z
     Mode             silentDeny
+    Agent access     not reported
     Active profile   none
     Extension        degraded
     API version      1
@@ -492,13 +501,31 @@ private let unusualRule = Rule(
     .status(
       FirewallStatus(
         filter: .running, mode: .alert, extensionHealth: .degraded, storeIssue: .newer,
+        agentAccess: .off, productVersion: "1.2.3")),
+    """
+    Filter           running
+    Mode             alert
+    Agent access     off: the saved policy was not read
+    Active profile   none
+    Extension        degraded
+    Saved policy     not read: written by a newer Tiny Bouncer; reinstall it
+    API version      1
+    Product version  1.2.3
+
+    """
+  ),
+  (
+    ["status"],
+    .status(
+      FirewallStatus(
+        filter: .running, mode: .alert, extensionHealth: .healthy, agentAccess: .off,
         productVersion: "1.2.3")),
     """
     Filter           running
     Mode             alert
+    Agent access     off: the MCP server is refused
     Active profile   none
-    Extension        degraded
-    Saved policy     not read: written by a newer Tiny Bouncer; reinstall it
+    Extension        healthy
     API version      1
     Product version  1.2.3
 

@@ -99,3 +99,59 @@ struct ResumeFilterCommand: ClientCommand {
     return try ChangeText.show(outcome, of: .resumeFilter, output: output)
   }
 }
+
+/// Turning agent access off and on. `tinybouncer status` shows it, as it shows the mode.
+struct AgentsCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "agents",
+    abstract: "Shut AI agents out of Tiny Bouncer, or let them back in.",
+    discussion: """
+      Agent access decides whether Tiny Bouncer answers its MCP server, which AI agents use; \
+      `tinybouncer status` shows it. While it is off, every call from the MCP server is refused, \
+      reads included; this tool is not affected. It decides no connection.
+      """,
+    subcommands: [AgentsOffCommand.self, AgentsOnCommand.self])
+
+  func run() throws {
+    throw missingSubcommand
+  }
+}
+
+struct AgentsOffCommand: ClientCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "off",
+    abstract: "Turn agent access off: refuse every call from the MCP server.",
+    discussion: """
+      Calls setAgentAccess with off. It only takes agents' access away, so it is made at once. \
+      Turning it off when it is off is refused.
+      """)
+
+  @OptionGroup var change: ChangeOptions
+  @OptionGroup var format: FormatOptions
+
+  func run(client: ControlClient, output: Output) async throws(ControlError) -> Int32 {
+    let outcome = try await client.setAgentAccess(
+      .off, rationale: change.rationale, dryRun: change.dryRun)
+    return try ChangeText.show(outcome, of: .setAgentAccess, output: output)
+  }
+}
+
+struct AgentsOnCommand: ClientCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "on",
+    abstract: "Turn agent access on, or propose it.",
+    discussion: """
+      Calls setAgentAccess with on. It lets AI agents use Tiny Bouncer again, so unless the \
+      firewall gives you a person's role it is filed as a proposal, with exit code 4. Turning it \
+      on when it is on is refused.
+      """)
+
+  @OptionGroup var change: ChangeOptions
+  @OptionGroup var format: FormatOptions
+
+  func run(client: ControlClient, output: Output) async throws(ControlError) -> Int32 {
+    let outcome = try await client.setAgentAccess(
+      .on, rationale: change.rationale, dryRun: change.dryRun)
+    return try ChangeText.show(outcome, of: .setAgentAccess, output: output)
+  }
+}
