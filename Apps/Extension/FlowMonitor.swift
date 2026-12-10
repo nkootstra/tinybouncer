@@ -108,7 +108,7 @@ final class FlowMonitor: Sendable {
       record.identity = FlowIdentity(cached)
       // Unsigned code is named by its path; read only when a rule could name it.
       let path =
-        ProcessIdentity.needsExecutablePath(cached) && policy?.snapshot.namesProcesses == true
+        ProcessIdentity.needsExecutablePath(cached) && policy?.needsProgram(at: record.time) == true
         ? try? token.executablePath().get() : nil
       record.policy = PolicyOutcome.decide(
         facts, by: ProcessIdentity(cached, executablePath: path), missing: .lookupFailed,
@@ -122,7 +122,7 @@ final class FlowMonitor: Sendable {
       // Not cached. When a rule names a program, wait for the lookup if the flow can be held;
       // otherwise the program does not matter, or the flow is allowed without it.
       record.identity = .pending
-      if policy.map({ !$0.storeUnavailable && $0.snapshot.namesProcesses }) == true,
+      if policy?.needsProgram(at: record.time) == true,
         let token, let resume,
         hold(
           record, facts: facts, token: token, hostname: hostname, remote: remote, flowID: flowID,

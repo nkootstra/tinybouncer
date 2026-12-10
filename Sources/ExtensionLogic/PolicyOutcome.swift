@@ -84,7 +84,7 @@ public struct PolicyOutcome: Hashable, Sendable, Codable {
     _ facts: FlowFacts, by process: ProcessIdentity?, missing: PolicyReason,
     policy: FlowPolicy?, stage: EnforcementStage, at now: Date
   ) -> PolicyOutcome {
-    if process == nil, let policy, !policy.storeUnavailable, policy.snapshot.namesProcesses {
+    if process == nil, policy?.needsProgram(at: now) == true {
       return .allowed(missing, stage: stage)
     }
     return decide(
