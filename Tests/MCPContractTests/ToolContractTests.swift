@@ -166,7 +166,7 @@ let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] 
     (
       "explain_verdict",
       ["codeID": "TEAMID/com.example.app", "hostname": "example.com", "port": 443],
-      "argument codeID has a value this tool does not accept"
+      "argument codeID is not a code ID: write \(CodeID.forms)"
     ),
     ("add_rule", [:], "missing argument definition"),
     ("add_rule", ["definition": "deny"], "argument definition has the wrong type"),
@@ -180,7 +180,7 @@ let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] 
     (
       "add_rule",
       ["definition": denyDefinition.adding("process", ["codeID": "TEAMID/com.example.app"])],
-      "argument definition.process.codeID has a value this tool"
+      "argument definition.process.codeID is not a code ID: write \(CodeID.forms)"
     ),
     (
       "update_rule",
@@ -191,7 +191,7 @@ let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] 
             "via", ["codeID": "cdhash/0123456789ABCDEF0123456789ABCDEF01234567"])
         ],
       ],
-      "argument set.definition.via.codeID has a value this tool"
+      "argument set.definition.via.codeID is not a code ID: write \(CodeID.forms)"
     ),
     (
       "add_rule", ["definition": denyDefinition, "dryRun": "yes"],
@@ -231,6 +231,15 @@ let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] 
       "import_rules",
       ["file": denyFile.adding("rules", [["definition": denyDefinition, "origin": "user"]])],
       "unknown argument file.rules[0].origin"
+    ),
+    (
+      "import_rules",
+      [
+        "file": denyFile.adding(
+          "rules",
+          [["definition": denyDefinition.adding("process", ["codeID": "TEAMID/com.example.app"])]])
+      ],
+      "argument file.rules[0].definition.process.codeID is not a code ID: write \(CodeID.forms)"
     ),
   ] as [(String, [String: Value], String)])
 func invalidArgumentsAreRefused(tool name: String, arguments: [String: Value], reason: String)
