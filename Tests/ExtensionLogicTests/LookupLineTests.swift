@@ -39,6 +39,7 @@ func executablePlaces(_ path: String, _ place: ExecutablePlace) {
 
 @Test func failedLookupNamesItsStepStatusAndExecutable() {
   let trace = LookupTrace(
+    path: .disk,
     timings: [.init(step: .guest, microseconds: 1210)],
     stop: .init(step: .guest, status: 100_001))
   #expect(
@@ -47,11 +48,13 @@ func executablePlaces(_ path: String, _ place: ExecutablePlace) {
 }
 
 @Test func successfulLookupTimesEachStep() {
-  let trace = LookupTrace(timings: [
-    .init(step: .guest, microseconds: 8329), .init(step: .validity, microseconds: 14135),
-    .init(step: .info, microseconds: 393), .init(step: .anchor, microseconds: 40),
-    .init(step: .anchor, microseconds: 12),
-  ])
+  let trace = LookupTrace(
+    path: .disk,
+    timings: [
+      .init(step: .guest, microseconds: 8329), .init(step: .validity, microseconds: 14135),
+      .init(step: .info, microseconds: 393), .init(step: .anchor, microseconds: 40),
+      .init(step: .anchor, microseconds: 12),
+    ])
   #expect(
     FlowLine.lookup(
       trace, pid: 7, executable: .success("/Applications/Example.app/Contents/MacOS/Example"))
@@ -61,18 +64,19 @@ func executablePlaces(_ path: String, _ place: ExecutablePlace) {
 
 @Test func lookupLineWithoutPathOrSteps() {
   let refused = LookupTrace(
+    path: .disk,
     timings: [.init(step: .guest, microseconds: 1), .init(step: .validity, microseconds: 2)],
     stop: .init(step: .validity, status: nil))
   #expect(
     FlowLine.lookup(refused, pid: 3, executable: .failure(ExecutablePathError(code: 3)))
       == "steps=guest:0.001ms,validity:0.002ms step=validity status=none pid=3 pathError=3")
-  #expect(FlowLine.lookup(LookupTrace(), pid: 3, executable: nil) == "steps=none pid=3")
+  #expect(FlowLine.lookup(LookupTrace(path: .disk), pid: 3, executable: nil) == "steps=none pid=3")
 }
 
 /// A file name is whatever the file's author chose: it must not forge a field, start a line or
 /// fill the log.
 @Test func executableNameCannotForgeFields() {
-  let trace = LookupTrace(stop: .init(step: .guest, status: 1))
+  let trace = LookupTrace(path: .disk, stop: .init(step: .guest, status: 1))
   let line = FlowLine.lookup(
     trace, pid: 1, executable: .success("/Users/example/x step=info status=0\n\u{1B}[2J"))
   #expect(

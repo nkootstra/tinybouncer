@@ -11,6 +11,9 @@ public enum Resolution: Hashable, Sendable {
 
   /// How far a resolved identity was checked, which bounds what an audit entry or an alert may
   /// claim about it.
+  ///
+  /// As a request, `kernelOnly` and `kernelSignature` both ask for a lookup that stops at the
+  /// kernel's check, and either may answer it; `validatedOnDisk` asks for the file to be hashed.
   public enum Verification: Hashable, Sendable {
     /// As `kernelOnly`, and the main executable on disk was hashed against that code directory and
     /// matched. An audit entry or alert may say the code is signed by the identity shown and that
@@ -22,6 +25,12 @@ public enum Resolution: Hashable, Sendable {
     /// An audit entry or alert may say the running process carries this identity, and must not say
     /// the file on disk is that code or was checked: a file changed in place still passes.
     case kernelOnly
+    /// The kernel counts the running code valid, and the signature it loaded with the code, read
+    /// back from the kernel rather than from the file, holds and has the code directory hash the
+    /// kernel enforces. Nothing was read from the executable's file: neither its signature nor its
+    /// contents. An audit entry or alert may say the running process carries this identity, and
+    /// must say nothing about the file on disk.
+    case kernelSignature
   }
 }
 
