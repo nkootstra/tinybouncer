@@ -61,6 +61,12 @@ public struct PolicySnapshot: Sendable {
     self.generation = generation
   }
 
+  /// Whether connections are filtered at `now`: false while the filter is off or its pause has
+  /// not ended, when `evaluate` allows everything without looking at a rule.
+  public func filters(at now: Date) -> Bool {
+    filter.asOf(now) == .running
+  }
+
   /// The entries that take part in a decision at `now`: those whose `until` date is still ahead.
   private func entries(inForceAt now: Date) -> some Sequence<Entry> {
     entries.lazy.filter { $0.expires.map { now < $0 } ?? true }
