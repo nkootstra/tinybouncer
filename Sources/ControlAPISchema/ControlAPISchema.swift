@@ -445,7 +445,7 @@ extension ProcessMatch: JSONSchemaDescribing {
     .oneOf([
       .constant("any"),
       .closedObject(["codeID": .string], required: ["codeID"])
-        .described("A code-signing identity: TEAMID/com.example.app."),
+        .described("A code-signing identity: EXAMPLE123/com.example.app."),
       .closedObject(["path": .string], required: ["path"]).described("An executable path."),
     ]).described("Which process a rule is about.")
   }

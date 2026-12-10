@@ -20,7 +20,7 @@ extension ToolDefinition {
       """,
     annotations: .readOnly,
     parameters: [
-      "codeID": "The app's code-signing identity, such as TEAMID/com.example.app.",
+      "codeID": "The app's code-signing identity, such as EXAMPLE123/com.example.app.",
       "path": "The app's executable path.",
       "hostname": "The hostname the app connects to; give it, address, or both.",
       "address": "The IP address of the far end; give it, hostname, or both.",

@@ -17,7 +17,7 @@ public struct DescribedConnection: Hashable, Sendable {
   /// The most Unicode scalars `codeID` and `path` may each hold.
   public static let maximumProcessLength = 1024
 
-  /// The code-signing identity of the app, such as `TEAMID/com.example.app`.
+  /// The code-signing identity of the app, such as `EXAMPLE123/com.example.app`.
   public var codeID: String?
   /// The app's executable path.
   public var path: String?

@@ -163,7 +163,7 @@ func writeOutcomesAsJSON(_ golden: WriteGolden, terminal: Bool) async throws {
       Action      allow
       Priority    normal
       State       active
-      Process     TEAMID/com.example.app
+      Process     EXAMPLE123/com.example.app
       Owner       me
       Remote      192.0.2.0/24
       Traffic     tcp out 8443
