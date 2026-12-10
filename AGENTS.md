@@ -121,8 +121,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - Audit token to code identity, its checks and their depth, each step's time and failure
   (`LookupTrace`): `IdentityResolver` → `IdentityResolverTests` (macOS only)
 - Development filter, its countdown, the app's errors (`StepErrors`), first-run steps
-  (`SetupProgress`) and when it activates and saves by itself (`InstallFlow`): `ExtensionLogic`,
-  `AppLogic` → `ExtensionLogicTests`, `AppLogicTests`; the shells in `Apps/` have no tests
+  (`SetupProgress`), when it activates and saves by itself (`InstallFlow`), uninstall
+  (`UninstallFlow`): `ExtensionLogic`, `AppLogic` → `ExtensionLogicTests`, `AppLogicTests`; the
+  shells in `Apps/` have no tests
 - Development extension's verdict, recent flows, counters, flow line and its lookup trace with
   the executable's place (`ExecutablePlace`), snapshot, who may read them
   over XPC (`PeerRequirement`): `ExtensionLogic` → `ExtensionLogicTests`

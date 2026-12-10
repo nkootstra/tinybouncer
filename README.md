@@ -218,8 +218,12 @@ filter work the same either way.
 To remove it:
 
 - **Remove filter** removes the filter configuration; the network is unfiltered again at once.
-- **Uninstall extension** asks macOS to deactivate the system extension.
-- Deleting `/Applications/Tiny Bouncer.app` in the Finder also uninstalls the system extension.
+- **Uninstall Tiny Bouncer…** removes the filter configuration, then asks macOS to deactivate the
+  system extension, says when a restart is needed to finish, and then that the app can be moved to
+  the Trash.
+- Moving the app to the Trash alone is not enough: in a test install the filter stayed on and the
+  extension active while the app sat in the Trash. Use **Uninstall Tiny Bouncer…** first, or
+  remove the filter in System Settings > Network > Filters.
 
 The app keeps a group container under `~/Library/Group Containers`, named after your team
 identifier and `com.tinybouncer`, and its sandbox container in

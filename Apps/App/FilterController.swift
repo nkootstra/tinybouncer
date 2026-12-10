@@ -22,6 +22,8 @@ final class FilterController {
   /// Whether a filter may be on that nobody kept: counting down, or being removed.
   private(set) var awaitsConfirmation = false
   private(set) var confirmation = SetupProgress.Confirmation.none
+  /// Uninstall Tiny Bouncer, and what to say about it.
+  private(set) var uninstalling = UninstallFlow()
 
   /// The first-run steps for the window's list.
   var progress: SetupProgress {
@@ -125,11 +127,29 @@ final class FilterController {
     SMAppService.openSystemSettingsLoginItems()
   }
 
+  /// Removes the filter, then the system extension (`UninstallFlow`); the person confirmed it.
   func uninstall() {
+    guard let command = uninstalling.start() else { return }
     flow.abandon()
     run(nil)
-    lastResult = "Asked the system to deactivate the extension."
-    submit(.deactivate)
+    perform(command)
+  }
+
+  private func perform(_ command: UninstallFlow.Command?) {
+    switch command {
+    case .removeFilter:
+      Task {
+        if await remove() {
+          perform(uninstalling.filterRemoved())
+        } else {
+          uninstalling.filterRemovalFailed()
+        }
+      }
+    case .deactivateExtension:
+      submit(.deactivate)
+    case nil:
+      break
+    }
   }
 
   /// Whether quitting has to wait for the filter to be removed first; `done` then runs once,
@@ -235,11 +255,23 @@ final class FilterController {
     case .finished(let afterReboot):
       requests[id] = nil
       finished(kind, completesAfterReboot: afterReboot)
-    case .failed(let message):
+    case .failed(let domain, let code, let message):
       requests[id] = nil
-      if kind == .activate {
+      let failure = ExtensionRequestFailure(domain: domain, code: code, description: message)
+      switch kind {
+      case .activate:
         flow.activationFailed()
         run(nil)
+      case .deactivate:
+        uninstalling.deactivationFailed(failure)
+        // Deactivating an extension the system does not know leaves nothing to report.
+        if failure == .notFound {
+          extensionState = .notInstalled
+          errors.succeeded(.deactivateExtension)
+          return
+        }
+      case .properties:
+        break
       }
       errors.failed(
         Self.step(kind),
@@ -263,10 +295,10 @@ final class FilterController {
       run(flow.activationFinished(active: true))
     case .deactivate where completesAfterReboot:
       extensionState = .deactivatedAfterRestart
-      lastResult = "The extension will be removed after the next restart."
+      uninstalling.extensionDeactivated(afterRestart: true)
     case .deactivate:
       extensionState = .notInstalled
-      lastResult = "Extension deactivated."
+      uninstalling.extensionDeactivated(afterRestart: false)
     }
   }
 
@@ -336,7 +368,9 @@ final class FilterController {
   }
 
   /// Removes the filter configuration; works whatever the state of the extension.
-  private func remove() async {
+  /// Returns whether the configuration is gone.
+  @discardableResult
+  private func remove() async -> Bool {
     let manager = NEFilterManager.shared()
     let savesBefore = savesSucceeded
     do {
@@ -352,6 +386,8 @@ final class FilterController {
         countdownChanged()
       }
       errors.succeeded(.removeFilter)
+      refreshFilterState()
+      return true
     } catch {
       countdown.removalFailed(at: clock.now)
       countdownChanged()
@@ -360,6 +396,7 @@ final class FilterController {
         StatusText.capped("Could not remove the filter: \(error.localizedDescription)"))
     }
     refreshFilterState()
+    return false
   }
 
   private func refreshFilterState() {
