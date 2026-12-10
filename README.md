@@ -405,10 +405,15 @@ The Proposals tab's label and the Dock icon's badge carry the number waiting, an
 on the tab when any wait and setup is complete.
 
 The app also has a menu-bar item, its icon faint unless the filter is on and the extension says it
-runs, with the number of proposals waiting beside it. Its popover shows the state in a few words
-(**Connected and filtering**, **Filter paused**, **Filter off**, **Connecting…** or **Cannot
-connect**), **Keep Filter** while the countdown runs, every waiting proposal in short with
-**Reject** and **Approve…**, the mode, the agent access switch, **Open Tiny Bouncer** and **Quit**.
+runs, with the number of proposals waiting beside it. Its popover shows, top to bottom: the state in
+a few words (**Connected and filtering**, **Filter paused**, **Filter off**, **Connecting…** or
+**Cannot connect**); **Keep Filter** while the countdown runs; every waiting proposal in short with
+**Reject** and **Approve…**; the mode and the filter; agent access; the counters; and **Open Tiny
+Bouncer** and **Quit**. Approve… there opens the proposal in the window, outlined, and approving
+happens there, since whether macOS shows the Touch ID prompt reliably over a menu-bar popover has
+not been tried. The mode, Pause and turning agent access on ask for Touch ID or the password from
+the popover itself; that too has not been tried on a Mac, and if the prompt cannot appear nothing
+is sent.
 
 The mode is a segmented control with the service's three modes, **Ask** (alert), **Allow unknown**
 (silent allow) and **Deny unknown** (silent deny), and one line on what the selected one does and
@@ -419,10 +424,8 @@ nothing after the dry run. Under it the filter row says whether the filter runs 
 until when, with **Pause** for 5, 15, 30 or 60 minutes, which asks for Touch ID or the password
 the same way, since a pause allows every connection, and **Resume**, which asks nothing. The
 extension records a pause; this build's filter does not follow it yet, and the row says so.
-A row of counters at the bottom shows the connections allowed and dropped since the extension
-started, read from its recent flows each time the popover opens, and the number of rules; the
-extension counts no would-drop verdicts yet, so there is no such counter, and one not read is left
-out. Beside the agent access switch, **Copy MCP Config** copies the entry an agent needs, for the
+
+Beside the agent access switch, **Copy MCP Config** copies the entry an agent needs, for the
 `tinybouncer-mcp` in this copy of the app, its path taken from where the app runs:
 
 ```json
@@ -433,11 +436,15 @@ out. Beside the agent access switch, **Copy MCP Config** copies the entry an age
     }
   }
 }
-``` Approve…
-there opens the proposal in the window, outlined, and approving happens there: whether macOS shows
-the Touch ID prompt reliably over a menu-bar popover has not been tried. Closing the window leaves
-the app running in the menu bar; a countdown that runs then still removes the filter at its end
-unless it is kept, and quitting during it removes the filter first, as before.
+```
+
+A row of counters shows the connections allowed and dropped since the extension started, read from
+its recent flows each time the popover opens, and the number of rules; the extension counts no
+would-drop verdicts yet, so there is no such counter, and one not read is left out.
+
+Closing the window leaves the app running in the menu bar. A countdown that runs then still removes
+the filter at its end unless it is kept, from the popover or the window, and quitting during it
+removes the filter first, as before.
 
 When a new proposal arrives while the window is not in front, the app posts a notification: the
 title in its own words, the body the changes in a few words and the requester's name as the
