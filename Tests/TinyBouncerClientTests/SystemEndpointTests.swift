@@ -79,24 +79,3 @@ func eachToolAsksForWhatItRunsAs(
     ControlGrant(
       signingIdentifier: "com.tinybouncer.mcp", access: SystemEndpoint.access(for: .cli)) == nil)
 }
-
-private final class Recorder: ControlTransport {
-  let sent = Mutex<[Data]>([])
-
-  func send(_ request: Data) async throws(ControlError) -> Data {
-    sent.withLock { $0.append(request) }
-    return
-      (try? JSONEncoder().encode(
-        ResponseEnvelope(.success(.version(ServiceVersion(productVersion: "0.1.0")))))) ?? Data()
-  }
-}
-
-/// getVersion is sent; any other call fails as it did before, without reaching the extension.
-@Test func onlyTheServedCallsAreSent() async throws {
-  let recorder = Recorder()
-  let client = ControlClient(transport: OnlyCallsTransport([.getVersion], to: recorder))
-  #expect(try await client.version().productVersion == "0.1.0")
-  await #expect(throws: ControlError.unavailable) { try await client.status() }
-  await #expect(throws: ControlError.unavailable) { try await client.capabilities() }
-  #expect(recorder.sent.withLock { $0.count } == 1)
-}

@@ -3,7 +3,7 @@ import Foundation
 import TinyBouncerCore
 
 /// Where `ControlClient.system(_:)` reaches the system extension, decided from what the running
-/// tool can tell of itself, what it asks to be served as, and which calls it sends there.
+/// tool can tell of itself, and what it asks to be served as.
 ///
 /// Only the `tinybouncer` and `tinybouncer-mcp` the app embeds connect: signed by a team, with
 /// one of `signingIdentifiers`, in an app bundle's `Contents/MacOS`. The extension's Mach service
@@ -20,10 +20,6 @@ package enum SystemEndpoint {
   ]
   /// The extension's own signing identifier, which the tools require of it.
   package static let extensionIdentifier = "com.tinybouncer.app.extension"
-  /// The calls the extension answers over XPC for now; any other fails here with `unavailable`,
-  /// as it did before the extension answered anything.
-  package static let servedCalls: Set<ControlCall> = [.getVersion]
-
   /// What the tool asks the extension to serve it as: `command` for a command of `tinybouncer`,
   /// `mcp` for an MCP server, `tinybouncer mcp` included. The extension gives each signing
   /// identifier only the accesses it may have, so a tool can ask for less than its signature
@@ -67,23 +63,5 @@ package enum SystemEndpoint {
     return bundle.count > ".app".count && bundle.hasSuffix(".app")
       && tail[tail.startIndex + 1] == "Contents" && tail[tail.startIndex + 2] == "MacOS"
       && !tail[tail.startIndex + 3].isEmpty
-  }
-}
-
-/// Sends only `calls` on to `inner`; anything else fails with `unavailable` without being sent.
-package struct OnlyCallsTransport: ControlTransport {
-  let calls: Set<ControlCall>
-  let inner: any ControlTransport
-
-  package init(_ calls: Set<ControlCall>, to inner: any ControlTransport) {
-    self.calls = calls
-    self.inner = inner
-  }
-
-  package func send(_ request: Data) async throws(ControlError) -> Data {
-    guard let envelope = try? JSONDecoder().decode(RequestEnvelope.self, from: request),
-      calls.contains(envelope.request.call)
-    else { throw .unavailable }
-    return try await inner.send(request)
   }
 }
