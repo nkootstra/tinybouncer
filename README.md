@@ -251,7 +251,9 @@ To install a newer build over an older one, raise `CURRENT_PROJECT_VERSION` in
 `Apps/Config/Shared.xcconfig`: macOS replaces an active system extension only when its version
 changes. Copy the new build over the old one, open it and click **Install Filter**; the app shows
 "Updating the filter…" while macOS replaces the extension, and says "Restart the Mac to finish
-updating the filter." when the replacement finishes only after a restart.
+updating the filter." when the replacement finishes only after a restart. When the app finishes an
+install by itself, such as at the first launch after that restart, it leaves a filter that is
+already installed as it is, so a kept filter does not start a new countdown.
 
 ## Try the command-line tool
 
