@@ -206,13 +206,50 @@ func theRulesAreAskedAboutWhatTheSystemTold(row: FactsRow) {
   #expect(row.facts.connection(by: browser) == row.expected)
 }
 
-@Test func aLookupThatFoundNoCodeGivesAnUnidentifiedProgram() {
-  let identity = CodeIdentity(
-    anchor: .developerID, signingID: "com.example.browser", teamID: "ABCDE12345", cdhash: nil,
-    executablePath: "/Applications/Browser")
-  #expect(ProcessIdentity(.resolved(identity, .kernelOnly)) == browser)
-  #expect(ProcessIdentity(.gone) == .unidentified)
-  #expect(ProcessIdentity(.failed(.lookupFailed(status: 100_001))) == .unidentified)
+private let found = CodeIdentity(
+  anchor: .developerID, signingID: "com.example.browser", teamID: "ABCDE12345", cdhash: nil,
+  executablePath: "/Applications/Browser")
+
+/// What each answer of a lookup gives the rules: the code, a path for unsigned code only, no
+/// program for a lasting issue, and no answer at all for one that may pass.
+@Test(arguments: [
+  (Resolution.resolved(found, .kernelOnly), browser as ProcessIdentity?),
+  (.failed(.unsigned), ProcessIdentity(codeID: nil, path: "/tmp/tool")),
+  (.failed(.signatureInvalid), .unidentified),
+  (.failed(.changedOnDisk), .unidentified),
+  (.failed(.adHocOnly), .unidentified),
+  (.gone, nil),
+  (.failed(.processGone), nil),
+  (.failed(.executableUnreadable), nil),
+  (.failed(.tokenMissing), nil),
+  (.failed(.lookupFailed(status: 100_001)), nil),
+])
+func aLookupGivesTheRulesWhatItCanVouchFor(resolution: Resolution, expected: ProcessIdentity?) {
+  #expect(ProcessIdentity(resolution, executablePath: "/tmp/tool") == expected)
+  #expect(ProcessIdentity.needsExecutablePath(resolution) == (resolution == .failed(.unsigned)))
+}
+
+/// Without the program, the rules decide alone when none names a program; when one does, the
+/// flow is allowed for the reason given, so a broad deny cannot drop a program a rule allows.
+@Test func withoutTheProgramOnlyRulesThatNameNoneDecide() {
+  let byHost = policy([denyRule()])
+  let byProcess = policy([denyRule(), denyRule(process: .codeID(browser.codeID!))])
+  let decided = PolicyOutcome.decide(
+    outgoing, by: nil, missing: .lookupFailed, policy: byHost, stage: .enforce, at: now)
+  #expect(decided.drops && decided.reason == .denyRule)
+  #expect(
+    PolicyOutcome.decide(
+      outgoing, by: nil, missing: .lookupFailed, policy: byProcess, stage: .enforce, at: now)
+      == .allowed(.lookupFailed, stage: .enforce))
+  #expect(
+    PolicyOutcome.decide(
+      outgoing, by: .unidentified, missing: .lookupFailed, policy: byProcess, stage: .enforce,
+      at: now
+    ).drops)
+  #expect(
+    PolicyOutcome.decide(
+      outgoing, by: nil, missing: .noIdentityInTime, policy: nil, stage: .shadow, at: now)
+      == .allowed(.noPolicy, stage: .shadow))
 }
 
 /// An Info.plist value by the name a test row gives it.

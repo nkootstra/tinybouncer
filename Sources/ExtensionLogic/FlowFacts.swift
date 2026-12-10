@@ -78,13 +78,35 @@ extension ProcessIdentity {
   /// a process pass it by.
   public static let unidentified = ProcessIdentity(codeID: nil, path: nil)
 
-  /// The process a lookup's `resolution` names: its code ID and executable path when it found the
-  /// code, `unidentified` otherwise.
-  public init(_ resolution: Resolution) {
-    if case .resolved(let identity, _) = resolution {
-      self.init(codeID: identity.codeID, path: identity.executablePath)
-    } else {
+  /// The process a finished lookup names for the rules, or nil when the lookup failed for a reason
+  /// that may pass, and the flow is allowed without asking them.
+  ///
+  /// - Found code: its code ID, and its executable path (`executablePath` when the lookup gave
+  ///   none).
+  /// - Unsigned code: no code ID, and `executablePath`, so a path rule can name it; read it only
+  ///   for this answer (`needsExecutablePath`).
+  /// - Any other lasting issue, such as a signature that does not hold: `unidentified`, matched
+  ///   by the rules for any program only; a path would let a tampered program pass for the one
+  ///   at that path.
+  /// - The process gone, its executable unreadable, no token or an error from the system: nil.
+  ///   Such a lookup may succeed the next time, and deciding without it could drop a program that a
+  ///   rule allows by name.
+  public init?(_ resolution: Resolution, executablePath: String?) {
+    switch resolution {
+    case .resolved(let identity, _):
+      self.init(codeID: identity.codeID, path: identity.executablePath ?? executablePath)
+    case .failed(.unsigned):
+      self.init(codeID: nil, path: executablePath)
+    case .gone, .failed(.processGone), .failed(.executableUnreadable), .failed(.tokenMissing),
+      .failed(.lookupFailed):
+      return nil
+    case .failed:
       self = .unidentified
     }
+  }
+
+  /// Whether `init(_:executablePath:)` uses the path for `resolution`.
+  public static func needsExecutablePath(_ resolution: Resolution) -> Bool {
+    resolution == .failed(.unsigned)
   }
 }

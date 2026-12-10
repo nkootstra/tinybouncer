@@ -260,9 +260,11 @@ connections yet), `filterOff` and `filterPaused`, `noPolicy` (no rules published
 connection from a program the extension has not looked up yet is held until the lookup answers
 when a rule names a program, for at most 250 milliseconds, and then allowed with
 `noIdentityInTime`; so is one whose lookup is dropped because 64 are waiting, or that would be the
-257th held. While shadowing nothing is held. A program that could not be identified is matched
-only by rules for any program, so a rule that names a program, deny or allow, does not apply to
-it. The rules see the hostname the system
+257th held. While shadowing nothing is held. When the lookup fails in a way that may pass (the
+process exited, its executable could not be read, or the system returned an error) and a rule
+names a program, the connection is allowed with `lookupFailed`. A program whose signature does not
+hold is matched only by rules for any program, so a rule that names a program, deny or allow, does
+not apply to it; unsigned code is matched by its path. The rules see the hostname the system
 gives and the addresses; no packet is read, so a connection opened by address is matched by its
 address only. A shadow line looks like this:
 

@@ -29,7 +29,10 @@ public enum PolicyReason: String, Hashable, Sendable, Codable, CaseIterable {
   /// A rule names processes and the flow was held for its code's identity, which did not come in
   /// time; allowed without asking the rules.
   case noIdentityInTime
-  /// The filter stopped while the flow was held; allowed.
+  /// A rule names processes and the lookup of the flow's code failed for a reason that may pass,
+  /// such as the process exiting or an error from the system; allowed without asking the rules.
+  case lookupFailed
+  /// The filter stopped, or started again, while the flow was held; allowed.
   case stopped
 }
 
@@ -71,6 +74,21 @@ public struct PolicyOutcome: Hashable, Sendable, Codable {
     guard !policy.storeUnavailable else { return .allowed(.storeUnavailable, stage: stage) }
     guard let connection else { return .allowed(.notDecidable, stage: stage) }
     return PolicyOutcome(policy.snapshot.evaluate(connection, at: now), stage: stage)
+  }
+
+  /// What `policy` decides for a flow with `facts` opened by `process`. With no `process`, as when
+  /// the lookup has not answered or failed, the rules for any program decide alone when no rule
+  /// names a process, which makes the program irrelevant; otherwise the flow is allowed for
+  /// `missing`.
+  public static func decide(
+    _ facts: FlowFacts, by process: ProcessIdentity?, missing: PolicyReason,
+    policy: FlowPolicy?, stage: EnforcementStage, at now: Date
+  ) -> PolicyOutcome {
+    if process == nil, let policy, !policy.storeUnavailable, policy.snapshot.namesProcesses {
+      return .allowed(missing, stage: stage)
+    }
+    return decide(
+      facts.connection(by: process ?? .unidentified), policy: policy, stage: stage, at: now)
   }
 
   /// The outcome of `evaluation`: a deny rule drops the flow while enforcing; every other verdict
