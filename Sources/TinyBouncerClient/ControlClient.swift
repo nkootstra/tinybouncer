@@ -23,8 +23,9 @@ public struct ControlClient: Sendable {
   }
 
   /// A client of the system extension, the one the shipping executables use. Only the tools the
-  /// app embeds reach it, over XPC, and only for `getVersion` (`SystemEndpoint`); every other
-  /// call, and every call from any other build, fails with `ControlError.unavailable`.
+  /// app embeds reach it, over XPC, for every call, on one connection kept for the process
+  /// (`SystemEndpoint`); every call from any other build, a SwiftPM build or a test run
+  /// included, fails with `ControlError.unavailable` without sending anything.
   ///
   /// `kind` is what the client asks the extension to serve it as: `.mcp` for an MCP server, the
   /// one `tinybouncer mcp` serves included, so it is an agent whatever its executable may be.
