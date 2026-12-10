@@ -87,3 +87,51 @@ final class SystemExtensionRequester: NSObject, OSSystemExtensionRequestDelegate
     MainActor.assumeIsolated { report(kind, event) }
   }
 }
+
+/// What the system said changed about the extension.
+enum ExtensionWorkspaceChange: Sendable {
+  /// Validated and allowed by the person to run.
+  case enabled
+  /// Turned off, or installed and not yet turned on.
+  case disabled
+  /// Deactivated and about to be uninstalled.
+  case inactive
+}
+
+/// Reports changes to this app's extension, such as the person turning it on in System Settings,
+/// so an install that waits for approval goes on without a click. macOS 15.1 and later; before,
+/// the app looks the extension up every few seconds instead.
+@available(macOS 15.1, *)
+final class ExtensionWorkspaceObserver: NSObject, OSSystemExtensionsWorkspaceObserver {
+  private let report: @MainActor @Sendable (ExtensionWorkspaceChange) -> Void
+
+  /// Nil when the system refuses the observer.
+  init?(report: @escaping @MainActor @Sendable (ExtensionWorkspaceChange) -> Void) {
+    self.report = report
+    super.init()
+    do {
+      try OSSystemExtensionsWorkspace.shared.addObserver(self)
+    } catch {
+      return nil
+    }
+  }
+
+  func systemExtensionWillBecomeEnabled(_ info: OSSystemExtensionInfo) {
+    deliver(.enabled, about: info)
+  }
+
+  func systemExtensionWillBecomeDisabled(_ info: OSSystemExtensionInfo) {
+    deliver(.disabled, about: info)
+  }
+
+  func systemExtensionWillBecomeInactive(_ info: OSSystemExtensionInfo) {
+    deliver(.inactive, about: info)
+  }
+
+  /// The SDK does not say on which queue these arrive, so the report hops to the main actor.
+  private func deliver(_ change: ExtensionWorkspaceChange, about info: OSSystemExtensionInfo) {
+    guard info.bundleIdentifier == SystemExtensionRequester.extensionIdentifier else { return }
+    let report = report
+    Task { @MainActor in report(change) }
+  }
+}

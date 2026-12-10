@@ -35,7 +35,10 @@ final class FilterController {
 
   @ObservationIgnored private var countdown = KeepFilterCountdown<ContinuousClock.Instant>()
   @ObservationIgnored private let clock = ContinuousClock()
-  @ObservationIgnored private var requests: [SystemExtensionRequester] = []
+  /// The requests not yet answered, by a number of their own: the system keeps only a weak
+  /// reference to each delegate.
+  @ObservationIgnored private var requests: [Int: SystemExtensionRequester] = [:]
+  @ObservationIgnored private var lastRequestID = 0
   @ObservationIgnored private var ticker: Task<Void, Never>?
   @ObservationIgnored private var keepAwake: (any NSObjectProtocol)?
   @ObservationIgnored private var configurationObserver: (any NSObjectProtocol)?
@@ -46,10 +49,19 @@ final class FilterController {
   /// Counts the saves that succeeded, so a removal that started before one does not end the
   /// countdown that save started.
   @ObservationIgnored private var savesSucceeded = 0
+  /// When to ask for activation and when to save by itself; see `InstallFlow`.
+  @ObservationIgnored private var flow = InstallFlow(installPendingFromLastRun: false)
+  /// Tells the app about an approval in System Settings on macOS 15.1 and later; nil before, or
+  /// when the system refused the observer, and the app then looks the extension up every few
+  /// seconds while it waits.
+  @ObservationIgnored private var workspaceObserver: AnyObject?
+  @ObservationIgnored private var poller: Task<Void, Never>?
 
   /// Saved while a filter may be in place unconfirmed, so a crash or forced quit during the
   /// countdown is undone at the next launch.
   private static let awaitingConfirmationKey = "AwaitingFilterConfirmation"
+  /// Saved while an install was started and the filter not yet saved (`InstallFlow`).
+  private static let installPendingKey = "InstallPending"
 
   func launched() {
     configurationObserver = NotificationCenter.default.addObserver(
@@ -57,21 +69,31 @@ final class FilterController {
     ) { [weak self] _ in
       MainActor.assumeIsolated { self?.refreshFilterState() }
     }
+    if #available(macOS 15.1, *) {
+      workspaceObserver = ExtensionWorkspaceObserver { [weak self] change in
+        self?.workspaceChanged(change)
+      }
+    }
     let unconfirmed = UserDefaults.standard.bool(forKey: Self.awaitingConfirmationKey)
-    if countdown.launched(unconfirmedFromLastRun: unconfirmed) == .removeFilter {
+    let removing = countdown.launched(unconfirmedFromLastRun: unconfirmed) == .removeFilter
+    flow = InstallFlow(
+      installPendingFromLastRun: UserDefaults.standard.bool(forKey: Self.installPendingKey),
+      removingUnconfirmedFilter: removing)
+    run(nil)
+    if removing {
       lastResult = "The filter was not kept last time; removing it."
       Task { await remove() }
     } else {
       refreshFilterState()
     }
+    // What it finds decides whether an install that waited goes on.
     submit(.properties)
   }
 
   // MARK: Buttons
 
   func install() {
-    extensionState = .requested
-    submit(.activate)
+    run(flow.installClicked())
   }
 
   func keep() {
@@ -87,6 +109,8 @@ final class FilterController {
   }
 
   func removeFilter() {
+    flow.abandon()
+    run(nil)
     Task { await remove() }
   }
 
@@ -97,6 +121,8 @@ final class FilterController {
   }
 
   func uninstall() {
+    flow.abandon()
+    run(nil)
     lastResult = "Asked the system to deactivate the extension."
     submit(.deactivate)
   }
@@ -126,28 +152,87 @@ final class FilterController {
 
   // MARK: System extension requests
 
-  private func submit(_ kind: SystemExtensionRequester.Kind) {
-    let requester = SystemExtensionRequester(kind) { [weak self] kind, event in
-      self?.handle(event, of: kind)
+  /// Saves the flow's pending install and carries out its command, then starts or stops the
+  /// polling to match it.
+  private func run(_ command: InstallFlow.Command?) {
+    UserDefaults.standard.set(flow.installPending, forKey: Self.installPendingKey)
+    switch command {
+    case .activate:
+      switch extensionState {
+      case .enabled, .awaitingApproval: break
+      default: extensionState = .requested
+      }
+      submit(.activate)
+    case .saveFilter:
+      Task { await enableFilter() }
+    case nil:
+      break
     }
-    requests.append(requester)
+    updatePolling()
+  }
+
+  private func workspaceChanged(_ change: ExtensionWorkspaceChange) {
+    if change == .enabled { run(flow.becameEnabled()) }
+    lookUp()
+  }
+
+  /// A look-up, unless one is under way.
+  private func lookUp() {
+    guard !requests.values.contains(where: { $0.kind == .properties }) else { return }
+    submit(.properties)
+  }
+
+  private func updatePolling() {
+    guard flow.needsPolling(canObserve: workspaceObserver != nil) else {
+      poller?.cancel()
+      poller = nil
+      return
+    }
+    guard poller == nil else { return }
+    poller = Task { [weak self] in
+      while !Task.isCancelled {
+        try? await Task.sleep(for: .seconds(3))
+        guard !Task.isCancelled else { return }
+        self?.lookUp()
+      }
+    }
+  }
+
+  private func submit(_ kind: SystemExtensionRequester.Kind) {
+    lastRequestID += 1
+    let id = lastRequestID
+    requests[id] = SystemExtensionRequester(kind) { [weak self] kind, event in
+      self?.handle(event, of: kind, id: id)
+    }
   }
 
   private func handle(
-    _ event: SystemExtensionRequester.Event, of kind: SystemExtensionRequester.Kind
+    _ event: SystemExtensionRequester.Event, of kind: SystemExtensionRequester.Kind, id: Int
   ) {
     switch event {
     case .needsUserApproval:
       extensionState = .awaitingApproval
+      flow.needsApproval()
+      run(nil)
     case .replacing(let old, let new):
       lastResult = StatusText.capped("Replacing extension \(old) with \(new).")
     case .found(let found):
+      requests[id] = nil
       extensionState = SetupProgress.Extension(found: found)
       errors.succeeded(.lookUpExtension)
+      run(
+        flow.found(
+          awaitingApproval: found.contains(where: \.isAwaitingUserApproval),
+          uninstalling: extensionState == .uninstalling))
     case .finished(let afterReboot):
+      requests[id] = nil
       finished(kind, completesAfterReboot: afterReboot)
     case .failed(let message):
-      finishedRequest(kind)
+      requests[id] = nil
+      if kind == .activate {
+        flow.activationFailed()
+        run(nil)
+      }
       errors.failed(
         Self.step(kind),
         StatusText.capped("The request to \(Self.verb(kind)) the extension failed: \(message)"))
@@ -156,30 +241,24 @@ final class FilterController {
   }
 
   private func finished(_ kind: SystemExtensionRequester.Kind, completesAfterReboot: Bool) {
-    finishedRequest(kind)
     errors.succeeded(Self.step(kind))
     switch kind {
     case .properties:
       return
     case .activate where completesAfterReboot:
       extensionState = .activatedAfterRestart
+      run(flow.activationFinished(active: false))
     case .activate:
       // The look-up that follows gives the version.
       extensionState = .enabled(version: nil)
-      submit(.properties)
-      Task { await enableFilter() }
+      lookUp()
+      run(flow.activationFinished(active: true))
     case .deactivate where completesAfterReboot:
       extensionState = .deactivatedAfterRestart
       lastResult = "The extension will be removed after the next restart."
     case .deactivate:
       extensionState = .notInstalled
       lastResult = "Extension deactivated."
-    }
-  }
-
-  private func finishedRequest(_ kind: SystemExtensionRequester.Kind) {
-    if let index = requests.firstIndex(where: { $0.kind == kind }) {
-      requests.remove(at: index)
     }
   }
 

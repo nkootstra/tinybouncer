@@ -150,6 +150,8 @@ and Filter kept, and marks each as it is done or fails. macOS asks twice. First,
 General > Login Items & Extensions. On macOS 27 the switch is not in the list at the top of that
 page: scroll to Extensions at the bottom, click the info button next to Network Extensions and
 turn on Tiny Bouncer. While the app waits, **Open Login Items & Extensions** opens that page.
+The app notices the approval by itself and goes on; if you quit it while it waits, it asks again
+when you next open it, and saves the filter at most once per approval.
 Second, macOS asks whether Tiny Bouncer may filter network content: click Allow. If the app says
 macOS has not allowed it yet, allow it and click **Install filter** again. After the second
 approval the app shows a 60-second countdown. Check that `https://example.com` no longer loads in

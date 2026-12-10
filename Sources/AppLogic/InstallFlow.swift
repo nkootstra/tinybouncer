@@ -1,0 +1,118 @@
+/// When the app asks macOS to activate the extension and when it saves the filter by itself, so
+/// an install that waits for the person's approval goes on once they give it, also after the app
+/// was quit and opened again.
+///
+/// A pure state machine; the app passes in what the system reported and carries out the commands
+/// it returns. Two rules keep it from looping:
+///
+/// - At most one activation request is in flight; a second one would only be superseded.
+/// - After an activation fails, or finishes only after a restart, nothing is asked for again by
+///   itself until a click or the next launch (`latched`): the look-up after a failure may still
+///   find the extension waiting for approval.
+/// - Saving the filter needs a permit. A click on Install filter grants one, and so does finding
+///   the extension waiting for approval (an install was started). Asking for the save uses it
+///   up, and also clears `installPending`, so a quit while macOS asks whether the app may filter
+///   network content does not save again at the next launch. Removing the filter or the
+///   extension takes the permit back. No sequence of events without a click saves more than once.
+///
+/// `installPending` is meant to be saved, so an install that was started and not finished goes
+/// on at the next launch (`init(installPendingFromLastRun:removingUnconfirmedFilter:)`).
+public struct InstallFlow: Equatable, Sendable {
+  public enum Command: Equatable, Sendable {
+    /// Submit an activation request for the extension.
+    case activate
+    /// Save and enable the filter configuration.
+    case saveFilter
+  }
+
+  /// An install was started and the filter has not been saved since.
+  public private(set) var installPending: Bool
+  /// Whether the next finished activation may save the filter.
+  public private(set) var mayAutoSave: Bool
+  public private(set) var activationInFlight = false
+  /// Whether automatic activation requests are off until a click or the next launch.
+  public private(set) var latched = false
+  /// Whether the last look-up or request found the extension waiting for approval.
+  public private(set) var awaitingApproval = false
+
+  /// The app has started. `installPendingFromLastRun` is the saved `installPending`. When the
+  /// app is removing a filter nobody kept in the last run, that install is over: the person did
+  /// not keep it, so it is not saved again.
+  public init(installPendingFromLastRun: Bool, removingUnconfirmedFilter: Bool = false) {
+    let pending = installPendingFromLastRun && !removingUnconfirmedFilter
+    installPending = pending
+    mayAutoSave = pending
+  }
+
+  /// The person clicked Install filter.
+  public mutating func installClicked() -> Command? {
+    latched = false
+    installPending = true
+    mayAutoSave = true
+    return requestActivation()
+  }
+
+  /// A look-up found the extension. Waiting for approval means an install was started, so the
+  /// activation is asked for again: the request that waited died with the app that made it.
+  public mutating func found(awaitingApproval: Bool, uninstalling: Bool) -> Command? {
+    self.awaitingApproval = awaitingApproval
+    if uninstalling {
+      abandon()
+      return nil
+    }
+    if awaitingApproval {
+      installPending = true
+      mayAutoSave = true
+    }
+    return installPending ? requestActivation() : nil
+  }
+
+  /// The activation request is waiting for the person's approval.
+  public mutating func needsApproval() {
+    awaitingApproval = true
+  }
+
+  /// The system says the extension was approved. A request in flight finishes by itself; without
+  /// one, an install that is still pending asks again.
+  public mutating func becameEnabled() -> Command? {
+    awaitingApproval = false
+    return installPending ? requestActivation() : nil
+  }
+
+  /// The activation request finished. `active` is false when it completes only after a restart;
+  /// the install then stays pending for the next launch.
+  public mutating func activationFinished(active: Bool) -> Command? {
+    activationInFlight = false
+    if !active { latched = true }
+    awaitingApproval = false
+    guard active, mayAutoSave else { return nil }
+    mayAutoSave = false
+    installPending = false
+    return .saveFilter
+  }
+
+  /// The activation request failed; the person decides whether to try again.
+  public mutating func activationFailed() {
+    activationInFlight = false
+    latched = true
+    abandon()
+  }
+
+  /// The person removed the filter or the extension: nothing is saved by itself after that.
+  public mutating func abandon() {
+    installPending = false
+    mayAutoSave = false
+  }
+
+  /// Whether the app should look the extension up now and then, because nothing else would tell
+  /// it about an approval: it waits for one and the system cannot report it.
+  public func needsPolling(canObserve: Bool) -> Bool {
+    awaitingApproval && !canObserve
+  }
+
+  private mutating func requestActivation() -> Command? {
+    guard !activationInFlight, !latched else { return nil }
+    activationInFlight = true
+    return .activate
+  }
+}
