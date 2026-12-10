@@ -379,11 +379,12 @@ and 16 seconds and then every 30 seconds, as long as a window can be seen.
 
 The **Proposals** tab lists the proposals waiting for a person, newest first, and the latest
 resolved ones under **Resolved**. The extension has no event stream yet, so for as long as the app
-runs, whatever the window shows, it reads the status and the proposals every 15 seconds over its one
-connection; while it does not reach the extension it waits twice as long after each failed read, up
-to two minutes, and a copy that cannot connect never asks. Opening the window or a tab reads at once.
-Each proposal shows every
-change in plain words (a rule added, changed or removed, with the rule as it is now; a mode change;
+runs, whatever the window shows, it reads the proposals every 15 seconds over its one connection,
+and the status after them while that read got through; while it does not reach the extension it
+waits twice as long after each failed read, up to two minutes, and a copy that cannot connect never
+asks. Those reads leave the connection checks above to themselves: a failed read of the proposals
+does not count towards **Cannot connect to the extension**. Opening the window, a tab or the
+menu-bar item reads at once. Each proposal shows every change in plain words (a rule added, changed or removed, with the rule as it is now; a mode change;
 a pause; agent access on), that it widens access, which is why it is a proposal at all, when it was
 asked and when it expires. Who asked is in two parts kept apart: what the extension verified (the
 name, and from the audit entry that filed it the kind, role, user and signature) and what the

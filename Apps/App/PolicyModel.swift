@@ -242,12 +242,16 @@ final class PolicyModel {
   /// Reads the status and the proposals for as long as the app runs, whatever the window shows,
   /// over the session's one connection: the extension has no event stream yet. One read at a
   /// time, at the waits `PollingSchedule` gives; `afterEachRead` runs after each.
+  ///
+  /// The status is read only once the proposals were: `refresh()` counts each failed check
+  /// towards `ConnectionRetry` giving up, which is the retry's own business, while a failed read
+  /// of the proposals (`noteConnection()`) leaves it alone.
   func startWatching(afterEachRead: @escaping @MainActor () -> Void) {
     guard watcher == nil else { return }
     watcher = Task { [weak self] in
       while !Task.isCancelled, let self {
-        await refresh()
         await refreshProposals()
+        if connection.isConnected { await refresh() }
         afterEachRead()
         guard let wait = schedule.next(after: connection) else { return }
         let sleeper = Task { _ = try? await Task.sleep(for: wait) }
