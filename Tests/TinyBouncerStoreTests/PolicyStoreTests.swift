@@ -582,8 +582,9 @@ func anUnreadableSettingFailsTheWholeLoad(sql: String, name: String) throws {
   }
 }
 
-/// The audit table is only appended to: no statement in the store's source updates or deletes
-/// from it, or replaces a row of it.
+/// The audit table is only appended to, but for retention: no statement in the store's source
+/// updates it or replaces a row of it, and its one DELETE statement drops the oldest rows past the
+/// cap.
 @Test func auditTableIsOnlyAppendedTo() throws {
   let sources = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -591,13 +592,52 @@ func anUnreadableSettingFailsTheWholeLoad(sql: String, name: String) throws {
   let files = try FileManager.default.contentsOfDirectory(atPath: sources.path)
     .filter { $0.hasSuffix(".swift") }
   #expect(files.contains("SQLitePolicyStore.swift"))
-  let pattern = try Regex(
-    #"(?i)(UPDATE(\s+OR\s+\w+)?|DELETE\s+FROM|REPLACE\s+INTO|INSERT\s+OR\s+REPLACE\s+INTO)\s+"?audit\b"#
-  )
+  let changes = try Regex(
+    #"(?i)(UPDATE(\s+OR\s+\w+)?|REPLACE\s+INTO|INSERT\s+OR\s+REPLACE\s+INTO)\s+"?audit\b"#)
+  let deletes = try Regex(#"(?i)DELETE\s+FROM\s+"?audit\b[^"]*"#)
+  var deleteStatements: [String] = []
   for file in files {
     let text = try String(contentsOf: sources.appendingPathComponent(file), encoding: .utf8)
-    #expect(!text.contains(pattern), "\(file) changes the audit table")
+    #expect(!text.contains(changes), "\(file) changes the audit table")
     #expect(!text.contains(try Regex(#"(?i)ON\s+CONFLICT"#)), "\(file) upserts")
+    deleteStatements += text.matches(of: deletes).map { String(text[$0.range]) }
+  }
+  #expect(
+    deleteStatements == [
+      "DELETE FROM audit WHERE sequence <= (SELECT max(sequence) FROM audit) - ?"
+    ])
+}
+
+/// The store keeps the newest entries up to its cap, dropping the oldest in the commit that
+/// appends past it; an entry dropped can no longer be read on from, and a commit that fails drops
+/// nothing.
+@Test func theAuditLogKeepsTheNewestUpToItsCap() throws {
+  try withTemporaryDirectory { directory throws in
+    let file = path(in: directory)
+    let store = SQLitePolicyStore(at: file, auditCapacity: 5)
+    let entries = (1...9).map { number in
+      AuditEntry(
+        id: id(700 + number), at: start + Double(number),
+        actor: AuditActor(identity: person.identity, role: .editor), action: .setMode,
+        result: .refused)
+    }
+    func kept() throws -> [AuditEntry] {
+      try #require(try store.audit(matching: AuditQuery(), limit: 100)).entries.reversed()
+    }
+    try store.commit(PolicyCommit(appendedAudit: Array(entries[0..<3])))
+    #expect(try kept() == Array(entries[0..<3]))
+    try store.commit(PolicyCommit(appendedAudit: Array(entries[3..<7])))
+    #expect(try kept() == Array(entries[2..<7]))
+    #expect(try readWithPlainSQLite(file, "SELECT count(*) FROM audit") == 5)
+    #expect(try store.audit(matching: AuditQuery(before: entries[1].id), limit: 1) == nil)
+
+    #expect(throws: (any Error).self) {
+      try store.commit(PolicyCommit(appendedAudit: [entries[7], entries[7]]))
+    }
+    #expect(try kept() == Array(entries[2..<7]))
+    try store.commit(PolicyCommit(appendedAudit: [entries[7], entries[8]]))
+    #expect(try kept() == Array(entries[4..<9]))
+    #expect(try SQLitePolicyStore(at: file).load().unreadableAuditEntries == 0)
   }
 }
 
