@@ -94,7 +94,7 @@
     public static func lookUpTraced(
       _ token: AuditToken, verifying verification: Resolution.Verification = .kernelOnly
     ) -> (resolution: Resolution, trace: LookupTrace) {
-      var trace = LookupTrace()
+      var trace = LookupTrace(path: .disk)
       let resolution = lookUp(token, verification, &trace)
       return (resolution, trace)
     }

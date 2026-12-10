@@ -63,7 +63,7 @@ private typealias UnqualifiedStoreNames = (
 private typealias UnqualifiedIdentityNames = (
   SigningAnchor, CodeIdentity, AuditTokenFields, Resolution, IdentityIssue,
   ScriptInterpreter, IdentityCache, ProcessImage, SignatureFacts, SharedIdentityCache,
-  LookupStep, LookupTrace, ExecutablePathError
+  LookupPath, LookupStep, LookupTrace, ExecutablePathError
 )
 
 // Every public type of IdentityResolver, which is empty except on macOS.

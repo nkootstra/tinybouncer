@@ -39,6 +39,25 @@ func resolve(
   #expect(resolve(cache, image(10)) == (checkedOnDisk, false), "on disk answers both")
 }
 
+/// An identity read from the kernel's copy of the signature answers a lookup that stops at the
+/// kernel's check, at either name, never one that asks for the file, and never replaces one
+/// checked on disk.
+@Test func identityFromTheKernelsCopyAnswersOnlyForTheKernel() {
+  let fromKernel = Resolution.resolved(app, .kernelSignature)
+  let cache = SharedIdentityCache(imageCapacity: 4)
+  #expect(resolve(cache, image(10), answer: fromKernel) == (fromKernel, true))
+  #expect(resolve(cache, image(10), .kernelSignature) == (fromKernel, false))
+  #expect(
+    resolve(cache, image(10), .validatedOnDisk, answer: checkedOnDisk) == (checkedOnDisk, true))
+
+  let first = cache.resolution(for: image(11), verifying: .kernelOnly) {
+    _ = cache.resolution(for: image(11), verifying: .validatedOnDisk) { checkedOnDisk }
+    return fromKernel
+  }
+  #expect(first == fromKernel)
+  #expect(resolve(cache, image(11), .validatedOnDisk) == (checkedOnDisk, false))
+}
+
 /// Two lookups of one image overlap, and the one checked on disk is stored first.
 @Test func identityCheckedOnDiskIsNotReplacedByALesserOne() {
   let cache = SharedIdentityCache(imageCapacity: 4)
