@@ -13,7 +13,8 @@ final class FilterController {
   private(set) var extensionState = "Unknown"
   private(set) var filterState = "Unknown"
   private(set) var lastResult: String?
-  private(set) var lastError: String?
+  /// The errors to show; a later success clears the ones it makes stale.
+  private(set) var errors = StepErrors()
   /// Seconds left to click "Keep filter", or nil when no countdown runs.
   private(set) var secondsLeft: Int?
 
@@ -48,7 +49,6 @@ final class FilterController {
 
   func install() {
     lastResult = "Asked the system to activate the extension."
-    lastError = nil
     submit(.activate)
   }
 
@@ -63,13 +63,11 @@ final class FilterController {
   }
 
   func removeFilter() {
-    lastError = nil
     Task { await remove() }
   }
 
   func uninstall() {
     lastResult = "Asked the system to deactivate the extension."
-    lastError = nil
     submit(.deactivate)
   }
 
@@ -116,18 +114,21 @@ final class FilterController {
       lastResult = StatusText.capped("Replacing extension \(old) with \(new).")
     case .found(let found):
       extensionState = Self.describe(found)
+      errors.succeeded(.lookUpExtension)
     case .finished(let afterReboot):
       finished(kind, completesAfterReboot: afterReboot)
     case .failed(let message):
       finishedRequest(kind)
-      lastError = StatusText.capped(
-        "The request to \(Self.verb(kind)) the extension failed: \(message)")
+      errors.failed(
+        Self.step(kind),
+        StatusText.capped("The request to \(Self.verb(kind)) the extension failed: \(message)"))
       if kind != .properties { submit(.properties) }
     }
   }
 
   private func finished(_ kind: SystemExtensionRequester.Kind, completesAfterReboot: Bool) {
     finishedRequest(kind)
+    errors.succeeded(Self.step(kind))
     switch kind {
     case .properties:
       return
@@ -164,6 +165,14 @@ final class FilterController {
     return found.isEmpty ? "Not installed" : "Installed, not enabled"
   }
 
+  private static func step(_ kind: SystemExtensionRequester.Kind) -> StepErrors.Step {
+    switch kind {
+    case .activate: .activateExtension
+    case .deactivate: .deactivateExtension
+    case .properties: .lookUpExtension
+    }
+  }
+
   private static func verb(_ kind: SystemExtensionRequester.Kind) -> String {
     switch kind {
     case .activate: "activate"
@@ -192,9 +201,17 @@ final class FilterController {
       countdown.filterSaved(at: clock.now)
       countdownChanged()
       lastResult = "Filter installed and enabled."
+      errors.succeeded(.enableFilter)
     } catch {
       countdownChanged()
-      lastError = StatusText.capped("Could not enable the filter: \(error.localizedDescription)")
+      let error = error as NSError
+      let failure = FilterSaveFailure(
+        domain: error.domain, code: error.code, description: error.localizedDescription)
+      if failure == .permissionDenied {
+        lastResult = failure.sentence
+      } else {
+        errors.failed(.enableFilter, failure.sentence)
+      }
     }
     refreshFilterState()
   }
@@ -212,8 +229,11 @@ final class FilterController {
       }
       countdown.filterRemoved()
       countdownChanged()
+      errors.succeeded(.removeFilter)
     } catch {
-      lastError = StatusText.capped("Could not remove the filter: \(error.localizedDescription)")
+      errors.failed(
+        .removeFilter,
+        StatusText.capped("Could not remove the filter: \(error.localizedDescription)"))
     }
     refreshFilterState()
   }
@@ -226,10 +246,13 @@ final class FilterController {
         filterState =
           manager.providerConfiguration == nil
           ? "Not installed" : manager.isEnabled ? "On" : "Off"
+        errors.succeeded(.readFilter)
       } catch {
         filterState = "Unknown"
-        lastError = StatusText.capped(
-          "Could not read the filter configuration: \(error.localizedDescription)")
+        errors.failed(
+          .readFilter,
+          StatusText.capped(
+            "Could not read the filter configuration: \(error.localizedDescription)"))
       }
     }
   }
