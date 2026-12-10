@@ -370,7 +370,10 @@ extension is not running or the system did not let the app through its requireme
 extension's `xpc` log says which); **The extension refused this app**, when the door has no
 endpoint for it; **The extension is from another release**, when it cannot read the answers; or
 **This copy cannot reach the extension**, for a build not signed by a team, such as `make app`,
-which never connects.
+which never connects. It checks again by itself, one call at a time on its one connection: at once
+when Setup shows the extension activated or replaced or the filter saved or kept, and when the app
+becomes active; and while Setup shows the filter on but there is no connection, after 1, 2, 4, 8
+and 16 seconds and then every 30 seconds, as long as a window can be seen.
 
 The **Proposals** tab lists the proposals waiting for a person, newest first, and the latest
 resolved ones under **Resolved**. It reads them when the tab opens, on **Refresh**, and every 15
