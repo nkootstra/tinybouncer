@@ -15,6 +15,7 @@ final class FilterController {
   private(set) var extensionState = SetupProgress.Extension.unknown
   private(set) var filterState = SetupProgress.Filter.unknown
   private(set) var saveState = SetupProgress.Save.none
+  private(set) var update = SetupProgress.Update.none
   private(set) var lastResult: String?
   /// The errors to show; a later success clears the ones it makes stale.
   private(set) var errors = StepErrors()
@@ -33,7 +34,7 @@ final class FilterController {
   var progress: SetupProgress {
     SetupProgress(
       extensionState: extensionState, filter: filterState, save: saveState,
-      confirmation: confirmation, failed: Set(errors.entries.map(\.step)))
+      confirmation: confirmation, update: update, failed: Set(errors.entries.map(\.step)))
   }
 
   /// Whether the extension waits for the person to turn it on in System Settings.
@@ -252,7 +253,7 @@ final class FilterController {
       flow.needsApproval()
       run(nil)
     case .replacing(let old, let new):
-      lastResult = StatusText.capped("Replacing extension \(old) with \(new).")
+      update = .updating(from: old, to: new)
     case .found(let found):
       requests[id] = nil
       extensionState = SetupProgress.Extension(found: found)
@@ -269,6 +270,7 @@ final class FilterController {
       let failure = ExtensionRequestFailure(domain: domain, code: code, description: message)
       switch kind {
       case .activate:
+        update = update.failed()
         flow.activationFailed()
         run(nil)
       case .deactivate:
@@ -298,9 +300,13 @@ final class FilterController {
     case .properties:
       return
     case .activate where completesAfterReboot:
-      extensionState = .activatedAfterRestart
+      // A replacement that waits for a restart leaves the old version running.
+      if update == .none { extensionState = .activatedAfterRestart }
+      update = update.finished(afterRestart: true)
       run(flow.activationFinished(active: false))
     case .activate:
+      if case .updating = update { lastResult = "Filter updated." }
+      update = update.finished(afterRestart: false)
       // The look-up that follows gives the version.
       extensionState = .enabled(version: nil)
       lookUp()

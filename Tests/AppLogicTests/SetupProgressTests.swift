@@ -83,6 +83,42 @@ func eachStateShowsItsSteps(progress: Progress, expected: String) {
   #expect(saved.steps[1].detail == nil)
 }
 
+private let updates: [(Progress.Update, Bool?, Progress.Update)] = [
+  // nil: the activation failed.
+  (.updating(from: "1", to: "2"), false, .none),
+  (.updating(from: "1", to: "2"), true, .restartNeeded),
+  (.updating(from: "1", to: "2"), nil, .none),
+  // An activation that replaced nothing changes nothing.
+  (.none, true, .none),
+  (.restartNeeded, false, .restartNeeded),
+  (.restartNeeded, nil, .restartNeeded),
+]
+
+@Test(arguments: updates)
+func aReplacementEndsWhenItsActivationDoes(
+  before: Progress.Update, afterRestart: Bool?, after: Progress.Update
+) {
+  let result = afterRestart.map { before.finished(afterRestart: $0) } ?? before.failed()
+  #expect(result == after)
+}
+
+/// While replacing, and when a restart is needed for it, the extension step says so.
+@Test func aReplacementIsSaidPlainly() {
+  let updating = Progress(
+    extensionState: enabled, filter: .on, update: .updating(from: "0.1.0 (3)", to: "0.1.0 (4)"))
+  #expect(updating.steps[0].status == .current)
+  #expect(updating.steps[0].detail?.hasPrefix("Updating the filter…") == true)
+  let restart = Progress(extensionState: enabled, filter: .on, update: .restartNeeded)
+  #expect(restart.steps[0].status == .current)
+  #expect(restart.steps[0].detail?.hasPrefix("Restart the Mac to finish updating") == true)
+  #expect(Progress(extensionState: enabled, filter: .on).steps[0].status == .done)
+  // A new version that needs approval keeps the directions in view.
+  let approving = Progress(
+    extensionState: .awaitingApproval, update: .updating(from: "0.1.0 (3)", to: "0.1.0 (4)"))
+  #expect(approving.steps[0].detail?.hasPrefix("Updating the filter…") == true)
+  #expect(approving.steps[0].detail?.contains(Progress.approvalSentence) == true)
+}
+
 @Test func waitingForApprovalSaysWhereTheSwitchIs() {
   let progress = Progress(extensionState: .awaitingApproval)
   #expect(progress.awaitsApproval)
