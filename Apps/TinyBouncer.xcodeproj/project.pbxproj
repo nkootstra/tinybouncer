@@ -11,6 +11,8 @@
 		7B1D00000000000000000121 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000021 /* ContentView.swift */; };
 		7B1D00000000000000000122 /* FilterController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000022 /* FilterController.swift */; };
 		7B1D00000000000000000123 /* SystemExtensionRequester.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000023 /* SystemExtensionRequester.swift */; };
+		7B1D00000000000000000124 /* RecentFlowsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000026 /* RecentFlowsModel.swift */; };
+		7B1D00000000000000000125 /* FlowLogService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000050 /* FlowLogService.swift */; };
 		7B1D00000000000000000130 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000030 /* main.swift */; };
 		7B1D00000000000000000131 /* FilterDataProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000031 /* FilterDataProvider.swift */; };
 		7B1D00000000000000000132 /* FlowMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000034 /* FlowMonitor.swift */; };
@@ -19,6 +21,7 @@
 		7B1D00000000000000000150 /* com.tinybouncer.app.extension.systemextension in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000011 /* com.tinybouncer.app.extension.systemextension */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		7B1D00000000000000000160 /* AppLogic in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000601 /* AppLogic */; };
 		7B1D00000000000000000161 /* ExtensionLogic in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000602 /* ExtensionLogic */; };
+		7B1D00000000000000000163 /* ExtensionLogic in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000604 /* ExtensionLogic */; };
 		7B1D00000000000000000162 /* IdentityResolver in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000603 /* IdentityResolver */; };
 /* End PBXBuildFile section */
 
@@ -53,6 +56,7 @@
 		7B1D00000000000000000021 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000022 /* FilterController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterController.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000023 /* SystemExtensionRequester.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemExtensionRequester.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000026 /* RecentFlowsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentFlowsModel.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000024 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		7B1D00000000000000000025 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		7B1D00000000000000000030 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
@@ -74,6 +78,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7B1D00000000000000000160 /* AppLogic in Frameworks */,
+				7B1D00000000000000000163 /* ExtensionLogic in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -116,6 +121,7 @@
 				7B1D00000000000000000021 /* ContentView.swift */,
 				7B1D00000000000000000022 /* FilterController.swift */,
 				7B1D00000000000000000023 /* SystemExtensionRequester.swift */,
+				7B1D00000000000000000026 /* RecentFlowsModel.swift */,
 				7B1D00000000000000000024 /* Info.plist */,
 				7B1D00000000000000000025 /* App.entitlements */,
 			);
@@ -173,6 +179,7 @@
 			name = TinyBouncer;
 			packageProductDependencies = (
 				7B1D00000000000000000601 /* AppLogic */,
+				7B1D00000000000000000604 /* ExtensionLogic */,
 			);
 			productName = TinyBouncer;
 			productReference = 7B1D00000000000000000010 /* TinyBouncer.app */;
@@ -238,6 +245,8 @@
 				7B1D00000000000000000121 /* ContentView.swift in Sources */,
 				7B1D00000000000000000122 /* FilterController.swift in Sources */,
 				7B1D00000000000000000123 /* SystemExtensionRequester.swift in Sources */,
+				7B1D00000000000000000124 /* RecentFlowsModel.swift in Sources */,
+				7B1D00000000000000000125 /* FlowLogService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -370,6 +379,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
 			productName = IdentityResolver;
+		};
+		7B1D00000000000000000604 /* ExtensionLogic */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
+			productName = ExtensionLogic;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -97,3 +97,25 @@ func flowLine(record: FlowRecord, line: String) {
   #expect(!line.unicodeScalars.contains { $0.value < 0x20 || $0 == "\u{202E}" })
   #expect(line.contains(#"code=ABCDE12345/x\u{1B}[2J\u{A}fake anchor=adHoc\u{202E}"#))
 }
+
+@Test func countersAsLines() {
+  var counters = FlowCounters()
+  counters.flowsSeen = 10
+  counters.flowsDropped = 1
+  counters.hostnameMissing = 4
+  counters.cacheHits = 6
+  counters.lookups = 3
+  counters.lookupMicrosecondsTotal = 3000
+  counters.lookupMicrosecondsMax = 2500
+  counters.failures = ["gone": 1, "lookupFailed(100001)": 2, "bad\nkey": 1]
+  #expect(
+    FlowLine.counters(counters) == [
+      "flows=10 dropped=1 hostnameMissing=4",
+      "lookups=3 cached=6 skipped=0 average=1.000ms longest=2.500ms",
+      #"failures: lookupFailed(100001)=2 bad\u{A}key=1 gone=1"#,
+    ])
+  #expect(
+    FlowLine.counters(FlowCounters()) == [
+      "flows=0 dropped=0 hostnameMissing=0", "lookups=0 cached=0 skipped=0",
+    ])
+}

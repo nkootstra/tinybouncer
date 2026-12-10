@@ -7,7 +7,7 @@ struct TinyBouncerApp: App {
 
   var body: some Scene {
     Window("Tiny Bouncer", id: "main") {
-      ContentView(controller: delegate.controller)
+      ContentView(controller: delegate.controller, flows: delegate.flows)
     }
     .windowResizability(.contentSize)
   }
@@ -16,6 +16,7 @@ struct TinyBouncerApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
   let controller = FilterController()
+  let flows = RecentFlowsModel()
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     controller.launched()

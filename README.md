@@ -186,6 +186,13 @@ system gave no audit token, and `identity=skipped` that more than 64 lookups wer
 `onBehalf=yes` marks a connection another process opened for the app. Hostnames and addresses are
 logged as private, so the log shows `<private>` unless private data logging is turned on.
 
+The app shows the same under **Recent flows**: click **Refresh** for the counters (connections
+seen, dropped and without a hostname; lookups with their average and longest time; failures by
+kind) and the last 200 connections, newest first. It asks the extension only when you click, and
+the extension answers only an app signed by the same team with the app's identifier. If the app
+cannot reach the extension it says so under Recent flows; installing, keeping and removing the
+filter work the same either way.
+
 To remove it:
 
 - **Remove filter** removes the filter configuration; the network is unfiltered again at once.
