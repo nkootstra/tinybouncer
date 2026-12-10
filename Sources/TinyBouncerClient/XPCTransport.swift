@@ -6,13 +6,14 @@
   import os
 
   extension SystemEndpoint {
-    /// Logs, category `client`, why this process does or does not connect and how a request
-    /// ended. Not connecting is at debug level, so SwiftPM builds and test runs stay quiet.
+    /// Logs, category `client`, why this process does or does not connect and why a request got
+    /// no answer. Not connecting is at debug level, so SwiftPM builds and test runs stay quiet.
     static let logger = Logger(subsystem: "com.tinybouncer", category: "client")
 
     /// The transport to the extension for this process, or nil when it is not a tool the app
     /// embeds: see `machServiceName(teamID:signingIdentifier:executablePath:)`. It asks to be
-    /// served as `kind` (`access(for:)`).
+    /// served as `kind` (`access(for:)`) and keeps one connection for every call
+    /// (`KeptXPCTransport`).
     static func transportForThisProcess(_ kind: CallerKind) -> (any ControlTransport)? {
       let signature = ownSignature()
       let executable = Bundle.main.executablePath.flatMap(resolved)
@@ -32,10 +33,12 @@
       logger.log(
         "Connecting as \(identifier, privacy: .public) access=\(access, privacy: .public) to \(name, privacy: .public)"
       )
-      return OnlyCallsTransport(
-        servedCalls,
-        to: XPCTransport(
-          machServiceName: name, identifier: identifier, access: access, requirement: requirement))
+      let door = Door(identifier: identifier, access: access, requirement: requirement) {
+        NSXPCConnection(machServiceName: name, options: [])
+      }
+      return KeptXPCTransport(
+        failed: { failure in logger.error("No answer: \(failure.text, privacy: .public)") },
+        connect: door.connect)
     }
 
     /// The team and signing identifier this process's own code is signed with, as its signature
@@ -67,112 +70,83 @@
     }
   }
 
-  /// Sends each request to the extension: asks the door on its Mach service for the endpoint of
-  /// `identifier` as `access`, then sends the request there. Both must meet `requirement`, the
-  /// extension's. Any failure to get an answer, a timeout included, is `unavailable`, and is
-  /// logged.
-  struct XPCTransport: ControlTransport {
-    static let timeout: TimeInterval = 10
-
-    let machServiceName: String
+  /// Makes the connection to the extension's Control API endpoint: asks the door, the connection
+  /// `makeDoor` makes, the one to the extension's Mach service, for the endpoint of `identifier`
+  /// as `access`, then connects to it. Both connections must meet `requirement`, the
+  /// extension's; the door's is closed once it answered.
+  package struct Door: Sendable {
     let identifier: String
     let access: String
     let requirement: String
+    let makeDoor: @Sendable () -> NSXPCConnection
 
-    func send(_ request: Data) async throws(ControlError) -> Data {
-      let result: Result<Data, Failure> = await withCheckedContinuation { continuation in
-        let once = Once(continuation)
-        let door = NSXPCConnection(machServiceName: machServiceName, options: [])
-        door.remoteObjectInterface = NSXPCInterface(with: ExtensionDoorService.self)
-        door.setCodeSigningRequirement(requirement)
-        once.keep(door)
-        door.invalidationHandler = { once.finish(.failure(.doorEnded)) }
-        door.resume()
-        let doorProxy = door.remoteObjectProxyWithErrorHandler { error in
-          once.finish(.failure(.door((error as NSError).code)))
-        }
-        guard let doorService = doorProxy as? ExtensionDoorService else {
-          return once.finish(.failure(.door(0)))
-        }
-        doorService.controlEndpoint(forIdentifier: identifier, access: access) {
-          [requirement] endpoint in
-          guard let endpoint else { return once.finish(.failure(.noEndpoint)) }
-          let connection = NSXPCConnection(listenerEndpoint: endpoint)
-          connection.remoteObjectInterface = NSXPCInterface(with: ControlXPCService.self)
-          connection.setCodeSigningRequirement(requirement)
-          once.keep(connection)
-          connection.invalidationHandler = { once.finish(.failure(.endpointEnded)) }
-          connection.resume()
-          let proxy = connection.remoteObjectProxyWithErrorHandler { error in
-            once.finish(.failure(.endpoint((error as NSError).code)))
-          }
-          guard let service = proxy as? ControlXPCService else {
-            return once.finish(.failure(.endpoint(0)))
-          }
-          service.handle(request) { answer in
-            once.finish(answer.isEmpty ? .failure(.emptyAnswer) : .success(answer))
-          }
-        }
-        DispatchQueue.global().asyncAfter(deadline: .now() + Self.timeout) {
-          once.finish(.failure(.timedOut))
-        }
-      }
-      switch result {
-      case .success(let answer):
-        SystemEndpoint.logger.log("Answered, \(answer.count, privacy: .public) bytes")
-        return answer
-      case .failure(let failure):
-        SystemEndpoint.logger.error("No answer: \(failure.text, privacy: .public)")
-        throw .unavailable
-      }
+    package init(
+      identifier: String, access: String, requirement: String,
+      makeDoor: @escaping @Sendable () -> NSXPCConnection
+    ) {
+      self.identifier = identifier
+      self.access = access
+      self.requirement = requirement
+      self.makeDoor = makeDoor
     }
 
-    /// Why a request got no answer, for the log.
-    enum Failure: Error {
-      case door(Int)
-      case doorEnded
-      case noEndpoint
-      case endpoint(Int)
-      case endpointEnded
-      case emptyAnswer
-      case timedOut
-
-      var text: String {
-        switch self {
-        case .door(let code): "the door connection failed, code \(code)"
-        case .doorEnded: "the door connection ended; the extension may not run or refused this tool"
-        case .noEndpoint: "the door has no endpoint for this tool"
-        case .endpoint(let code): "the endpoint connection failed, code \(code)"
-        case .endpointEnded: "the endpoint connection ended; a requirement may have failed"
-        case .emptyAnswer: "the answer was empty"
-        case .timedOut: "no answer within \(Int(XPCTransport.timeout)) seconds"
+    package func connect(
+      _ done: @escaping @Sendable (Result<NSXPCConnection, KeptXPCTransport.Failure>) -> Void
+    ) {
+      let once = DoorOnce(done)
+      let door = makeDoor()
+      door.remoteObjectInterface = NSXPCInterface(with: ExtensionDoorService.self)
+      door.setCodeSigningRequirement(requirement)
+      once.keep(door)
+      door.invalidationHandler = {
+        once.finish(
+          .failure(.noConnection("the door ended; the extension may not run or refused this tool")))
+      }
+      door.resume()
+      let proxy = door.remoteObjectProxyWithErrorHandler { error in
+        once.finish(.failure(.noConnection("the door failed, code \((error as NSError).code)")))
+      }
+      guard let service = proxy as? ExtensionDoorService else {
+        return once.finish(.failure(.noConnection("the door has no service")))
+      }
+      service.controlEndpoint(forIdentifier: identifier, access: access) {
+        [requirement] endpoint in
+        guard let endpoint else {
+          return once.finish(.failure(.noConnection("the door has no endpoint for this tool")))
         }
+        let connection = NSXPCConnection(listenerEndpoint: endpoint)
+        connection.remoteObjectInterface = NSXPCInterface(with: ControlXPCService.self)
+        connection.setCodeSigningRequirement(requirement)
+        once.finish(.success(connection))
       }
     }
+  }
 
-    /// Resumes the continuation with the first result only, then closes every connection kept.
-    /// Unchecked only for the connections: NSXPCConnection may be used from any thread, and they
-    /// are only invalidated here.
-    private final class Once: @unchecked Sendable {
-      private let state: Mutex<CheckedContinuation<Result<Data, Failure>, Never>?>
-      /// Kept until `finish`, which invalidates them all; guarded by `lock`.
-      private var connections: [NSXPCConnection] = []
-      private let lock = NSLock()
+  /// Hands on the first result only, then closes the door. Unchecked only for the door:
+  /// NSXPCConnection may be used from any thread, and it is only invalidated here.
+  private final class DoorOnce: @unchecked Sendable {
+    private let done:
+      Mutex<(@Sendable (Result<NSXPCConnection, KeptXPCTransport.Failure>) -> Void)?>
+    private var door: NSXPCConnection?
+    private let lock = NSLock()
 
-      init(_ continuation: CheckedContinuation<Result<Data, Failure>, Never>) {
-        state = Mutex(continuation)
+    init(_ done: @escaping @Sendable (Result<NSXPCConnection, KeptXPCTransport.Failure>) -> Void) {
+      self.done = Mutex(done)
+    }
+
+    func keep(_ door: NSXPCConnection) {
+      lock.withLock { self.door = door }
+    }
+
+    func finish(_ result: Result<NSXPCConnection, KeptXPCTransport.Failure>) {
+      guard let done = done.withLock({ $0.take() }) else {
+        if case .success(let spare) = result { spare.invalidate() }
+        return
       }
-
-      func keep(_ connection: NSXPCConnection) {
-        lock.withLock { connections.append(connection) }
-      }
-
-      func finish(_ result: Result<Data, Failure>) {
-        guard let continuation = state.withLock({ $0.take() }) else { return }
-        let kept = lock.withLock { connections }
-        for connection in kept { connection.invalidate() }
-        continuation.resume(returning: result)
-      }
+      let door = lock.withLock { self.door }
+      door?.invalidationHandler = nil
+      door?.invalidate()
+      done(result)
     }
   }
 #endif
