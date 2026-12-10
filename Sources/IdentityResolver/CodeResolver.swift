@@ -9,7 +9,9 @@
   /// A lookup takes these steps, and reads nothing about the code before the second succeeds:
   ///
   /// 1. `SecCodeCopyGuestWithAttributes` with the token (`kSecGuestAttributeAudit`) asks the kernel
-  ///    for the process image. A token whose pid version no longer matches finds nothing.
+  ///    for the process image. A token whose pid version no longer matches finds nothing. Asked of
+  ///    the kernel with no host, it also finds the executable by its path and opens it, so a
+  ///    sandbox that may not read the file fails here, with `EPERM` (100001).
   /// 2. `SecCodeCheckValidity` checks the code dynamically: the kernel still counts it valid, its
   ///    code directory hash matches the code directory signed on disk, and that signature and its
   ///    certificate chain hold. This reads the signature from the executable's file, but does not
@@ -31,6 +33,9 @@
   /// is safe to call from many flows at once, a second flow from the same process image does no
   /// Security framework work, and a new image (after `exec` or pid reuse) is always looked up.
   /// Copies share the cache.
+  ///
+  /// `resolveTraced` and `lookUpTraced` also say how long each step took and which one failed, as
+  /// a `LookupTrace` for the log.
   public struct CodeResolver: Sendable {
     private let cache: SharedIdentityCache
 
@@ -48,6 +53,19 @@
       cache.resolution(for: token.fields.image, verifying: verification) {
         Self.lookUp(token, verifying: verification)
       }
+    }
+
+    /// As `resolve`, with the trace of the lookup it made, or nil when the cache answered.
+    public func resolveTraced(
+      _ token: AuditToken, verifying verification: Resolution.Verification = .kernelOnly
+    ) -> (resolution: Resolution, trace: LookupTrace?) {
+      var trace: LookupTrace?
+      let resolution = cache.resolution(for: token.fields.image, verifying: verification) {
+        let found = Self.lookUpTraced(token, verifying: verification)
+        trace = found.trace
+        return found.resolution
+      }
+      return (resolution, trace)
     }
 
     /// What the cache already holds for `token` at `verification`, or nil; never looks up.
@@ -69,34 +87,71 @@
     public static func lookUp(
       _ token: AuditToken, verifying verification: Resolution.Verification = .kernelOnly
     ) -> Resolution {
+      lookUpTraced(token, verifying: verification).resolution
+    }
+
+    /// As `lookUp`, with the time each step took and the step that failed.
+    public static func lookUpTraced(
+      _ token: AuditToken, verifying verification: Resolution.Verification = .kernelOnly
+    ) -> (resolution: Resolution, trace: LookupTrace) {
+      var trace = LookupTrace()
+      let resolution = lookUp(token, verification, &trace)
+      return (resolution, trace)
+    }
+
+    private static func lookUp(
+      _ token: AuditToken, _ verification: Resolution.Verification, _ trace: inout LookupTrace
+    ) -> Resolution {
       var found: SecCode?
       let attributes = [kSecGuestAttributeAudit: token.data] as CFDictionary
-      let status = SecCodeCopyGuestWithAttributes(nil, attributes, [], &found)
-      guard status == errSecSuccess, let code = found else { return failure(status) }
+      let status = timed(.guest, &trace) {
+        SecCodeCopyGuestWithAttributes(nil, attributes, [], &found)
+      }
+      guard status == errSecSuccess, let code = found else {
+        return LookupFailure(status: status, at: .guest).stop(&trace)
+      }
 
-      let checked = SecCodeCheckValidity(code, checkFlags, nil)
-      guard checked == errSecSuccess else { return failure(checked) }
+      let checked = timed(.validity, &trace) { SecCodeCheckValidity(code, checkFlags, nil) }
+      guard checked == errSecSuccess else {
+        return LookupFailure(status: checked, at: .validity).stop(&trace)
+      }
 
       let identity: CodeIdentity
-      switch signedIdentity(of: code) {
+      switch signedIdentity(of: code, &trace) {
       case .success(let signed): identity = signed
-      case .failure(let failure): return failure.resolution
+      case .failure(let failure): return failure.stop(&trace)
       }
       guard verification == .validatedOnDisk else { return .resolved(identity, .kernelOnly) }
-      return checkedOnDisk(code, identity)
+      return checkedOnDisk(code, identity, &trace)
+    }
+
+    /// The result of `body`, with the time it took recorded under `step`.
+    private static func timed<Value>(
+      _ step: LookupStep, _ trace: inout LookupTrace, _ body: () -> Value
+    ) -> Value {
+      let clock = ContinuousClock()
+      let start = clock.now
+      let value = body()
+      let (seconds, attoseconds) = start.duration(to: clock.now).components
+      trace.record(step, microseconds: seconds * 1_000_000 + attoseconds / 1_000_000_000_000)
+      return value
     }
 
     /// Never waits for the network: no online revocation or notarization check.
     private static let checkFlags = SecCSFlags.noNetworkAccess
 
     /// The identity of `code`, which passed the dynamic check.
-    private static func signedIdentity(of code: SecCode) -> Result<CodeIdentity, LookupFailure> {
+    private static func signedIdentity(
+      of code: SecCode, _ trace: inout LookupTrace
+    ) -> Result<CodeIdentity, LookupFailure> {
       var copied: CFDictionary?
-      let status = SecCodeCopySigningInformation(
-        staticView(of: code),
-        SecCSFlags(rawValue: kSecCSSigningInformation | kSecCSDynamicInformation), &copied)
+      let status = timed(.info, &trace) {
+        SecCodeCopySigningInformation(
+          staticView(of: code),
+          SecCSFlags(rawValue: kSecCSSigningInformation | kSecCSDynamicInformation), &copied)
+      }
       guard status == errSecSuccess, let info = copied as? [String: Any] else {
-        return .failure(LookupFailure(status: status))
+        return .failure(LookupFailure(status: status, at: .info))
       }
       // Signed code always has these; missing ones mean the answer cannot be trusted.
       guard let signingID = info[kSecCodeInfoIdentifier as String] as? String,
@@ -104,19 +159,23 @@
         let cdhash = CDHash(bytes: unique),
         let flagBits = (info[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value,
         let statusBits = (info[kSecCodeInfoStatus as String] as? NSNumber)?.uint32Value
-      else { return .failure(LookupFailure(status: errSecCSHostProtocolInvalidAttribute)) }
+      else {
+        return .failure(
+          LookupFailure(status: errSecCSHostProtocolInvalidAttribute, at: .info, refused: true))
+      }
       let flags = SecCodeSignatureFlags(rawValue: flagBits)
       let running = SecCodeStatus(rawValue: statusBits)
       let debugged = running.contains(.debugged)
       // The dynamic check lets invalid code through when a debugger caused it; `debugged` says so.
       guard running.contains(.valid) || debugged else {
-        return .failure(LookupFailure(issue: .signatureInvalid))
+        return .failure(LookupFailure(issue: .signatureInvalid, at: .info))
       }
       let teamID = info[kSecCodeInfoTeamIdentifier as String] as? String
       do {
         return .success(
           CodeIdentity(
-            anchor: try anchor(of: code, flags: flags, teamID: teamID), signingID: signingID,
+            anchor: try anchor(of: code, flags: flags, teamID: teamID, &trace),
+            signingID: signingID,
             teamID: teamID, cdhash: cdhash, hardenedRuntime: flags.contains(.runtime),
             platformBinary: running.contains(.platform), debugged: debugged,
             executablePath: (info[kSecCodeInfoMainExecutable as String] as? URL)?.path))
@@ -131,21 +190,22 @@
     /// recognized here, are named by their hash only, as `.adHoc`. TestFlight and enterprise are
     /// not told apart.
     private static func anchor(
-      of code: SecCode, flags: SecCodeSignatureFlags, teamID: String?
+      of code: SecCode, flags: SecCodeSignatureFlags, teamID: String?,
+      _ trace: inout LookupTrace
     ) throws(LookupFailure) -> SigningAnchor {
       if flags.contains(.adhoc) { return .adHoc }
-      if try satisfies(code, "anchor apple") { return .platform }
-      guard try satisfies(code, "anchor apple generic") else { return .adHoc }
+      if try satisfies(code, "anchor apple", &trace) { return .platform }
+      guard try satisfies(code, "anchor apple generic", &trace) else { return .adHoc }
       // A team id that `CodeID` refuses names nothing; the hash still does. `isValidTeamID` allows
       // only letters and digits, so the team id is safe inside a requirement below.
       guard let teamID, CodeID.isValidTeamID(teamID) else { return .adHoc }
       for kind in teamCertificates
-      where try satisfies(code, "anchor apple generic and \(kind.certificates)") {
+      where try satisfies(code, "anchor apple generic and \(kind.certificates)", &trace) {
         // Under a developer's own certificate, the team id from the code directory must be the
         // certificate's. Apple re-signs App Store apps with its own, which carries another.
         guard kind.leafIsTheTeams else { return kind.anchor }
         let sameTeam = "anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\""
-        return try satisfies(code, sameTeam) ? kind.anchor : .adHoc
+        return try satisfies(code, sameTeam, &trace) ? kind.anchor : .adHoc
       }
       return .adHoc
     }
@@ -168,28 +228,34 @@
 
     /// Whether `code` satisfies `requirement`. Throws when the check could not be made, such as
     /// when the process exited meanwhile, so that is never taken for a requirement not met.
-    private static func satisfies(_ code: SecCode, _ requirement: String) throws(LookupFailure)
-      -> Bool
-    {
+    private static func satisfies(
+      _ code: SecCode, _ requirement: String, _ trace: inout LookupTrace
+    ) throws(LookupFailure) -> Bool {
       var compiled: SecRequirement?
       let created = SecRequirementCreateWithString(requirement as CFString, [], &compiled)
-      guard created == errSecSuccess, let compiled else { throw LookupFailure(status: created) }
-      switch SecCodeCheckValidity(code, checkFlags, compiled) {
+      guard created == errSecSuccess, let compiled else {
+        throw LookupFailure(status: created, at: .anchor)
+      }
+      switch timed(.anchor, &trace, { SecCodeCheckValidity(code, checkFlags, compiled) }) {
       case errSecSuccess: return true
       case errSecCSReqFailed: return false
-      case let status: throw LookupFailure(status: status)
+      case let status: throw LookupFailure(status: status, at: .anchor)
       }
     }
 
     /// `identity`, if the main executable on disk hashes to its code directory.
-    private static func checkedOnDisk(_ code: SecCode, _ identity: CodeIdentity) -> Resolution {
-      var found: SecStaticCode?
-      var status = SecCodeCopyStaticCode(code, [], &found)
-      if status == errSecSuccess, let staticCode = found {
-        status = SecStaticCodeCheckValidity(
+    private static func checkedOnDisk(
+      _ code: SecCode, _ identity: CodeIdentity, _ trace: inout LookupTrace
+    ) -> Resolution {
+      let status = timed(.onDisk, &trace) { () -> OSStatus in
+        var found: SecStaticCode?
+        let copied = SecCodeCopyStaticCode(code, [], &found)
+        guard copied == errSecSuccess, let staticCode = found else { return copied }
+        return SecStaticCodeCheckValidity(
           staticCode, checkFlags.union(SecCSFlags(rawValue: kSecCSDoNotValidateResources)), nil)
       }
       if status == errSecSuccess { return .resolved(identity, .validatedOnDisk) }
+      trace.stop = LookupTrace.Stop(step: .onDisk, status: status)
       switch failure(status) {
       case .failed(.executableUnreadable): return .resolved(identity, .kernelOnly)
       // The executable's pages no longer hash to the code directory the kernel enforces.
@@ -225,16 +291,26 @@
     }
   }
 
-  /// Why a lookup stopped, as the resolution it gives.
+  /// Why a lookup stopped, as the resolution it gives, and the step and status that stopped it.
   private struct LookupFailure: Error {
     let resolution: Resolution
+    let stopped: LookupTrace.Stop
 
-    init(status: OSStatus) {
+    /// `refused`: the call succeeded and its answer was refused, so `status` is not the system's.
+    init(status: OSStatus, at step: LookupStep, refused: Bool = false) {
       resolution = CodeResolver.failure(status)
+      stopped = LookupTrace.Stop(step: step, status: refused ? nil : status)
     }
 
-    init(issue: IdentityIssue) {
+    init(issue: IdentityIssue, at step: LookupStep) {
       resolution = .failed(issue)
+      stopped = LookupTrace.Stop(step: step, status: nil)
+    }
+
+    /// The resolution, after recording in `trace` where the lookup stopped.
+    func stop(_ trace: inout LookupTrace) -> Resolution {
+      trace.stop = stopped
+      return resolution
     }
   }
 #endif
