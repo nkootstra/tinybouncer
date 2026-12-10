@@ -3,6 +3,7 @@ import ExtensionLogic
 import Foundation
 import Observation
 import Synchronization
+import TinyBouncerClient
 
 /// The recent flows the system extension reports, fetched over XPC when the person clicks
 /// Refresh; never polled. A failure is said in plain words and changes nothing else in the app.
@@ -39,6 +40,7 @@ final class RecentFlowsModel {
 enum FlowLogClient {
   enum Failure: Error {
     case noServiceName
+    case noEndpoint
     case connection(domain: String, code: Int)
     case timedOut
     case emptyAnswer
@@ -48,6 +50,8 @@ enum FlowLogClient {
       switch self {
       case .noServiceName:
         "Could not read the extension's service name from the app bundle."
+      case .noEndpoint:
+        "The extension does not serve recent flows to this app. Install this build's extension."
       case .connection(let domain, let code):
         "Could not reach the extension (\(domain) \(code)). It answers only once it is installed"
           + " and running; the filter itself is not affected."
@@ -70,27 +74,47 @@ enum FlowLogClient {
   static func fetch() async -> Result<FlowSnapshot, Failure> {
     guard let name = machServiceName() else { return .failure(.noServiceName) }
     return await withCheckedContinuation { continuation in
-      let connection = NSXPCConnection(machServiceName: name, options: [])
-      connection.remoteObjectInterface = NSXPCInterface(with: FlowLogService.self)
-      let once = Once(continuation, connection)
-      connection.invalidationHandler = {
+      let once = Once(continuation)
+      // The door hands out the recent-flows endpoint, which only this app passes (`PeerDoor`).
+      let door = NSXPCConnection(machServiceName: name, options: [])
+      door.remoteObjectInterface = NSXPCInterface(with: ExtensionDoorService.self)
+      once.keep(door)
+      door.invalidationHandler = {
         once.finish(.failure(.connection(domain: NSCocoaErrorDomain, code: 4099)))
       }
-      connection.resume()
-      let proxy = connection.remoteObjectProxyWithErrorHandler { error in
+      door.resume()
+      let doorProxy = door.remoteObjectProxyWithErrorHandler { error in
         let error = error as NSError
         once.finish(.failure(.connection(domain: error.domain, code: error.code)))
       }
-      guard let service = proxy as? FlowLogService else {
+      guard let doorService = doorProxy as? ExtensionDoorService else {
         once.finish(.failure(.connection(domain: NSCocoaErrorDomain, code: 4099)))
         return
       }
-      service.recentFlows { data in
-        guard !data.isEmpty else { return once.finish(.failure(.emptyAnswer)) }
-        do throws(FlowSnapshotError) {
-          once.finish(.success(try FlowSnapshot.decoded(from: data)))
-        } catch {
-          once.finish(.failure(.snapshot(error)))
+      doorService.endpoint(forIdentifier: PeerRequirement.appIdentifier) { endpoint in
+        guard let endpoint else { return once.finish(.failure(.noEndpoint)) }
+        let connection = NSXPCConnection(listenerEndpoint: endpoint)
+        connection.remoteObjectInterface = NSXPCInterface(with: FlowLogService.self)
+        once.keep(connection)
+        connection.invalidationHandler = {
+          once.finish(.failure(.connection(domain: NSCocoaErrorDomain, code: 4099)))
+        }
+        connection.resume()
+        let proxy = connection.remoteObjectProxyWithErrorHandler { error in
+          let error = error as NSError
+          once.finish(.failure(.connection(domain: error.domain, code: error.code)))
+        }
+        guard let service = proxy as? FlowLogService else {
+          once.finish(.failure(.connection(domain: NSCocoaErrorDomain, code: 4099)))
+          return
+        }
+        service.recentFlows { data in
+          guard !data.isEmpty else { return once.finish(.failure(.emptyAnswer)) }
+          do throws(FlowSnapshotError) {
+            once.finish(.success(try FlowSnapshot.decoded(from: data)))
+          } catch {
+            once.finish(.failure(.snapshot(error)))
+          }
         }
       }
       DispatchQueue.global().asyncAfter(deadline: .now() + timeout) {
@@ -108,24 +132,27 @@ enum FlowLogClient {
     return keys?["NEMachServiceName"] as? String
   }
 
-  /// Resumes the continuation with the first result only, then closes the connection.
-  /// Unchecked only for `connection`: NSXPCConnection may be used from any thread, and it is
-  /// only invalidated here.
+  /// Resumes the continuation with the first result only, then closes every connection kept.
+  /// Unchecked only for the connections: NSXPCConnection may be used from any thread, and they
+  /// are only invalidated here.
   private final class Once: @unchecked Sendable {
     private let state: Mutex<CheckedContinuation<Result<FlowSnapshot, Failure>, Never>?>
-    private let connection: NSXPCConnection
+    /// Kept until `finish`, which invalidates them all; guarded by `lock`.
+    private var connections: [NSXPCConnection] = []
+    private let lock = NSLock()
 
-    init(
-      _ continuation: CheckedContinuation<Result<FlowSnapshot, Failure>, Never>,
-      _ connection: NSXPCConnection
-    ) {
+    init(_ continuation: CheckedContinuation<Result<FlowSnapshot, Failure>, Never>) {
       state = Mutex(continuation)
-      self.connection = connection
+    }
+
+    func keep(_ connection: NSXPCConnection) {
+      lock.withLock { connections.append(connection) }
     }
 
     func finish(_ result: Result<FlowSnapshot, Failure>) {
       guard let continuation = state.withLock({ $0.take() }) else { return }
-      connection.invalidate()
+      let kept = lock.withLock { connections }
+      for connection in kept { connection.invalidate() }
       continuation.resume(returning: result)
     }
   }
