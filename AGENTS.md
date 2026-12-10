@@ -165,6 +165,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `KeptXPCTransport` → `KeptXPCTransportTests.swift` (anonymous listeners only, never the system)
 - The rules' verdict for a flow, what drops it, shadow and enforce, the snapshot holder:
   `ExtensionLogic/PolicyOutcome.swift`, `FlowFacts.swift`, `FlowPolicy.swift` → `FlowPolicyTests`
+- Flows held for their identity, resumed exactly once: `PausedFlows.swift` → `PausedFlowsTests`
 - Public type names: `NameClashTests`, which does not compile on a clash
 
 ## Rules that must hold
