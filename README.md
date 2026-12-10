@@ -144,13 +144,16 @@ ditto "DerivedData/Build/Products/Debug/Tiny Bouncer.app" "/Applications/Tiny Bo
 open "/Applications/Tiny Bouncer.app"
 ```
 
-Click **Install filter**. macOS asks twice: first to allow the system extension (on macOS 15 and
-later in System Settings > General > Login Items & Extensions, under Network Extensions), then
-whether Tiny Bouncer may filter network content. After the second approval the app shows a 60-second countdown. Check that
-`https://example.com` no longer loads in Safari and that other sites still do, then click **Keep
-filter**. If you do not click it in time, or quit the app during the countdown, the app removes the
-filter by itself; if the app crashed during the countdown, it removes the filter when it next
-opens.
+Click **Install filter**. macOS asks twice. First, allow the system extension in System Settings >
+General > Login Items & Extensions. On macOS 27 the switch is not in the list at the top of that
+page: scroll to Extensions at the bottom, click the info button next to Network Extensions and
+turn on Tiny Bouncer. While the app waits, **Open Login Items & Extensions** opens that page.
+Second, macOS asks whether Tiny Bouncer may filter network content: click Allow. If the app says
+macOS has not allowed it yet, allow it and click **Install filter** again. After the second
+approval the app shows a 60-second countdown. Check that `https://example.com` no longer loads in
+Safari and that other sites still do, then click **Keep filter**. If you do not click it in time,
+or quit the app during the countdown, the app removes the filter by itself; if the app crashed
+during the countdown, it removes the filter when it next opens.
 
 ```sh
 nscurl https://example.com
