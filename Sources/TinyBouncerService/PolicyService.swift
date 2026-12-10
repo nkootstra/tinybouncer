@@ -26,6 +26,10 @@ public actor PolicyService {
   /// How many writes each caller below `editor` made lately. In memory only: a restart of the
   /// service clears it.
   private var writeLimit = WriteLimit()
+  /// Where the service hands out what the filter decides from; see `PolicyPublication`.
+  private let publish: (@Sendable (PolicyPublication) -> Void)?
+  /// The `generation` of the last snapshot published.
+  private var generation = 0
 
   /// A service whose rules, proposals, mode and filter start as `state` holds them, its audit log
   /// as `audit` does, oldest first, all kept in an `InMemoryPolicyStore`, gone with the process.
@@ -34,12 +38,17 @@ public actor PolicyService {
   ///   - now: The clock the service dates what it makes by. Tests pass a fixed one.
   ///   - newID: Where the ids of what the service makes come from. Tests pass a counter.
   ///   - serviceSession: The `session` of the service's own audit entries.
+  ///   - publish: Called with the policy the filter decides from: once before the initializer
+  ///     returns, then after every committed change to the rules, the mode or the filter, before
+  ///     the request that made it is answered. It runs on the service, so it must return at once
+  ///     and never call the service.
   public init(
     state: PolicyState,
     audit: [AuditEntry] = [],
     now: @escaping @Sendable () -> Date = { Date() },
     newID: @escaping @Sendable () -> UUID = { UUID() },
-    serviceSession: UUID = UUID()
+    serviceSession: UUID = UUID(),
+    publish: (@Sendable (PolicyPublication) -> Void)? = nil
   ) {
     let store = InMemoryPolicyStore(
       StoredPolicy(
@@ -48,7 +57,9 @@ public actor PolicyService {
       audit: audit)
     var state = state
     state.adopt(store.load())
-    self.init(loaded: state, store: store, now: now, newID: newID, serviceSession: serviceSession)
+    self.init(
+      loaded: state, store: store, now: now, newID: newID, serviceSession: serviceSession,
+      publish: publish)
   }
 
   /// A service that keeps its rules, proposals, audit log, mode and filter in `store`, loading all
@@ -61,12 +72,16 @@ public actor PolicyService {
   /// being allowed or denied wholesale, agent access off, since the store may hold it off,
   /// `extensionHealth` `degraded` and `getStatus` naming the issue. Reads answer from that; every write is refused with `storeUnavailable`, and the store
   /// is never written to, so the file stays as it was for a person to look at.
+  ///
+  /// `publish` is called as for `init(state:audit:now:newID:serviceSession:publish:)`; a degraded
+  /// service publishes once, with the store's issue.
   public init(
     state: PolicyState,
     store: sending any PolicyStore,
     now: @escaping @Sendable () -> Date = { Date() },
     newID: @escaping @Sendable () -> UUID = { UUID() },
-    serviceSession: UUID = UUID()
+    serviceSession: UUID = UUID(),
+    publish: (@Sendable (PolicyPublication) -> Void)? = nil
   ) {
     var state = state
     let issue: StoreIssue?
@@ -87,13 +102,14 @@ public actor PolicyService {
     }
     self.init(
       loaded: state, store: store, storeIssue: issue, auditIsDamaged: auditIsDamaged, now: now,
-      newID: newID, serviceSession: serviceSession)
+      newID: newID, serviceSession: serviceSession, publish: publish)
   }
 
   private init(
     loaded state: PolicyState, store: sending any PolicyStore, storeIssue: StoreIssue? = nil,
     auditIsDamaged: Bool = false, now: @escaping @Sendable () -> Date,
-    newID: @escaping @Sendable () -> UUID, serviceSession: UUID
+    newID: @escaping @Sendable () -> UUID, serviceSession: UUID,
+    publish: (@Sendable (PolicyPublication) -> Void)?
   ) {
     self.state = state
     self.store = store
@@ -102,6 +118,19 @@ public actor PolicyService {
     self.now = now
     self.newID = newID
     self.serviceSession = serviceSession
+    self.publish = publish
+    publish?(Self.publication(of: state, generation: 0, storeIssue: storeIssue))
+  }
+
+  /// What the filter decides from while the service holds `state`.
+  private static func publication(
+    of state: PolicyState, generation: Int, storeIssue: StoreIssue?
+  ) -> PolicyPublication {
+    PolicyPublication(
+      snapshot: PolicySnapshot(
+        rules: state.rules, activeProfile: state.activeProfile, mode: state.mode,
+        filter: state.filter, generation: generation),
+      storeIssue: storeIssue)
   }
 
   /// Answers one encoded `RequestEnvelope` from `caller` with an encoded `ResponseEnvelope`.
@@ -191,7 +220,14 @@ public actor PolicyService {
       }
     }
     next.forgetAudit()
+    let decidesDifferently =
+      next.rules != state.rules || next.mode != state.mode || next.filter != state.filter
+      || next.activeProfile != state.activeProfile
     state = next
+    if decidesDifferently, let publish {
+      generation += 1
+      publish(Self.publication(of: state, generation: generation, storeIssue: nil))
+    }
     return result
   }
 
