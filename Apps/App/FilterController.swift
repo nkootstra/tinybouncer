@@ -420,37 +420,45 @@ final class FilterController {
     refreshFilterState()
   }
 
-  /// Keeps the filter saved as save number `save` when the network still works through it, and
-  /// removes it at once when nothing that loaded before loads now; otherwise, or when the
-  /// countdown has moved on, it leaves the decision to the countdown and the person.
+  /// Probes in rounds after save number `save` (`NetworkCheck`): keeps the filter once a round
+  /// shows the network works through it, removes it at once when every round shows it does not,
+  /// and otherwise, or when the countdown has moved on, leaves the decision to the countdown and
+  /// the person. The countdown runs throughout, so the saved flag that undoes an unkept filter
+  /// at the next launch stays armed, and quitting during the check removes the filter.
   private func checkNetwork(baseline: [NetworkCheck.Outcome], afterSave save: Int) async {
-    networkCheck = .checking
-    try? await Task.sleep(for: NetworkCheck.settleDelay)
-    // The extension's count of flows seen, around the probes: the evidence that the filter was
-    // in their path.
-    let seenBefore = try? await FlowLogClient.fetch().get().counters.flowsSeen
-    let after = await NetworkProbe.run()
-    let seenAfter = try? await FlowLogClient.fetch().get().counters.flowsSeen
-    // A newer save checks for itself; a filter kept or removed meanwhile needs no answer.
-    guard save == savesSucceeded, case .counting = countdown.phase else {
-      if save == savesSucceeded { networkCheck = .idle }
-      return
-    }
-    let verdict = NetworkCheck.decide(
-      baseline: baseline, after: after,
-      filterSaw: NetworkCheck.filterSaw(before: seenBefore, after: seenAfter),
-      secondsLeft: countdown.secondsLeft(at: clock.now))
-    networkCheck = .decided(verdict)
-    switch verdict {
-    case .keep:
-      keep()
-    case .remove:
-      if countdown.networkBroken() == .removeFilter {
-        countdownChanged()
-        await remove()
+    var rounds: [NetworkCheck.Round] = []
+    while true {
+      networkCheck = .checking(round: rounds.count + 1)
+      try? await Task.sleep(for: NetworkCheck.roundDelay)
+      // The extension's count of flows seen, around the probes: the evidence that the filter was
+      // in their path.
+      let seenBefore = try? await FlowLogClient.fetch().get().counters.flowsSeen
+      let outcomes = await NetworkProbe.run()
+      let seenAfter = try? await FlowLogClient.fetch().get().counters.flowsSeen
+      // A newer save checks for itself; a filter kept or removed meanwhile needs no answer.
+      guard save == savesSucceeded, case .counting = countdown.phase else {
+        if save == savesSucceeded { networkCheck = .idle }
+        return
       }
-    case .fallBack:
-      break
+      rounds.append(
+        NetworkCheck.Round(
+          outcomes, filterSaw: NetworkCheck.filterSaw(before: seenBefore, after: seenAfter)))
+      let verdict = NetworkCheck.decide(
+        baseline: baseline, rounds: rounds, secondsLeft: countdown.secondsLeft(at: clock.now))
+      if verdict == .probeAgain { continue }
+      networkCheck = .decided(verdict)
+      switch verdict {
+      case .keep:
+        keep()
+      case .remove:
+        if countdown.networkBroken() == .removeFilter {
+          countdownChanged()
+          await remove()
+        }
+      case .fallBack, .probeAgain:
+        break
+      }
+      return
     }
   }
 
@@ -560,7 +568,8 @@ final class FilterController {
 }
 
 /// The requests of the network check (`NetworkCheck`): one HEAD request to each of its probes, all
-/// at once, each given up after `NetworkCheck.timeout`. Any HTTP answer counts as reached.
+/// at once, each given up after `NetworkCheck.timeout`. Any HTTP answer counts as reached; a
+/// failure counts as unreached only when it means no connection (`NetworkCheck.Outcome`).
 /// Redirects are not followed, and no cookies, cache or credentials are kept or sent: an
 /// ephemeral session, thrown away after each run.
 enum NetworkProbe {
@@ -593,16 +602,18 @@ enum NetworkProbe {
   private nonisolated static func probe(
     _ address: String, seconds: TimeInterval, session: URLSession
   ) async -> NetworkCheck.Outcome {
-    guard let url = URL(string: address) else { return .unreached }
+    guard let url = URL(string: address) else { return .inconclusive }
     var request = URLRequest(
       url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: seconds)
     request.httpMethod = "HEAD"
     request.httpShouldHandleCookies = false
     do {
       let (_, response) = try await session.data(for: request, delegate: RefuseRedirects())
-      return response is HTTPURLResponse ? .reached : .unreached
+      return response is HTTPURLResponse ? .reached : .inconclusive
+    } catch let error as URLError {
+      return NetworkCheck.Outcome(urlErrorCode: error.errorCode)
     } catch {
-      return .unreached
+      return .inconclusive
     }
   }
 }

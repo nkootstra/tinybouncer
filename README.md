@@ -158,18 +158,20 @@ asks again when you next open it, and saves the filter at most once per approval
 whether Tiny Bouncer may filter network content: click Allow. If you click Don't Allow, the app says
 so and offers **Try Again**, which saves the filter once more; whether macOS then asks again has not
 been tried on macOS yet. After the second approval the app shows a 60-second countdown and checks
-the network by itself: just before it saves the filter and again three seconds after, it sends one
-HEAD request each to `www.apple.com`, `www.google.com` and `www.cloudflare.com` (no cookies,
-redirects not followed, five seconds each). If at least two that answered before answer through the
-filter, and the extension reports having seen at least that many new connections meanwhile, it keeps
-the filter without a click; if none does, it removes the filter at once; otherwise, or if they did
-not answer before the save, the countdown decides as before. Those requests are the app's only
-network traffic of its own, and they show under Recent Flows. You can also check that
-`https://example.com` no longer loads in Safari and that other sites still do, and click **Keep
-Filter** yourself. If nobody keeps it in time, or you quit the app during the countdown, the app
-removes the filter by itself, and tries again every five seconds while macOS refuses; if the app
-crashed during the countdown, or quit before the removal went through, it removes the filter when it
-next opens.
+the network by itself: just before it saves the filter, and then in up to three rounds three seconds
+apart, it sends one HEAD request each to `www.apple.com`, `www.google.com` and `www.cloudflare.com`
+(no cookies, redirects not followed, five seconds each). As soon as at least two that answered
+before answer through the filter in one round, and the extension reports having seen at least that
+many new connections in that round, it keeps the filter without a click. If in every round none of
+them could even connect, the network stopped working with the filter on: the app removes the filter
+at once, says so, and **Install Filter** tries again. Anything else, such as only one answering,
+other kinds of errors, or fewer than two answering before the save, leaves the countdown to decide
+as before. Those requests are the app's only network traffic of its own, and they show under Recent
+Flows. You can also check that `https://example.com` no longer loads in Safari and that other sites
+still do, and click **Keep Filter** yourself. If nobody keeps it in time, or you quit the app during
+the countdown, the app removes the filter by itself, and tries again every five seconds while macOS
+refuses; if the app crashed during the countdown, or quit before the removal went through, it
+removes the filter when it next opens.
 
 **Open Login Items & Extensions** first tries an undocumented address meant to open the Network
 Extensions switch itself, which may not work on every macOS version, and opens the Login Items &
