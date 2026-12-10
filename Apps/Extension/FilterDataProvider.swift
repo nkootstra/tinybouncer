@@ -18,6 +18,7 @@ final class FilterDataProvider: NEFilterDataProvider {
     let stage = EnforcementStage(
       infoValue: Bundle.main.object(forInfoDictionaryKey: Self.enforceKey))
     FlowMonitor.shared.policy.setStage(stage)
+    FlowMonitor.shared.start()
     logger.info("Rules stage: \(stage.rawValue, privacy: .public)")
     // No rules and the default action filterData: every flow the system filters reaches
     // handleNewFlow. These are also the settings the system uses when none are applied.
@@ -38,6 +39,8 @@ final class FilterDataProvider: NEFilterDataProvider {
     with reason: NEProviderStopReason, completionHandler: @escaping @Sendable () -> Void
   ) {
     logger.info("Filter stopped, reason \(reason.rawValue, privacy: .public)")
+    // Every flow still held for its identity is allowed before the filter goes.
+    FlowMonitor.shared.stop()
     completionHandler()
   }
 
@@ -49,20 +52,38 @@ final class FilterDataProvider: NEFilterDataProvider {
     let hostname = socketFlow?.remoteHostname
     let developmentDrops =
       socketFlow != nil && DevelopmentFilter.shouldDrop(remoteHostname: hostname)
-    let verdict = decide(
+    let answer = decide(
       flow, socketFlow: socketFlow, hostname: hostname ?? flow.url?.host,
       developmentDrops: developmentDrops)
-    if developmentDrops, verdict == .drop {
-      logger.info("Dropped a flow to \(hostname ?? "", privacy: .private)")
+    switch answer {
+    case .hold:
+      return .pause()
+    case .verdict(let verdict):
+      if developmentDrops, verdict == .drop {
+        logger.info("Dropped a flow to \(hostname ?? "", privacy: .private)")
+      }
+      return verdict == .drop ? .drop() : .allow()
     }
-    return verdict == .drop ? .drop() : .allow()
+  }
+
+  /// A paused flow and the provider that resumes it. The system hands both to the filter and
+  /// they are not marked `Sendable`; the monitor resumes each flow once, from one of its queues.
+  private struct HeldFlow: @unchecked Sendable {
+    let provider: FilterDataProvider
+    let flow: NEFilterFlow
+
+    func resume(_ verdict: FlowVerdict) {
+      provider.resumeFlow(
+        flow,
+        with: verdict == .drop ? NEFilterNewFlowVerdict.drop() : NEFilterNewFlowVerdict.allow())
+    }
   }
 
   /// Copies plain values out of `flow` and hands them to the flow monitor, which decides at once.
   private func decide(
     _ flow: NEFilterFlow, socketFlow: NEFilterSocketFlow?, hostname: String?,
     developmentDrops: Bool
-  ) -> FlowVerdict {
+  ) -> FlowMonitor.Answer {
     let appToken = flow.sourceAppAuditToken
     let processToken = flow.sourceProcessAuditToken
     let token = appToken.flatMap(AuditToken.init)
@@ -80,9 +101,16 @@ final class FilterDataProvider: NEFilterDataProvider {
       remoteHost: remote, remotePort: remotePort,
       localPort: socketFlow?.localFlowEndpoint.flatMap(Self.port),
       effectiveUserID: token?.fields.effectiveUserID)
+    // Only a socket flow is held: the system documents the pause for TCP and UDP, and it gives
+    // no other kind on macOS.
+    var resume: (@Sendable (FlowVerdict) -> Void)?
+    if let socketFlow {
+      let held = HeldFlow(provider: self, flow: socketFlow)
+      resume = { held.resume($0) }
+    }
     return FlowMonitor.shared.decide(
       record, facts: facts, token: token, developmentDrops: developmentDrops, hostname: hostname,
-      remote: remote)
+      remote: remote, flowID: flow.identifier, resume: resume)
   }
 
   private static func direction(_ direction: NETrafficDirection) -> FlowDirection {
