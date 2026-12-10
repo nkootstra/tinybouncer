@@ -84,5 +84,6 @@ private typealias UnqualifiedExtensionNames = (
 // Every public type of AppLogic, which the app imports alongside SwiftUI, SystemExtensions and
 // NetworkExtension.
 private typealias UnqualifiedAppNames = (
-  KeepFilterCountdown<ContinuousClock.Instant>, StatusText, StepErrors, FilterSaveFailure
+  KeepFilterCountdown<ContinuousClock.Instant>, StatusText, StepErrors, FilterSaveFailure,
+  SetupProgress
 )

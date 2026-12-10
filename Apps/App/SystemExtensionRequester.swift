@@ -1,3 +1,4 @@
+import AppLogic
 import Foundation
 import SystemExtensions
 
@@ -7,18 +8,11 @@ final class SystemExtensionRequester: NSObject, OSSystemExtensionRequestDelegate
     case activate, deactivate, properties
   }
 
-  /// What the system said about the installed copies of the extension.
-  struct Found: Sendable {
-    var version: String
-    var isEnabled: Bool
-    var isAwaitingUserApproval: Bool
-    var isUninstalling: Bool
-  }
-
   enum Event: Sendable {
     case needsUserApproval
     case replacing(old: String, new: String)
-    case found([Found])
+    /// What the system said about the installed copies of the extension.
+    case found([SetupProgress.Copy])
     case finished(completesAfterReboot: Bool)
     case failed(String)
   }
@@ -69,7 +63,7 @@ final class SystemExtensionRequester: NSObject, OSSystemExtensionRequestDelegate
     deliver(
       .found(
         properties.map {
-          Found(
+          SetupProgress.Copy(
             version: "\($0.bundleShortVersion) (\($0.bundleVersion))", isEnabled: $0.isEnabled,
             isAwaitingUserApproval: $0.isAwaitingUserApproval, isUninstalling: $0.isUninstalling)
         }))
