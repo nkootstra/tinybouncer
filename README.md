@@ -8,9 +8,10 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
 > [!NOTE]
 > Tiny Bouncer is in early development and does not enforce rules yet. What exists is the rule
 > engine, the Control API, a command-line tool, an MCP server, and a development build of the
-> system extension that drops one test hostname and is not connected to the rules or the Control
-> API (see [Run the development build](#run-the-development-build)). Until the extension serves
-> the Control API the clients report that it is not running; `tinybouncer-demo` runs the same
+> system extension that drops one test hostname and serves the Control API from its policy
+> database, which nothing enforces yet (see [Run the development build](#run-the-development-build)).
+> Only the `tinybouncer` and `tinybouncer-mcp` the development app embeds reach it; one built from
+> this repository reports that the extension is not running. `tinybouncer-demo` runs the same
 > commands against an in-process fake of the extension that serves a fixed, fictional demo policy.
 
 ## Design rules
@@ -30,8 +31,8 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   and `filter resume`, and the tools `set_mode`, `pause_filter` and `resume_filter`. It exports
   the rules as a rules file and imports one, all its new rules as one change through the gate:
   `tinybouncer rules export` and `rules import`, and the tools `export_rules` and `import_rules`.
-  The audit log holds the latest 10,000 entries, dropping the oldest as new ones are recorded:
-  in memory for now, and in the policy database once the system extension uses it.
+  The audit log holds the latest 10,000 entries, dropping the oldest as new ones are recorded, in
+  the system extension's policy database (in memory in `tinybouncer-demo`).
 - **A person can shut agents out.** With agent access off, the service answers no call from the
   MCP server, reads included. Turning it off tightens and is made at once; turning it on again
   needs a person: `tinybouncer agents off` and `agents on`. When the saved policy cannot be read,
@@ -40,9 +41,9 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   verified by the host (kind, name, a session per connection, and the user and code signature),
   observed by the host, best effort (path, process id, the programs that started it, whether it
   has a controlling terminal), and claimed by the client (the name and version an agent's
-  harness gives the MCP server), which the service records and never acts on. The verified user
-  and signature and everything observed are filled only once the system extension exists; until
-  then only the fake extension behind `tinybouncer-demo` fills them, with fictional values.
+  harness gives the MCP server), which the service records and never acts on. The development
+  extension fills the verified user and signature from the connection and observes only the
+  process id; the fake extension behind `tinybouncer-demo` fills every tier with fictional values.
 
 Traffic data stays on your devices. Tiny Bouncer does not decrypt TLS and has no cloud service.
 
@@ -63,8 +64,8 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `TinyBouncerMCP` | The MCP server and its tools |
 | `Identity` | A process's code identity and the code ID it gives, for the system extension |
 | `IdentityResolver` | Looks up that identity on macOS from a process's audit token with the Security framework; the development extension logs it for each new connection |
-| `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log, which the development extension only opens at start to log what it finds |
-| `ExtensionLogic` | What the development system extension decides for each new connection, and the record of recent connections it keeps |
+| `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log the development extension serves the Control API from |
+| `ExtensionLogic` | What the development system extension decides for each new connection, the record of recent connections it keeps, and who it serves the Control API to with which role |
 | `AppLogic` | The development app's decisions: the setup steps and the next action, when it activates and saves by itself, the network check and the countdown that removes a new filter unless it is kept, uninstalling, where it runs from, which errors a later success clears, and the rows of its flows table |
 
 The Xcode project in [`Apps/`](Apps) holds the development app (Tiny Bouncer, target `TinyBouncer`) and its system
@@ -79,9 +80,8 @@ releases work together: requests are checked strictly, answers are read tolerant
 [AGENTS.md](AGENTS.md) maps how the modules fit together and where each behaviour is defined and
 tested.
 
-Not built yet: a system extension that enforces the rules and serves the Control API, the
-installer and menu-bar apps, the store's tables for rules and history, and deciding by which code
-made each connection.
+Not built yet: a system extension that enforces the rules, the installer and menu-bar apps, the
+store's tables for history, and deciding by which code made each connection.
 
 ## Requirements
 
@@ -125,10 +125,11 @@ macOS (kept in `.build/test-hang/`); override the limit in seconds with `TEST_TI
 
 The development build is the app Tiny Bouncer with an embedded system extension, a content filter
 that drops connections to `example.com` and its subdomains and allows everything else. It
-enforces no rules; at start it opens the policy store once and logs what it found (see [The policy
-store at start](#the-policy-store-at-start)), and of the Control API it answers only `getVersion`,
-over XPC, to the `tinybouncer` tool and MCP server signed by the same team (see [The Control API
-over XPC](#the-control-api-over-xpc)). It exists to prove signing, activation, filtering and
+enforces no rules. At start it opens the policy store and serves the whole Control API from it
+(see [The policy store at start](#the-policy-store-at-start)), over XPC, to the app and to the
+`tinybouncer` tool and MCP server the app embeds, signed by the same team (see [The Control API
+over XPC](#the-control-api-over-xpc)); the rules it keeps change nothing it allows or drops yet. It
+exists to prove signing, activation, filtering and
 removal on a real Mac, and to show whether the extension can tell which code opens each connection
 (see [Watch the log](#watch-the-log)); that never changes what it allows or drops.
 
@@ -247,14 +248,16 @@ tab; installing, keeping and removing the filter work the same either way.
 ### The policy store at start
 
 Once at start, off the path connections take, the extension opens the policy database in its own
-sandbox container, loads it and logs four lines, category `store`; nothing is enforced from it
-yet. They show whether a root, sandboxed process can keep the store there:
+sandbox container, loads it and logs four lines, category `store`, then makes the policy service
+over the same file and logs one more, category `service`; nothing is enforced from it yet. They
+show whether a root, sandboxed process can keep the store there, and what the service serves:
 
 ```text
 Policy store place=container home=root resolved=yes created=yes euid=0
 Policy store files: directory owner=0 mode=700 kind=directory; file owner=0 mode=600 kind=regular
 Policy store loaded: schema=3 rules=0 proposals=0 audit=0 unreadableAudit=0 ms=14
 App group container place=groupContainer home=root
+Service started: rules=0 mode=alert filter=running agentAccess=on
 ```
 
 `place=` and `home=` name the kind of directory, never its path: `container` under `root` is the
@@ -264,44 +267,79 @@ that it could not be resolved, so the store was given it as it is. The second li
 owner, mode and kind. Instead of `loaded`, `Policy store refused:` is logged as an error with
 `notOurs`, `newer` or `unreadable` and the store's reason, which names the check that refused,
 such as `file(operation: "create", errno: 1)` when the sandbox refused creating the file, and
-`Policy store not opened:` with the `errno` when the directory could not be made. The last line
-says where the app group container is for the extension; it is not used.
+`Policy store not opened:` with the `errno` when the directory could not be made. The fourth line
+says where the app group container is for the extension; it is not used. When the store cannot be
+read, the service runs degraded and the last line, logged as a fault, says so instead:
+`Service started DEGRADED: the policy store cannot be read (unreadable); no rules, alert mode,
+agent access off, every write refused`. The file is left as it was, for a person to look at.
 
 ### The Control API over XPC
 
-The extension answers one Control API call, `getVersion`, on its Mach service, to code signed by
-the same team as `com.tinybouncer.cli` (the `tinybouncer` tool) or `com.tinybouncer.mcp` (the MCP
-server), each with the `reader` role. The app embeds both, signed by its team, and they find the
-service from their own signature's team; try it with:
+The extension serves the whole Control API on its Mach service from one policy service, to code
+signed by the same team with one of three signing identifiers. Each asks to be served as an
+access, and gets it only when the table allows it; a client may ask for less than its signature
+allows, never more:
+
+| Signing identifier | Asks for | Role | Recorded as |
+| --- | --- | --- | --- |
+| `com.tinybouncer.app` (the app) | `app` | `admin` | kind `app`, name `Tiny Bouncer` |
+| `com.tinybouncer.cli` (`tinybouncer`) | `command` | `operator` | kind `cli`, name `tinybouncer` |
+| `com.tinybouncer.cli` (`tinybouncer mcp`) | `mcp` | `agent` | kind `mcp`, name `tinybouncer mcp` |
+| `com.tinybouncer.mcp` (`tinybouncer-mcp`) | `mcp` | `agent` | kind `mcp`, name `tinybouncer-mcp` |
+
+`operator` reads everything, makes changes that only tighten, and files every other change as a
+proposal, turning agent access on included; it cannot approve or reject a proposal, which needs
+`editor`. Whether the command line gets more is not decided yet. The app does not call the Control
+API yet, so a proposal filed on a real install waits until it does. The MCP server, in either
+executable, is of kind `mcp`, so agent access off shuts it out.
+
+The app embeds both tools, signed by its team, and they find the service from their own
+signature's team. Try them with:
 
 ```text
 "/Applications/Tiny Bouncer.app/Contents/MacOS/tinybouncer" version
+"/Applications/Tiny Bouncer.app/Contents/MacOS/tinybouncer" status
+"/Applications/Tiny Bouncer.app/Contents/MacOS/tinybouncer" rules list
+"/Applications/Tiny Bouncer.app/Contents/MacOS/tinybouncer" audit
 ```
 
-It prints the extension's product version and API version, or exits 5 when it cannot reach it;
-the tool logs why, category `client`. The tools send no other call to the extension yet, and it
-answers any other call `unsupportedCall`.
+Each exits 5 when it cannot reach the extension, and the tool logs why, category `client`. A tool
+keeps one connection for all its calls, so everything one process does is one session in the
+audit log and the write limit counts it together. For an agent, point it at
+`"/Applications/Tiny Bouncer.app/Contents/MacOS/tinybouncer-mcp"`, or at `tinybouncer` with the
+argument `mcp`.
 
 The Mach service is a door: its requirement admits the app and both tools of the same team, and it
-hands each the endpoint for the signing identifier it names, recent flows for the app and the
-Control API for a tool. Each endpoint requires exactly the code it is for, a requirement the
-system checks against the connection on every message, so the role comes from the endpoint the
-system let the peer through, never from what it named or sent. The extension never looks a peer
-up by process id. It logs, category `xpc`, each door connection and endpoint handed out, and for
-each endpoint connection its acceptance, its first message, which the system delivers only once
-the requirement held, and its end:
+hands each the endpoint for what it names, recent flows for the app and the Control API as an
+access. Each endpoint requires exactly the code it is for, a requirement the system checks against
+the connection on every message, so the role comes from the endpoint the system let the peer
+through, never from what it named or sent. The extension never looks a peer up by process id. It
+logs, category `xpc`, each door connection and endpoint handed out, and for each endpoint
+connection its acceptance, its first message, which the system delivers only once the requirement
+held, and its end; and, category `service`, the kind and role each connection is given and each
+call served, by name and result code:
 
 ```text
 Door connection accepted, pid 4242
-Door pid=4242 asked for control.tinybouncer
-Endpoint control.tinybouncer connection accepted pid=4242 session=…
-Control caller tinybouncer role=reader session=…
-Endpoint control.tinybouncer session=…: first message delivered, the requirement held
-Endpoint control.tinybouncer session=… ended after 1 messages
+Door pid=4242 asked for control.tinybouncer.command
+Connection control.tinybouncer.command kind=cli role=operator pid=4242 session=…
+Endpoint control.tinybouncer.command connection accepted pid=4242 session=…
+Endpoint control.tinybouncer.command session=…: first message delivered, the requirement held
+Served getStatus ok to control.tinybouncer.command role=operator session=…
+Endpoint control.tinybouncer.command session=… ended after 1 messages
 ```
 
 `ended before any message` instead, logged as an error, means the requirement failed or the peer
-quit. The app's **Recent flows** goes through the same door to the `flows` endpoint.
+quit; `Door pid=… refused: it named nothing served to it`, an error too, that the peer asked for an
+access it may not have. A call refused for who asked, such as `Served approveProposal notPermitted`,
+`agentAccessOff` or `rateLimited`, is logged as an error. No line holds what a request carried. The
+app's **Recent flows** goes through the same door to the `flows` endpoint.
+
+To watch these lines:
+
+```text
+log stream --predicate 'subsystem == "com.tinybouncer" AND category IN {"service", "xpc", "client", "store"}'
+```
 
 To remove it:
 
@@ -330,12 +368,12 @@ already installed as it is, so a kept filter does not start a new countdown.
 
 ## Try the command-line tool
 
-Until the system extension serves the policy, `tinybouncer schema` works, `tinybouncer mcp` starts
-but answers every tool call with an `unavailable` error, and every other `tinybouncer` command
-reports that the extension is not running. The one exception is `tinybouncer version` run from the
-development app, `/Applications/Tiny Bouncer.app/Contents/MacOS/tinybouncer`, which asks the
-extension (see [The Control API over XPC](#the-control-api-over-xpc)); a `tinybouncer` built with
-`swift build` is not signed by a team and never connects. To try the commands, run `tinybouncer-demo` from the repository: the same
+The `tinybouncer` the development app embeds, `/Applications/Tiny Bouncer.app/Contents/MacOS/tinybouncer`,
+runs every command against the extension's policy (see [The Control API over
+XPC](#the-control-api-over-xpc)). A `tinybouncer` built with `swift build` is not signed by a team
+and never connects: `tinybouncer schema` works, `tinybouncer mcp` starts but answers every tool
+call with an `unavailable` error, and every other command reports that the extension is not
+running. To try the commands without the development build, run `tinybouncer-demo` from the repository: the same
 commands, answered by an in-process fake of the extension that serves a fixed, fictional demo
 policy. It is for trying things out and is never packaged; `tinybouncer` and `tinybouncer-mcp`
 contain neither the fake nor its data, and `make check` fails if they ever depend on it.
@@ -706,8 +744,10 @@ Control API like the command-line tool and always runs with the `agent` role: an
 everything and tighten policy on its own, and anything that may let more traffic through waits for
 a person's approval.
 
-Until the system extension exists, every tool call returns an `unavailable` error. To try the
-server, use `tinybouncer-demo mcp`: the same server, answering from the fictional demo policy, with
+The server the development app embeds answers from the extension's policy (see [The Control API
+over XPC](#the-control-api-over-xpc)); one built with `swift build` answers every tool call with
+an `unavailable` error. To try the server without the development build, use
+`tinybouncer-demo mcp`: the same server, answering from the fictional demo policy, with
 instructions that tell the agent the data is fictional.
 There is no installer: build with `swift build` and point the agent at the executable by its
 absolute path. In a project's `.mcp.json`:
