@@ -38,8 +38,8 @@ struct ContentView: View {
         if let result = controller.lastResult {
           Text(result)
         }
-        if let error = controller.lastError {
-          Text("Last error: \(error)")
+        ForEach(Array(controller.errors.messages.enumerated()), id: \.offset) { _, message in
+          Text(message)
             .foregroundStyle(.red)
         }
       }
