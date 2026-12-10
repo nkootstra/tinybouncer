@@ -8,8 +8,8 @@ the installer and menu-bar apps and the store's history tables are planned.
 
 ## Modules (`Package.swift`)
 
-- TinyBouncerCore: rule model, matching, precedence and the verdict. New traffic criteria go in
-  `RuleDefinition`, not `Rule`. Never reads a clock. No OS networking imports; builds on Linux.
+- TinyBouncerCore: rule model, `CodeID`, matching, precedence and the verdict. New traffic criteria
+  go in `RuleDefinition`, not `Rule`. Never reads a clock. No OS networking imports; builds on Linux.
 - ControlAPI: wire types, caller roles, writes and proposals, audit types, the rules file format.
   Foundation and TinyBouncerCore only; reads and writes no files; builds on Linux.
 - ControlAPISchema: the JSON Schemas (`controlAPISchema()`, `rulesFileSchema()`, `statusSchema()`)
@@ -29,9 +29,9 @@ the installer and menu-bar apps and the store's history tables are planned.
 - TinyBouncerStore: hardened connections to the OS SQLite (`CSQLite`, `CSQLiteShim`), file checks,
   migrations, and `SQLitePolicyStore`, the policy service's store; nothing running uses it yet.
   Builds on Linux with `libsqlite3-dev`.
-- Identity: code identity and the `codeID` forms, pure (no Security or libproc), builds on Linux;
-  IdentityResolver looks it up from an audit token on macOS (empty elsewhere), and nothing calls it
-  yet. The public types of both go on the `NameClashTests` list too.
+- Identity: code identity and the Core `CodeID` it gives, pure (no Security or libproc), builds on
+  Linux; IdentityResolver looks it up from an audit token on macOS (empty elsewhere), and nothing
+  calls it yet. The public types of both go on the `NameClashTests` list too.
 
 - ExtensionLogic, AppLogic: the pure decisions of the development extension and app in `Apps/`
   (Xcode project, thin shells; `make app` builds it unsigned on macOS, in CI too). Build on Linux.
@@ -107,8 +107,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - MCP tools and server: `TinyBouncerMCP` → `MCPContractTests`, golden `Golden/tools-list.json`
 - Store: `TinyBouncerStore` → `TinyBouncerStoreTests`; rules, proposals, audit and settings tables:
   `SQLitePolicyStore.swift` → `PolicyStoreTests.swift`
-- Code identity, `codeID` forms, identity issues and their severity, interpreters, the identity
-  cache and its shared, locked form: `Identity` → `IdentityTests`
+- Code ID forms: `TinyBouncerCore/CodeID.swift` → `TinyBouncerCoreTests/CodeIDTests.swift`
+- Code identity, identity issues and their severity, interpreters, the identity cache and its
+  shared, locked form: `Identity` → `IdentityTests`
 - Audit token to code identity, its checks and their depth: `IdentityResolver` →
   `IdentityResolverTests` (macOS only)
 - Development filter and its countdown: `ExtensionLogic`, `AppLogic` → `ExtensionLogicTests`,

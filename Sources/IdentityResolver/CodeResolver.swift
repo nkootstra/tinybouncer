@@ -2,6 +2,7 @@
   import Foundation
   import Identity
   import Security
+  import TinyBouncerCore
 
   /// Finds the code a process runs, from its audit token, with the Security framework.
   ///

@@ -1,3 +1,5 @@
+import TinyBouncerCore
+
 /// What looking a process up gave.
 public enum Resolution: Hashable, Sendable {
   /// The process's code identity, and how far it was checked.

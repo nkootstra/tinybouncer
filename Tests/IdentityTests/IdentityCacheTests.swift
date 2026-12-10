@@ -1,5 +1,6 @@
 import Identity
 import Testing
+import TinyBouncerCore
 
 func image(_ pid: Int32, version: Int32 = 1) -> ProcessImage {
   ProcessImage(pid: pid, pidVersion: version)
