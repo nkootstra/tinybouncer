@@ -188,8 +188,9 @@ form it may have meant: a lowercase team id or uppercase hex names code no proce
 deny rule that matches nothing lets its traffic through. A change in a proposal that names one is
 kept as `unknown`, like any change a client cannot read. `rules explain --app` takes a path
 starting with `/` or a code ID in these forms; anything else is a usage error that spells out
-every form. Where the CLI refuses a code ID in a file, it names the place and spells out every
-form, whole, without repeating the refused text. The schema states the forms as a `pattern`.
+every form. Where the CLI or the MCP server refuses a code ID in a file or an argument, it names
+the place and spells out every form, whole, without repeating the refused text. The schema states
+the forms as a `pattern`.
 
 Tests: `rejectsUnknownKeysInARuleDefinition`, `rejectsMalformedRuleValues` and
 `ignoresUnknownKeysBesideARuleDefinition` in `RuleCodingTests.swift`; `parserRefuses`,

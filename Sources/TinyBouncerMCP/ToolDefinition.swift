@@ -127,6 +127,8 @@ struct ToolArguments: Sendable {
       return "argument \(path(context.codingPath)) is null; leave it out instead"
     case .dataCorrupted(let context) where context.underlyingError is UnknownKey:
       return "unknown argument \(path(context.codingPath))"
+    case .dataCorrupted(let context) where context.underlyingError is CodeID.Refusal:
+      return "argument \(path(context.codingPath)) is not a code ID: write \(CodeID.forms)"
     case .dataCorrupted(let context):
       return "argument \(path(context.codingPath)) has a value this tool does not accept"
     @unknown default:
