@@ -88,5 +88,5 @@ private typealias UnqualifiedAppNames = (
   KeepFilterCountdown<ContinuousClock.Instant>, StatusText, StepErrors, FilterSaveFailure,
   SetupProgress, InstallFlow, UninstallFlow, ExtensionRequestFailure, AppLocation, NetworkCheck,
   FlowColumns, ConnectionState, ControlSession, DetailField, RuleWords, ChangeCard, ProposalCard,
-  ProposalWords, ProposalBoard, DecisionOutcome, ControlErrorText
+  ProposalWords, ProposalBoard, DecisionOutcome, ControlErrorText, PersonAction, PresenceReason
 )
