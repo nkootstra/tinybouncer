@@ -9,9 +9,11 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
 > Tiny Bouncer is in early development and does not enforce rules yet. What exists is the rule
 > engine, the Control API, a command-line tool, an MCP server, and a development build of the
 > system extension that drops one test hostname and serves the Control API from its policy
-> database, which nothing enforces yet (see [Run the development build](#run-the-development-build)).
-> Only the `tinybouncer` and `tinybouncer-mcp` the development app embeds reach it; one built from
-> this repository reports that the extension is not running. `tinybouncer-demo` runs the same
+> database (see [Run the development build](#run-the-development-build)). The extension can decide
+> each connection from the rules, but by default only logs what they would do, and nothing feeds it
+> the saved rules yet, so no rule is enforced. Only the `tinybouncer` and `tinybouncer-mcp` the
+> development app embeds reach it; one built from this repository reports that the extension is
+> not running. `tinybouncer-demo` runs the same
 > commands against an in-process fake of the extension that serves a fixed, fictional demo policy.
 
 ## Design rules
@@ -128,9 +130,11 @@ that drops connections to `example.com` and its subdomains and allows everything
 enforces no rules. At start it opens the policy store and serves the whole Control API from it
 (see [The policy store at start](#the-policy-store-at-start)), over XPC, to the app and to the
 `tinybouncer` tool and MCP server the app embeds, signed by the same team (see [The Control API
-over XPC](#the-control-api-over-xpc)); the rules it keeps change nothing it allows or drops yet. It
-exists to prove signing, activation, filtering and
-removal on a real Mac, and to show whether the extension can tell which code opens each connection
+over XPC](#the-control-api-over-xpc)). It decides each connection from the rules the policy
+service publishes to it, and nothing publishes any yet, so every connection is logged with
+`reason=noPolicy` (see [What the rules decide](#what-the-rules-decide)). It exists to prove
+signing, activation, filtering and removal on a real Mac, and to show whether the extension can
+tell which code opens each connection
 (see [Watch the log](#watch-the-log)); that never changes what it allows or drops.
 
 You need a paid Apple developer team (system extensions and content filters need entitlements a
@@ -237,9 +241,35 @@ system gave no audit token, and `identity=skipped` that more than 64 lookups wer
 `onBehalf=yes` marks a connection another process opened for the app. Hostnames and addresses are
 logged as private, so the log shows `<private>` unless private data logging is turned on.
 
+### What the rules decide
+
+Each line also says what the rules decided for the connection: `policy=` (`allow`, `deny`, `ask`,
+or `none` when they were not asked), `rule=` (the id of the rule that decided, or `none`),
+`reason=` and `stage=`. By default the stage is `shadow`: the development filter decides as
+described above, and the rules' verdict is only logged. With `TINYBOUNCER_ENFORCE_POLICY = YES`
+in `Apps/Config/Extension.xcconfig` the stage is `enforce`: the development filter no longer drops
+`example.com`, and a connection a deny rule matches is dropped instead.
+
+Even when enforcing, only a deny rule drops a connection. Everything else is allowed and logged
+with its reason: `allowRule`, `ask` (nobody can be asked yet), `modeAllow`, `modeDeny` (the mode
+would deny it; a mode can be tightened without a person's approval, so it does not drop
+connections yet), `filterOff` and `filterPaused`, `noPolicy` (no rules published yet),
+`storeUnavailable` (the policy service cannot read its store, logged once as an error),
+`notDecidable` (no direction, or a protocol other than TCP, UDP and ICMP) and `noIdentityInTime`
+(a rule names a program and the connection's program was not known in time). A program that could
+not be identified is matched only by rules for any program. The rules see the hostname the system
+gives and the addresses; no packet is read, so a connection opened by address is matched by its
+address only. A shadow line looks like this:
+
+```text
+verdict=allow proto=tcp dir=out port=443 hostname=yes code=apple/com.apple.Safari anchor=platform lookup=cached policy=deny rule=6F0C6E2A-0B1D-4B8E-9C11-000000000042 reason=denyRule stage=shadow host=<private> remote=<private>
+```
+
 The app shows the same, without the lookup's steps and executable, in its **Recent Flows** tab:
 click **Refresh** for the counters (connections seen, dropped and without a hostname; lookups with
-their average and longest time; failures by kind) and a table of the last 200 connections, newest
+their average and longest time; connections a deny rule would drop while shadowing and did drop
+while enforcing, those held for their program and those let go when it was not known in time;
+failures by kind) and a table of the last 200 connections, newest
 first, with the time, the program, whether the system gave a hostname, the connection and the
 verdict. It asks the extension only when you click, and the extension answers only an app signed by
 the same team with the app's identifier. If the app cannot reach the extension it says so in that

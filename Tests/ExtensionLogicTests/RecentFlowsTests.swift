@@ -86,13 +86,20 @@ private func denied(_ stage: EnforcementStage) -> PolicyOutcome {
   var flows = RecentFlows(capacity: 4)
   flows.add(flow(1, policy: denied(.shadow)))
   let later = flows.add(flow(2))
-  flows.settle(later, verdict: .drop, policy: denied(.enforce))
+  flows.settle(later, policy: denied(.enforce), verdict: .drop)
   flows.add(flow(3, policy: .allowed(.noPolicy, stage: .shadow)))
   #expect(flows.counters.policyWouldDrop == 1)
   #expect(flows.counters.policyDropped == 1)
   #expect(flows.counters.flowsDropped == 1)
   #expect(flows.records.map(\.verdict) == [.allow, .drop, .allow])
   #expect(flows.records[1].policy == denied(.enforce))
+
+  // Settled after a lookup, the verdict it was added with stands and is not counted again.
+  let shadowed = flows.add(flow(4, verdict: .drop))
+  flows.settle(shadowed, policy: denied(.shadow))
+  #expect(flows.counters.flowsDropped == 2)
+  #expect(flows.counters.policyWouldDrop == 2)
+  #expect(flows.records[0].verdict == .drop && flows.records[0].policy == denied(.shadow))
 }
 
 /// Settling a record already evicted still counts, and changes no other record.
@@ -100,7 +107,7 @@ private func denied(_ stage: EnforcementStage) -> PolicyOutcome {
   var flows = RecentFlows(capacity: 1)
   let evicted = flows.add(flow(1))
   flows.add(flow(2))
-  flows.settle(evicted, verdict: .drop, policy: denied(.enforce))
+  flows.settle(evicted, policy: denied(.enforce), verdict: .drop)
   #expect(flows.counters.flowsDropped == 1 && flows.counters.policyDropped == 1)
   #expect(flows.records.map(\.verdict) == [.allow])
   #expect(flows.records[0].policy == nil)

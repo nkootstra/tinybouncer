@@ -5,13 +5,20 @@ import Network
 import NetworkExtension
 import os
 
-/// The development content filter: drops flows to `DevelopmentFilter.blockedDomain` and allows
-/// everything else. Every path that is not a clear match allows the flow, so a fault here leaves
-/// the network working.
+/// The content filter. In the `shadow` stage, the default, it drops flows to
+/// `DevelopmentFilter.blockedDomain`, allows everything else and logs what the rules would do; in
+/// `enforce` it drops the flows a deny rule matches instead (see `FlowMonitor`). Every path that is
+/// not a clear match allows the flow, so a fault here leaves the network working.
 final class FilterDataProvider: NEFilterDataProvider {
   private let logger = Logger(subsystem: "com.tinybouncer", category: "filter")
+  /// The Info.plist key a build sets to `YES` to start enforcing; see `EnforcementStage`.
+  static let enforceKey = "TinyBouncerEnforcePolicy"
 
   override func startFilter(completionHandler: @escaping @Sendable ((any Error)?) -> Void) {
+    let stage = EnforcementStage(
+      infoValue: Bundle.main.object(forInfoDictionaryKey: Self.enforceKey))
+    FlowMonitor.shared.policy.setStage(stage)
+    logger.info("Rules stage: \(stage.rawValue, privacy: .public)")
     // No rules and the default action filterData: every flow the system filters reaches
     // handleNewFlow. These are also the settings the system uses when none are applied.
     let settings = NEFilterSettings(rules: [], defaultAction: .filterData)
@@ -36,34 +43,46 @@ final class FilterDataProvider: NEFilterDataProvider {
 
   override func handleNewFlow(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
     // remoteHostname is only known for flows opened by name through Network.framework or
-    // URLSession; anything else is allowed.
+    // URLSession; anything else is allowed by the development filter. The rules also take the
+    // host of the flow's URL when the system gives one; no packet is read for a name.
     let socketFlow = flow as? NEFilterSocketFlow
     let hostname = socketFlow?.remoteHostname
-    let drops = socketFlow != nil && DevelopmentFilter.shouldDrop(remoteHostname: hostname)
-    if drops {
+    let developmentDrops =
+      socketFlow != nil && DevelopmentFilter.shouldDrop(remoteHostname: hostname)
+    let verdict = decide(
+      flow, socketFlow: socketFlow, hostname: hostname ?? flow.url?.host,
+      developmentDrops: developmentDrops)
+    if developmentDrops, verdict == .drop {
       logger.info("Dropped a flow to \(hostname ?? "", privacy: .private)")
     }
-    // Decided above; identity is only observed and never changes or delays the verdict.
-    observe(flow, socketFlow: socketFlow, hostname: hostname, verdict: drops ? .drop : .allow)
-    return drops ? .drop() : .allow()
+    return verdict == .drop ? .drop() : .allow()
   }
 
-  /// Copies plain values out of `flow` and hands them to the flow monitor, which returns at once.
-  private func observe(
+  /// Copies plain values out of `flow` and hands them to the flow monitor, which decides at once.
+  private func decide(
     _ flow: NEFilterFlow, socketFlow: NEFilterSocketFlow?, hostname: String?,
-    verdict: FlowVerdict
-  ) {
+    developmentDrops: Bool
+  ) -> FlowVerdict {
     let appToken = flow.sourceAppAuditToken
     let processToken = flow.sourceProcessAuditToken
+    let token = appToken.flatMap(AuditToken.init)
     let endpoint = socketFlow?.remoteFlowEndpoint
+    let direction = Self.direction(flow.direction)
+    let socketProtocol = socketFlow?.socketProtocol ?? 0
+    let remotePort = endpoint.flatMap(Self.port)
+    let remote = endpoint.flatMap(Self.address)
     let record = FlowRecord(
-      time: Date(), direction: Self.direction(flow.direction),
-      socketProtocol: socketFlow?.socketProtocol ?? 0, remotePort: endpoint.flatMap(Self.port),
-      hasHostname: hostname?.isEmpty == false, verdict: verdict, identity: .pending,
+      time: Date(), direction: direction, socketProtocol: socketProtocol, remotePort: remotePort,
+      hasHostname: hostname?.isEmpty == false, verdict: .allow, identity: .pending,
       onBehalfOfApp: processToken != nil && processToken != appToken)
-    FlowMonitor.shared.observe(
-      record, token: appToken.flatMap(AuditToken.init), hostname: hostname,
-      remote: endpoint.flatMap(Self.address))
+    let facts = FlowFacts(
+      direction: direction, socketProtocol: socketProtocol, remoteHostname: hostname,
+      remoteHost: remote, remotePort: remotePort,
+      localPort: socketFlow?.localFlowEndpoint.flatMap(Self.port),
+      effectiveUserID: token?.fields.effectiveUserID)
+    return FlowMonitor.shared.decide(
+      record, facts: facts, token: token, developmentDrops: developmentDrops, hostname: hostname,
+      remote: remote)
   }
 
   private static func direction(_ direction: NETrafficDirection) -> FlowDirection {
@@ -79,7 +98,8 @@ final class FilterDataProvider: NEFilterDataProvider {
     return port.rawValue
   }
 
-  /// The remote address or host as text, for the log only, where it is private.
+  /// The remote address or host as text: for the log, where it is private, and for the rules,
+  /// which read an address from it.
   private static func address(_ endpoint: Network.NWEndpoint) -> String? {
     guard case .hostPort(let host, _) = endpoint else { return nil }
     return "\(host)"
