@@ -341,6 +341,31 @@ To watch these lines:
 log stream --predicate 'subsystem == "com.tinybouncer" AND category IN {"service", "xpc", "client", "store"}'
 ```
 
+To remove it:
+
+- **Remove Filter** (in the **Actions** menu) removes the filter configuration; the network is unfiltered again at once.
+- **Uninstall Tiny Bouncer…** (in the **Actions** menu) removes the filter configuration, then asks macOS to deactivate the
+  system extension, says when a restart is needed to finish, and then that the app can be moved to
+  the Trash.
+- Moving the app to the Trash alone is not enough: in a test install the filter stayed on and the
+  extension active while the app sat in the Trash. Use **Uninstall Tiny Bouncer…** first, or
+  remove the filter in System Settings > Network > Filters.
+
+The app keeps a group container under `~/Library/Group Containers`, named after your team
+identifier and `com.tinybouncer`, and its sandbox container in
+`~/Library/Containers/com.tinybouncer.app`; delete both after uninstalling if you want nothing
+left behind. The system extension runs as root, so its copy of the group container is in the root
+user's home folder, and so is its own container,
+`/private/var/root/Library/Containers/com.tinybouncer.app.extension`, which holds the policy
+database under `Data/Library/Application Support/Tiny Bouncer`.
+To install a newer build over an older one, raise `CURRENT_PROJECT_VERSION` in
+`Apps/Config/Shared.xcconfig`: macOS replaces an active system extension only when its version
+changes. Copy the new build over the old one, open it and click **Install Filter**; the app shows
+"Updating the filter…" while macOS replaces the extension, and says "Restart the Mac to finish
+updating the filter." when the replacement finishes only after a restart. When the app finishes an
+install by itself, such as at the first launch after that restart, it leaves a filter that is
+already installed as it is, so a kept filter does not start a new countdown.
+
 ### The app as a client
 
 The app is a thin client of the same Control API: it keeps one connection for as long as it runs,
@@ -362,8 +387,9 @@ a pause; agent access on), that it widens access, which is why it is a proposal 
 asked and when it expires. Who asked is in two parts kept apart: what the extension verified (the
 name, and from the audit entry that filed it the kind, role, user and signature) and what the
 requester only claimed about itself, which nothing checks. Everything a caller could have chosen,
-such as paths, hostnames, notes, names and the reason, is escaped and shortened, and shown in a
-monospaced font apart from the app's own words, never in a button. **Reject** closes a proposal
+such as paths, hostnames, notes, names and the reason, is escaped, and shown in a monospaced font
+apart from the app's own words, never in a button. Notes and the reason are shortened when long;
+what a rule acts on (program, remote, signature) is shown whole, since its end often decides. **Reject** closes a proposal
 without changing anything.
 
 **Approve…** reads the proposal again, as `tinybouncer proposals approve` does, and refuses one that
@@ -372,7 +398,9 @@ account password, with a reason in the app's own words that counts the changes a
 kinds, such as "“Tiny Bouncer” is trying to approve a proposal with 2 changes: add a rule and turn
 agent access on"; nothing the requester wrote is in it. Only when that succeeds does the app send
 `approveProposal`. A cancel, a failure, or a Mac that cannot ask sends nothing. Rejecting asks for
-nothing, since it cannot widen access.
+nothing, since it cannot widen access. The check is LocalAuthentication's
+`deviceOwnerAuthentication`; Apple's documentation also lets a paired Apple Watch satisfy it, which
+has not been tried here.
 
 What that check proves is narrow. It gates the app's own button, so a click nobody made, such as one
 another program synthesizes, does not approve anything without the owner's finger or password. It
@@ -399,31 +427,6 @@ never what was clicked. Turning it off is sent at once; turning it on, after `ti
 for example, asks for Touch ID or the password first, as approving does, and a cancel leaves it off.
 An extension that does not report agent access, or reports a value this release does not know, is
 never shown as on, and the switch is not offered then.
-
-To remove it:
-
-- **Remove Filter** (in the **Actions** menu) removes the filter configuration; the network is unfiltered again at once.
-- **Uninstall Tiny Bouncer…** (in the **Actions** menu) removes the filter configuration, then asks macOS to deactivate the
-  system extension, says when a restart is needed to finish, and then that the app can be moved to
-  the Trash.
-- Moving the app to the Trash alone is not enough: in a test install the filter stayed on and the
-  extension active while the app sat in the Trash. Use **Uninstall Tiny Bouncer…** first, or
-  remove the filter in System Settings > Network > Filters.
-
-The app keeps a group container under `~/Library/Group Containers`, named after your team
-identifier and `com.tinybouncer`, and its sandbox container in
-`~/Library/Containers/com.tinybouncer.app`; delete both after uninstalling if you want nothing
-left behind. The system extension runs as root, so its copy of the group container is in the root
-user's home folder, and so is its own container,
-`/private/var/root/Library/Containers/com.tinybouncer.app.extension`, which holds the policy
-database under `Data/Library/Application Support/Tiny Bouncer`.
-To install a newer build over an older one, raise `CURRENT_PROJECT_VERSION` in
-`Apps/Config/Shared.xcconfig`: macOS replaces an active system extension only when its version
-changes. Copy the new build over the old one, open it and click **Install Filter**; the app shows
-"Updating the filter…" while macOS replaces the extension, and says "Restart the Mac to finish
-updating the filter." when the replacement finishes only after a restart. When the app finishes an
-install by itself, such as at the first launch after that restart, it leaves a filter that is
-already installed as it is, so a kept filter does not start a new countdown.
 
 ## Try the command-line tool
 
