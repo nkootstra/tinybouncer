@@ -50,7 +50,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		7B1D00000000000000000010 /* TinyBouncer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TinyBouncer.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		7B1D00000000000000000010 /* Tiny Bouncer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Tiny Bouncer.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		7B1D00000000000000000011 /* com.tinybouncer.app.extension.systemextension */ = {isa = PBXFileReference; explicitFileType = "wrapper.system-extension"; includeInIndex = 0; path = com.tinybouncer.app.extension.systemextension; sourceTree = BUILT_PRODUCTS_DIR; };
 		7B1D00000000000000000020 /* TinyBouncerApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TinyBouncerApp.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000021 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -108,7 +108,7 @@
 		7B1D00000000000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				7B1D00000000000000000010 /* TinyBouncer.app */,
+				7B1D00000000000000000010 /* Tiny Bouncer.app */,
 				7B1D00000000000000000011 /* com.tinybouncer.app.extension.systemextension */,
 			);
 			name = Products;
@@ -182,7 +182,7 @@
 				7B1D00000000000000000604 /* ExtensionLogic */,
 			);
 			productName = TinyBouncer;
-			productReference = 7B1D00000000000000000010 /* TinyBouncer.app */;
+			productReference = 7B1D00000000000000000010 /* Tiny Bouncer.app */;
 			productType = "com.apple.product-type.application";
 		};
 		7B1D00000000000000000301 /* TinyBouncerExtension */ = {

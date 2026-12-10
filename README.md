@@ -66,7 +66,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `ExtensionLogic` | What the development system extension decides for each new connection, and the record of recent connections it keeps |
 | `AppLogic` | The development app's countdown that removes a new filter unless it is kept |
 
-The Xcode project in [`Apps/`](Apps) holds the development app (`TinyBouncer`) and its system
+The Xcode project in [`Apps/`](Apps) holds the development app (Tiny Bouncer, target `TinyBouncer`) and its system
 extension, thin shells over `AppLogic` and `ExtensionLogic`.
 
 The Control API is described by a JSON Schema in
@@ -120,7 +120,7 @@ macOS (kept in `.build/test-hang/`); override the limit in seconds with `TEST_TI
 > network, including from the help you would look up to fix it. Read the removal steps before you
 > install.
 
-The development build is the app `TinyBouncer` with an embedded system extension, a content filter
+The development build is the app Tiny Bouncer with an embedded system extension, a content filter
 that drops connections to `example.com` and its subdomains and allows everything else. It reads
 no rules and does not serve the Control API. It exists to prove signing, activation, filtering and
 removal on a real Mac, and to show whether the extension can tell which code opens each connection
@@ -140,8 +140,8 @@ registers the app's identifiers with your team. macOS activates system extension
 in `/Applications`, so copy it there and open it:
 
 ```sh
-ditto DerivedData/Build/Products/Debug/TinyBouncer.app /Applications/TinyBouncer.app
-open /Applications/TinyBouncer.app
+ditto "DerivedData/Build/Products/Debug/Tiny Bouncer.app" "/Applications/Tiny Bouncer.app"
+open "/Applications/Tiny Bouncer.app"
 ```
 
 Click **Install filter**. macOS asks twice: first to allow the system extension (on macOS 15 and
@@ -201,7 +201,7 @@ To remove it:
 
 - **Remove filter** removes the filter configuration; the network is unfiltered again at once.
 - **Uninstall extension** asks macOS to deactivate the system extension.
-- Deleting `/Applications/TinyBouncer.app` in the Finder also uninstalls the system extension.
+- Deleting `/Applications/Tiny Bouncer.app` in the Finder also uninstalls the system extension.
 
 The app keeps a group container under `~/Library/Group Containers`, named after your team
 identifier and `com.tinybouncer`, and its sandbox container in
