@@ -26,6 +26,11 @@ public struct ProposalGlance: Hashable, Sendable {
     }
   }
 
+  /// The Dock icon's badge: the number waiting, or nil for none, or when they could not be read.
+  public var badge: String? {
+    count == 0 ? nil : String(count)
+  }
+
   /// The Proposals tab's label, with the number waiting when any does.
   public var tabTitle: String {
     count == 0 ? "Proposals" : "Proposals (\(count))"

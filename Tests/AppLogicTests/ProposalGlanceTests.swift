@@ -30,21 +30,25 @@ private func board(_ proposals: [Proposal]) -> ProposalBoard {
 
 /// The count in the app's words and on the tab, for none, one and several waiting.
 @Test(arguments: [
-  (0, nil, "Proposals"),
-  (1, "1 proposal waits for your decision", "Proposals (1)"),
-  (3, "3 proposals wait for your decision", "Proposals (3)"),
+  (0, nil, "Proposals", nil),
+  (1, "1 proposal waits for your decision", "Proposals (1)", "1"),
+  (3, "3 proposals wait for your decision", "Proposals (3)", "3"),
 ])
-func theCountIsWordedAndOnTheTab(count: Int, headline: String?, tab: String) {
+func theCountIsWordedOnTheTabAndTheDock(
+  count: Int, headline: String?, tab: String, badge: String?
+) {
   let held = (0..<count).map { waiting([.setMode(.silentAllow)], at: TimeInterval($0)) }
   let glance = ProposalGlance(board(held))
   #expect(glance.count == count)
   #expect(glance.headline == headline)
   #expect(glance.tabTitle == tab)
+  #expect(glance.badge == badge)
 }
 
 /// Unread proposals count as none waiting; resolved ones never count.
 @Test func onlyWaitingProposalsCount() {
   #expect(ProposalGlance(nil).count == 0)
+  #expect(ProposalGlance(nil).badge == nil)
   let glance = ProposalGlance(
     board([waiting([.resumeFilter], status: .approved), waiting([.resumeFilter])]))
   #expect(glance.count == 1)
