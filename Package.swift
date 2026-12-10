@@ -68,7 +68,7 @@ let package = Package(
     // links to read them; kept out of the Xcode targets so they build and are tested on Linux too.
     .target(
       name: "ExtensionLogic",
-      dependencies: ["Identity", "TinyBouncerCore", "UntrustedText"],
+      dependencies: ["ControlAPI", "Identity", "TinyBouncerCore", "UntrustedText"],
       swiftSettings: settings
     ),
     // The container app's decisions, such as the countdown that removes an unconfirmed filter,
@@ -184,7 +184,11 @@ let package = Package(
       dependencies: ["IdentityResolver", "Identity", "TinyBouncerCore", "identity-probe"],
       swiftSettings: settings),
     .testTarget(
-      name: "ExtensionLogicTests", dependencies: ["ExtensionLogic", "Identity", "TinyBouncerCore"],
+      name: "ExtensionLogicTests",
+      dependencies: [
+        "ControlAPI", "ExtensionLogic", "Identity", "TinyBouncerClient", "TinyBouncerCore",
+        "TinyBouncerService",
+      ],
       swiftSettings: settings),
     .testTarget(
       name: "AppLogicTests", dependencies: ["AppLogic", "ExtensionLogic"], swiftSettings: settings),

@@ -20,12 +20,17 @@
 		7B1D00000000000000000133 /* FlowLogService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000050 /* FlowLogService.swift */; };
 		7B1D00000000000000000134 /* FlowLogListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000035 /* FlowLogListener.swift */; };
 		7B1D00000000000000000135 /* StoreSpike.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000036 /* StoreSpike.swift */; };
+		7B1D00000000000000000136 /* ControlListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000037 /* ControlListener.swift */; };
 		7B1D00000000000000000150 /* com.tinybouncer.app.extension.systemextension in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000011 /* com.tinybouncer.app.extension.systemextension */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		7B1D00000000000000000160 /* AppLogic in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000601 /* AppLogic */; };
 		7B1D00000000000000000161 /* ExtensionLogic in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000602 /* ExtensionLogic */; };
 		7B1D00000000000000000163 /* ExtensionLogic in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000604 /* ExtensionLogic */; };
 		7B1D00000000000000000162 /* IdentityResolver in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000603 /* IdentityResolver */; };
 		7B1D00000000000000000164 /* TinyBouncerStore in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000605 /* TinyBouncerStore */; };
+		7B1D00000000000000000165 /* TinyBouncerService in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000606 /* TinyBouncerService */; };
+		7B1D00000000000000000166 /* TinyBouncerClient in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000607 /* TinyBouncerClient */; };
+		7B1D00000000000000000167 /* ControlAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000608 /* ControlAPI */; };
+		7B1D00000000000000000173 /* TinyBouncerClient in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000614 /* TinyBouncerClient */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -69,6 +74,7 @@
 		7B1D00000000000000000034 /* FlowMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowMonitor.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000035 /* FlowLogListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowLogListener.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000036 /* StoreSpike.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreSpike.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000037 /* ControlListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlListener.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000050 /* FlowLogService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowLogService.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000033 /* Extension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Extension.entitlements; sourceTree = "<group>"; };
 		7B1D00000000000000000040 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
@@ -84,6 +90,7 @@
 			files = (
 				7B1D00000000000000000160 /* AppLogic in Frameworks */,
 				7B1D00000000000000000163 /* ExtensionLogic in Frameworks */,
+				7B1D00000000000000000173 /* TinyBouncerClient in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -94,6 +101,9 @@
 				7B1D00000000000000000161 /* ExtensionLogic in Frameworks */,
 				7B1D00000000000000000162 /* IdentityResolver in Frameworks */,
 				7B1D00000000000000000164 /* TinyBouncerStore in Frameworks */,
+				7B1D00000000000000000165 /* TinyBouncerService in Frameworks */,
+				7B1D00000000000000000166 /* TinyBouncerClient in Frameworks */,
+				7B1D00000000000000000167 /* ControlAPI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -143,6 +153,7 @@
 				7B1D00000000000000000034 /* FlowMonitor.swift */,
 				7B1D00000000000000000035 /* FlowLogListener.swift */,
 				7B1D00000000000000000036 /* StoreSpike.swift */,
+				7B1D00000000000000000037 /* ControlListener.swift */,
 				7B1D00000000000000000032 /* Info.plist */,
 				7B1D00000000000000000033 /* Extension.entitlements */,
 			);
@@ -189,6 +200,7 @@
 			packageProductDependencies = (
 				7B1D00000000000000000601 /* AppLogic */,
 				7B1D00000000000000000604 /* ExtensionLogic */,
+				7B1D00000000000000000614 /* TinyBouncerClient */,
 			);
 			productName = TinyBouncer;
 			productReference = 7B1D00000000000000000010 /* Tiny Bouncer.app */;
@@ -210,6 +222,9 @@
 				7B1D00000000000000000602 /* ExtensionLogic */,
 				7B1D00000000000000000603 /* IdentityResolver */,
 				7B1D00000000000000000605 /* TinyBouncerStore */,
+				7B1D00000000000000000606 /* TinyBouncerService */,
+				7B1D00000000000000000607 /* TinyBouncerClient */,
+				7B1D00000000000000000608 /* ControlAPI */,
 			);
 			productName = TinyBouncerExtension;
 			productReference = 7B1D00000000000000000011 /* com.tinybouncer.app.extension.systemextension */;
@@ -281,6 +296,7 @@
 				7B1D00000000000000000133 /* FlowLogService.swift in Sources */,
 				7B1D00000000000000000134 /* FlowLogListener.swift in Sources */,
 				7B1D00000000000000000135 /* StoreSpike.swift in Sources */,
+				7B1D00000000000000000136 /* ControlListener.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -411,6 +427,26 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
 			productName = TinyBouncerStore;
+		};
+		7B1D00000000000000000606 /* TinyBouncerService */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
+			productName = TinyBouncerService;
+		};
+		7B1D00000000000000000607 /* TinyBouncerClient */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
+			productName = TinyBouncerClient;
+		};
+		7B1D00000000000000000608 /* ControlAPI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
+			productName = ControlAPI;
+		};
+		7B1D00000000000000000614 /* TinyBouncerClient */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
+			productName = TinyBouncerClient;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
