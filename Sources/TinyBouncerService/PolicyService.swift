@@ -36,17 +36,16 @@ public actor PolicyService {
   ) {
     let store = InMemoryPolicyStore(
       StoredPolicy(
-        rules: state.rules, proposals: state.proposals, audit: state.audit, mode: state.mode,
-        filter: state.filter))
+        rules: state.rules, proposals: state.proposals, mode: state.mode, filter: state.filter))
     var state = state
     state.adopt(store.load())
     self.init(loaded: state, store: store, now: now, newID: newID, serviceSession: serviceSession)
   }
 
-  /// A service that keeps its rules, proposals, audit log, mode and filter in `store`, loading them
-  /// from it now. The rest, such as the active profile, comes from `state`, whose own rules,
-  /// proposals and audit log are replaced, and whose mode and filter are replaced when the store
-  /// holds them.
+  /// A service that keeps its rules, proposals, audit log, mode and filter in `store`, loading all
+  /// but the audit log from it now; it reads the audit log from the store when asked for it. The
+  /// rest, such as the active profile, comes from `state`, whose own rules and proposals are
+  /// replaced, and whose mode and filter are replaced when the store holds them.
   ///
   /// When the store cannot be loaded, the service runs degraded rather than guess: no rules, no
   /// proposals and no audit log, `alert` mode, so that every connection asks a person instead of
@@ -65,7 +64,6 @@ public actor PolicyService {
     do {
       let stored = try store.load()
       state.adopt(stored)
-      state.restoreAudit(stored.audit, keepingAtMost: store.auditCapacity)
       issue = nil
     } catch {
       state.degrade()
@@ -128,9 +126,7 @@ public actor PolicyService {
       guard !Self.writes(request) else { return .failure(.storeUnavailable) }
       // Nothing to expire and nothing to commit: answered from the empty state, never stored.
       var unchanged = state
-      return answer(
-        request, on: &unchanged, auditBefore: [], from: caller, claiming: envelope.client,
-        at: now())
+      return answer(request, on: &unchanged, from: caller, claiming: envelope.client, at: now())
     }
     // One reading of the clock per request, so everything it makes or expires agrees on the time.
     let now = now()
@@ -140,34 +136,33 @@ public actor PolicyService {
     // request that changed something of its own is told nothing was done, and one that only
     // expired proposals or ended a pause, such as a read, is answered again from the state it had,
     // where `ProposalRecord.asOf` and `FilterState.asOf` still treat them as expired and ended. A
-    // request that changed nothing never reaches the store. The audit log is set aside meanwhile,
-    // so the copy holds only what this request records and the log is never copied.
-    var log = state.takeAudit()
+    // request that changed nothing never reaches the store. The audit log stays in the store; the
+    // copy holds only the entries this request records.
     var next = state
     next.expireProposals(at: now, serviceSession: serviceSession, newID: newID)
     next.endPause(at: now, serviceSession: serviceSession, newID: newID)
     let expired = next
-    var result = answer(
-      request, on: &next, auditBefore: log, from: caller, claiming: envelope.client, at: now)
+    var result = answer(request, on: &next, from: caller, claiming: envelope.client, at: now)
     let changes = next.changes(since: state)
     if !changes.isEmpty {
       let changedSomethingOfItsOwn = next != expired
       do {
         try store.commit(changes)
+        // The audit log was read before this request's own entries, such as an expiry, reached
+        // the store; read again, so the answer holds them.
+        if case .listAudit(let query) = request { result = listAudit(query) }
       } catch {
         next = state
         result = .failure(.storeUnavailable)
         if !changedSomethingOfItsOwn {
           var unchanged = state
           let again = answer(
-            request, on: &unchanged, auditBefore: log, from: caller, claiming: envelope.client,
-            at: now)
+            request, on: &unchanged, from: caller, claiming: envelope.client, at: now)
           if unchanged.changes(since: state).isEmpty { result = again }
         }
       }
     }
-    log.append(contentsOf: next.takeAudit())
-    next.restoreAudit(log, keepingAtMost: store.auditCapacity)
+    next.forgetAudit()
     state = next
     return result
   }
@@ -186,11 +181,10 @@ public actor PolicyService {
   }
 
   // No default case: a new call does not compile until it is answered here, which is what keeps
-  // `getCapabilities` truthful. `state` holds only what this request recorded in the audit log;
-  // `auditBefore` holds the rest.
+  // `getCapabilities` truthful.
   private func answer(
-    _ request: ControlRequest, on state: inout PolicyState, auditBefore: [AuditEntry],
-    from caller: Caller, claiming client: ClaimedClient?, at now: Date
+    _ request: ControlRequest, on state: inout PolicyState, from caller: Caller,
+    claiming client: ClaimedClient?, at now: Date
   ) -> Result<ControlResponse, ControlError> {
     switch request {
     case .getStatus:
@@ -239,7 +233,7 @@ public actor PolicyService {
       resolveProposal(id, approve: false, on: &state, by: caller, claiming: client, at: now).map(
         ControlResponse.resolution)
     case .listAudit(let query):
-      listAudit(query, in: [auditBefore, state.audit].joined())
+      listAudit(query)
     case .setMode(let mode, let rationale, let dryRun):
       write(
         .setMode(mode), on: &state, notes: nil, rationale: rationale, dryRun: dryRun,
@@ -375,24 +369,21 @@ public actor PolicyService {
     }
   }
 
-  /// Newest first: the reverse of the order entries were recorded in, which a clock set back cannot
-  /// disturb.
-  private func listAudit(
-    _ query: AuditQuery, in audit: FlattenSequence<[[AuditEntry]]>
-  ) -> Result<ControlResponse, ControlError> {
+  /// Newest first, read from the store: the reverse of the order entries were recorded in, which a
+  /// clock set back cannot disturb. A degraded service has no audit log to read; a store that
+  /// cannot be read is `storeUnavailable`.
+  private func listAudit(_ query: AuditQuery) -> Result<ControlResponse, ControlError> {
     let limit = query.limit ?? AuditQuery.defaultLimit
     guard (1...AuditQuery.maximumLimit).contains(limit) else {
       return .failure(
         .invalidRequest(reason: "limit must be from 1 to \(AuditQuery.maximumLimit)"))
     }
-    return .success(
-      .audit(
-        Array(
-          audit.reversed().lazy.filter { entry in
-            (query.since.map { entry.at >= $0 } ?? true)
-              && (query.actor.map { entry.actor.identity.name == $0 } ?? true)
-              && (query.session.map { entry.actor.identity.session == $0 } ?? true)
-          }.prefix(limit))))
+    guard storeIssue == nil else { return .success(.audit([])) }
+    do {
+      return .success(.audit(try store.audit(matching: query, limit: limit).entries))
+    } catch {
+      return .failure(.storeUnavailable)
+    }
   }
 
   /// `invalidRequest` when `text` holds more than `maximum` Unicode scalars, the unit JSON Schema's

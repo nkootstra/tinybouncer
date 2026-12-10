@@ -5,28 +5,41 @@ import TinyBouncerCore
 /// Where the policy service keeps what must survive a restart: the rules, the proposals, the audit
 /// log, the mode and the filter state.
 ///
-/// The service loads it once when it starts and then commits what each request changed before it
-/// answers, so what it holds in memory is always what the store holds. Implementations need not be
-/// `Sendable`: the service takes the store as `sending` and calls it only from its own isolation.
+/// The service loads the rules, proposals, mode and filter state once when it starts and then
+/// commits what each request changed before it answers, so what it holds in memory is always what
+/// the store holds. The audit log stays in the store: the service reads the part a request asks
+/// for. Implementations need not be `Sendable`: the service takes the store as `sending` and calls
+/// it only from its own isolation.
 public protocol PolicyStore {
-  /// The most audit entries the store keeps, dropping the oldest past it; nil when it keeps every
-  /// one. The service drops the same entries from what it holds, so the two never disagree.
-  var auditCapacity: Int? { get }
-
-  /// Everything the store holds, or why it cannot be read. A store refuses the whole load rather
-  /// than leave out what it cannot read: a missing deny rule would let its traffic through.
+  /// Everything the store holds but the audit log, or why it cannot be read. A store refuses the
+  /// whole load rather than leave out what it cannot read: a missing deny rule would let its
+  /// traffic through.
   func load() throws(PolicyStoreIssue) -> StoredPolicy
 
   /// Keeps everything `commit` describes, or, when it throws, nothing of it.
   func commit(_ commit: PolicyCommit) throws
+
+  /// The newest `limit` audit entries that pass `query`, newest first: the reverse of the order
+  /// they were recorded in, which a clock set back cannot disturb. `limit` is from 1 to
+  /// `AuditQuery.maximumLimit`; `query.limit` is ignored.
+  func audit(matching query: AuditQuery, limit: Int) throws(PolicyStoreIssue) -> StoredAuditPage
 }
 
-/// What a store holds: the rules, the proposals, resolved and expired ones included, the audit
-/// log, oldest first, the mode and the filter state.
+/// What a store answers a read of its audit log with.
+public struct StoredAuditPage: Hashable, Sendable {
+  /// The entries that passed the query, newest first.
+  public var entries: [AuditEntry]
+
+  public init(entries: [AuditEntry] = []) {
+    self.entries = entries
+  }
+}
+
+/// What a store loads: the rules, the proposals, resolved and expired ones included, the mode and
+/// the filter state.
 public struct StoredPolicy: Hashable, Sendable {
   public var rules: [Rule]
   public var proposals: [ProposalRecord]
-  public var audit: [AuditEntry]
   /// The mode last set through the service; nil until one was, and the service starts in the mode
   /// its host gave it.
   public var mode: OperationMode?
@@ -35,12 +48,11 @@ public struct StoredPolicy: Hashable, Sendable {
   public var filter: FilterState?
 
   public init(
-    rules: [Rule] = [], proposals: [ProposalRecord] = [], audit: [AuditEntry] = [],
-    mode: OperationMode? = nil, filter: FilterState? = nil
+    rules: [Rule] = [], proposals: [ProposalRecord] = [], mode: OperationMode? = nil,
+    filter: FilterState? = nil
   ) {
     self.rules = rules
     self.proposals = proposals
-    self.audit = audit
     self.mode = mode
     self.filter = filter
   }
@@ -109,16 +121,21 @@ public final class InMemoryPolicyStore: PolicyStore {
   public static let maximumAuditEntries = 10_000
 
   private var stored: StoredPolicy
+  /// Every audit entry it keeps, oldest first.
+  public private(set) var audit: [AuditEntry]
 
-  public init(_ stored: StoredPolicy = StoredPolicy()) {
+  /// A store holding `stored` and the newest `maximumAuditEntries` of `audit`, given oldest first.
+  public init(_ stored: StoredPolicy = StoredPolicy(), audit: [AuditEntry] = []) {
     self.stored = stored
-    self.stored.audit = Array(stored.audit.suffix(Self.maximumAuditEntries))
+    self.audit = Array(audit.suffix(Self.maximumAuditEntries))
   }
-
-  public var auditCapacity: Int? { Self.maximumAuditEntries }
 
   public func load() -> StoredPolicy {
     stored
+  }
+
+  public func audit(matching query: AuditQuery, limit: Int) -> StoredAuditPage {
+    StoredAuditPage(entries: Array(audit.reversed().lazy.filter(query.passes).prefix(limit)))
   }
 
   /// Throws `InMemoryPolicyStore.Mismatch`, keeping nothing, when the commit adds what is there
@@ -135,9 +152,9 @@ public final class InMemoryPolicyStore: PolicyStore {
     stored.proposals = proposals
     if let mode = commit.mode { stored.mode = mode }
     if let filter = commit.filter { stored.filter = filter }
-    stored.audit.append(contentsOf: commit.appendedAudit)
-    if stored.audit.count > Self.maximumAuditEntries {
-      stored.audit.removeFirst(stored.audit.count - Self.maximumAuditEntries)
+    audit.append(contentsOf: commit.appendedAudit)
+    if audit.count > Self.maximumAuditEntries {
+      audit.removeFirst(audit.count - Self.maximumAuditEntries)
     }
   }
 
@@ -165,5 +182,15 @@ public final class InMemoryPolicyStore: PolicyStore {
       items.append(item)
     }
     return items
+  }
+}
+
+extension AuditQuery {
+  /// Whether `entry` passes every criterion that is set but `limit`. Nothing in it looks at what a
+  /// client claimed about itself.
+  package func passes(_ entry: AuditEntry) -> Bool {
+    (since.map { entry.at >= $0 } ?? true)
+      && (actor.map { entry.actor.identity.name == $0 } ?? true)
+      && (session.map { entry.actor.identity.session == $0 } ?? true)
   }
 }

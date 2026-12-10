@@ -46,7 +46,7 @@ private typealias UnqualifiedNames = (
   PrecedenceStep, FilterState, OperationMode, PolicySnapshot, Evaluation,
   // TinyBouncerService
   PolicyService, PolicyState, Caller, ProposalRecord, any PolicyStore, StoredPolicy, PolicyCommit,
-  PolicyStoreIssue, InMemoryPolicyStore
+  PolicyStoreIssue, InMemoryPolicyStore, StoredAuditPage
 )
 
 // Every public type of TinyBouncerStore, which the system extension imports alongside the rest.

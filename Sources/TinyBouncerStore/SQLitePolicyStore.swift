@@ -16,7 +16,8 @@ import TinyBouncerService
 ///
 /// The audit table is append-only: this file holds the only SQL that touches it, and no UPDATE or
 /// DELETE statement on it exists (`auditTableIsOnlyAppendedTo` checks the source). It has no
-/// retention yet; one is planned. Resolved and expired proposals stay, as history.
+/// retention yet; one is planned. Resolved and expired proposals stay, as history. The service
+/// reads the audit log in pages, newest first, a chunk of rows at a time.
 ///
 /// Not `Sendable`, like the connection it holds: hand it to `PolicyService` as `sending`.
 public final class SQLitePolicyStore: PolicyStore {
@@ -41,9 +42,6 @@ public final class SQLitePolicyStore: PolicyStore {
       opened = .failed(.unreadable(reason: "\(error)"))
     }
   }
-
-  /// No retention yet: every entry is kept.
-  public var auditCapacity: Int? { nil }
 
   // MARK: Schema
 
@@ -107,17 +105,65 @@ public final class SQLitePolicyStore: PolicyStore {
           SELECT id, status, created_at, expires_at, record FROM proposals
           ORDER BY created_at, id
           """
-        ).map(Self.proposal),
-        audit: try database.query("SELECT sequence, id, at, entry FROM audit ORDER BY sequence")
-          .map(Self.auditEntry))
+        ).map(Self.proposal))
       for row in try database.query("SELECT name, value FROM settings ORDER BY name") {
         try Self.setting(row, into: &stored)
+      }
+      // Every audit row must be readable too, though the service reads the log only when asked.
+      var after: Int64 = 0
+      while let last = try Self.auditChunk(
+        database, "SELECT sequence, id, at, entry FROM audit WHERE sequence > ? ORDER BY sequence",
+        from: after
+      ).last {
+        after = last.sequence
       }
       return stored
     } catch let error as PolicyStoreIssue {
       throw error
     } catch {
       throw .unreadable(reason: "\(error)")
+    }
+  }
+
+  /// The audit rows a chunk at a time, so a long log is never in memory whole.
+  private static let auditChunkSize: Int64 = 500
+
+  public func audit(matching query: AuditQuery, limit: Int) throws(PolicyStoreIssue)
+    -> StoredAuditPage
+  {
+    let database = try ready()
+    var page = StoredAuditPage()
+    var before = Int64.max
+    do {
+      while page.entries.count < limit {
+        let chunk = try Self.auditChunk(
+          database,
+          "SELECT sequence, id, at, entry FROM audit WHERE sequence < ? ORDER BY sequence DESC",
+          from: before)
+        guard let last = chunk.last else { break }
+        before = last.sequence
+        page.entries.append(contentsOf: chunk.lazy.map(\.entry).filter(query.passes))
+      }
+    } catch let error as PolicyStoreIssue {
+      throw error
+    } catch {
+      throw .unreadable(reason: "\(error)")
+    }
+    page.entries = Array(page.entries.prefix(limit))
+    return page
+  }
+
+  /// Up to `auditChunkSize` audit rows from `sql`, which selects `sequence, id, at, entry` past
+  /// the bound `from`, each read as an entry.
+  private static func auditChunk(_ database: StoreDatabase, _ sql: String, from bound: Int64)
+    throws -> [(sequence: Int64, entry: AuditEntry)]
+  {
+    try database.query("\(sql) LIMIT ?", [.integer(bound), .integer(auditChunkSize)]).map {
+      row throws(PolicyStoreIssue) in
+      guard case .integer(let sequence) = row.first else {
+        throw Place(table: "audit", row: row, idColumn: 1).unreadable("unexpected columns")
+      }
+      return (sequence, try auditEntry(row))
     }
   }
 

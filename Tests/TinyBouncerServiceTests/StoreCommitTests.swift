@@ -8,15 +8,15 @@ import TinyBouncerService
 /// What a `SharedTestStore` holds, kept apart from it so a test can read it, fail it and start a
 /// second service on it, as after a restart.
 final class TestStoreContents: Sendable {
-  private let stored: Mutex<StoredPolicy>
+  private let stored: Mutex<TestStoreSnapshot>
   private let failing = Mutex(false)
   private let commits = Mutex(0)
 
-  init(_ stored: StoredPolicy) {
-    self.stored = Mutex(stored)
+  init(_ stored: StoredPolicy, audit: [AuditEntry] = []) {
+    self.stored = Mutex(TestStoreSnapshot(policy: stored, audit: audit))
   }
 
-  var current: StoredPolicy { stored.withLock { $0 } }
+  var current: TestStoreSnapshot { stored.withLock { $0 } }
   var commitCount: Int { commits.withLock { $0 } }
 
   /// Every commit from now on throws, keeping nothing, until this is set back.
@@ -28,10 +28,21 @@ final class TestStoreContents: Sendable {
     try stored.withLock { stored in
       commits.withLock { $0 += 1 }
       if failing.withLock({ $0 }) { throw TestStoreFailure() }
-      let store = InMemoryPolicyStore(stored)
+      let store = InMemoryPolicyStore(stored.policy, audit: stored.audit)
       try store.commit(commit)
-      stored = store.load()
+      stored = TestStoreSnapshot(policy: store.load(), audit: store.audit)
     }
+  }
+}
+
+/// What a `TestStoreContents` holds: the policy a store loads and its audit log, oldest first.
+@dynamicMemberLookup
+struct TestStoreSnapshot: Hashable, Sendable {
+  var policy: StoredPolicy
+  var audit: [AuditEntry]
+
+  subscript<Value>(dynamicMember path: KeyPath<StoredPolicy, Value>) -> Value {
+    policy[keyPath: path]
   }
 }
 
@@ -45,12 +56,16 @@ final class SharedTestStore: PolicyStore {
     self.contents = contents
   }
 
-  var auditCapacity: Int? { nil }
-
-  func load() -> StoredPolicy { contents.current }
+  func load() -> StoredPolicy { contents.current.policy }
 
   func commit(_ commit: PolicyCommit) throws {
     try contents.commit(commit)
+  }
+
+  func audit(matching query: AuditQuery, limit: Int) -> StoredAuditPage {
+    let current = contents.current
+    return InMemoryPolicyStore(current.policy, audit: current.audit)
+      .audit(matching: query, limit: limit)
   }
 }
 
@@ -269,12 +284,14 @@ final class UnloadableTestStore: PolicyStore {
     self.contents = contents
   }
 
-  var auditCapacity: Int? { nil }
-
   func load() throws(PolicyStoreIssue) -> StoredPolicy { throw issue }
 
   func commit(_ commit: PolicyCommit) throws {
     try contents.commit(commit)
+  }
+
+  func audit(matching query: AuditQuery, limit: Int) throws(PolicyStoreIssue) -> StoredAuditPage {
+    throw issue
   }
 }
 

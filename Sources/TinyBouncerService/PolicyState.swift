@@ -19,7 +19,8 @@ import TinyBouncerCore
 public struct PolicyState: Hashable, Sendable {
   public private(set) var rules: [Rule]
   public private(set) var proposals: [ProposalRecord]
-  /// Every write recorded, oldest first, as far back as the store keeps them.
+  /// The audit entries recorded since the service last committed, oldest first: what one request
+  /// recorded. The audit log itself is in the `PolicyStore`.
   public private(set) var audit: [AuditEntry] = []
   public private(set) var filter: FilterState
   public private(set) var mode: OperationMode
@@ -344,18 +345,17 @@ public struct PolicyState: Hashable, Sendable {
 
   // MARK: Persistence
 
-  /// Replaces the rules, proposals and audit log with what a store holds, and the mode and the
-  /// filter when it holds them.
+  /// Replaces the rules and proposals with what a store holds, and the mode and the filter when it
+  /// holds them.
   mutating func adopt(_ stored: StoredPolicy) {
     rules = stored.rules
     proposals = stored.proposals
-    audit = stored.audit
     if let stored = stored.mode { mode = stored }
     if let stored = stored.filter { filter = stored }
   }
 
-  /// What a service that cannot load its store answers from: no rules, no proposals, no audit log,
-  /// `alert` mode and `degraded` health. Recorded nowhere: a degraded service saves nothing.
+  /// What a service that cannot load its store answers from: no rules, no proposals, `alert` mode
+  /// and `degraded` health. Recorded nowhere: a degraded service saves nothing.
   mutating func degrade() {
     adopt(StoredPolicy())
     mode = .alert
@@ -381,20 +381,9 @@ public struct PolicyState: Hashable, Sendable {
       mode: mode == earlier.mode ? nil : mode, filter: filter == earlier.filter ? nil : filter)
   }
 
-  /// Removes the audit log and returns it.
-  mutating func takeAudit() -> [AuditEntry] {
-    var taken: [AuditEntry] = []
-    swap(&taken, &audit)
-    return taken
-  }
-
-  /// Puts back an audit log taken with `takeAudit`, without the oldest entries past `capacity`, as
-  /// the store dropped them; nil keeps every one.
-  mutating func restoreAudit(_ log: [AuditEntry], keepingAtMost capacity: Int?) {
-    audit = log
-    if let capacity, audit.count > capacity {
-      audit.removeFirst(audit.count - capacity)
-    }
+  /// Drops the entries recorded since the last commit, once the store kept or refused them.
+  mutating func forgetAudit() {
+    audit = []
   }
 }
 
