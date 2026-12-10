@@ -31,6 +31,15 @@
 		7B1D00000000000000000166 /* TinyBouncerClient in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000607 /* TinyBouncerClient */; };
 		7B1D00000000000000000167 /* ControlAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000608 /* ControlAPI */; };
 		7B1D00000000000000000173 /* TinyBouncerClient in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000614 /* TinyBouncerClient */; };
+		7B1D00000000000000000137 /* TinyBouncerTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000060 /* TinyBouncerTool.swift */; };
+		7B1D00000000000000000138 /* TinyBouncerMCPServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000061 /* TinyBouncerMCPServer.swift */; };
+		7B1D00000000000000000151 /* tinybouncer in Embed Command-Line Tools */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000012 /* tinybouncer */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		7B1D00000000000000000152 /* tinybouncer-mcp in Embed Command-Line Tools */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000013 /* tinybouncer-mcp */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		7B1D00000000000000000168 /* TinyBouncerCLI in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000609 /* TinyBouncerCLI */; };
+		7B1D00000000000000000169 /* TinyBouncerClient in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000610 /* TinyBouncerClient */; };
+		7B1D00000000000000000170 /* TinyBouncerMCP in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000611 /* TinyBouncerMCP */; };
+		7B1D00000000000000000171 /* TinyBouncerClient in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000612 /* TinyBouncerClient */; };
+		7B1D00000000000000000172 /* TinyBouncerMCP in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000613 /* TinyBouncerMCP */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -40,6 +49,20 @@
 			proxyType = 1;
 			remoteGlobalIDString = 7B1D00000000000000000301;
 			remoteInfo = TinyBouncerExtension;
+		};
+		7B1D00000000000000000313 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7B1D00000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7B1D00000000000000000302;
+			remoteInfo = CLITool;
+		};
+		7B1D00000000000000000315 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 7B1D00000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7B1D00000000000000000303;
+			remoteInfo = TinyBouncerMCPServer;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -53,6 +76,18 @@
 				7B1D00000000000000000150 /* com.tinybouncer.app.extension.systemextension in Embed System Extensions */,
 			);
 			name = "Embed System Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7B1D00000000000000000204 /* Embed Command-Line Tools */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 6;
+			files = (
+				7B1D00000000000000000151 /* tinybouncer in Embed Command-Line Tools */,
+				7B1D00000000000000000152 /* tinybouncer-mcp in Embed Command-Line Tools */,
+			);
+			name = "Embed Command-Line Tools";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -81,6 +116,12 @@
 		7B1D00000000000000000041 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
 		7B1D00000000000000000042 /* Extension.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Extension.xcconfig; sourceTree = "<group>"; };
 		7B1D00000000000000000043 /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text; path = Local.xcconfig.example; sourceTree = "<group>"; };
+		7B1D00000000000000000012 /* tinybouncer */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = tinybouncer; sourceTree = BUILT_PRODUCTS_DIR; };
+		7B1D00000000000000000013 /* tinybouncer-mcp */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "tinybouncer-mcp"; sourceTree = BUILT_PRODUCTS_DIR; };
+		7B1D00000000000000000060 /* TinyBouncerTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TinyBouncerTool.swift; path = ../Sources/tinybouncer/TinyBouncerTool.swift; sourceTree = SOURCE_ROOT; };
+		7B1D00000000000000000061 /* TinyBouncerMCPServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TinyBouncerMCPServer.swift; path = "../Sources/tinybouncer-mcp/TinyBouncerMCPServer.swift"; sourceTree = SOURCE_ROOT; };
+		7B1D00000000000000000044 /* CLI.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = CLI.xcconfig; sourceTree = "<group>"; };
+		7B1D00000000000000000045 /* MCPServer.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = MCPServer.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -107,6 +148,25 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7B1D00000000000000000221 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B1D00000000000000000168 /* TinyBouncerCLI in Frameworks */,
+				7B1D00000000000000000169 /* TinyBouncerClient in Frameworks */,
+				7B1D00000000000000000170 /* TinyBouncerMCP in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7B1D00000000000000000231 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B1D00000000000000000171 /* TinyBouncerClient in Frameworks */,
+				7B1D00000000000000000172 /* TinyBouncerMCP in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -116,6 +176,7 @@
 				7B1D00000000000000000004 /* App */,
 				7B1D00000000000000000005 /* Extension */,
 				7B1D00000000000000000007 /* Shared */,
+				7B1D00000000000000000008 /* Tools */,
 				7B1D00000000000000000006 /* Config */,
 				7B1D00000000000000000003 /* Products */,
 			);
@@ -126,6 +187,8 @@
 			children = (
 				7B1D00000000000000000010 /* Tiny Bouncer.app */,
 				7B1D00000000000000000011 /* com.tinybouncer.app.extension.systemextension */,
+				7B1D00000000000000000012 /* tinybouncer */,
+				7B1D00000000000000000013 /* tinybouncer-mcp */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -168,12 +231,23 @@
 			path = Shared;
 			sourceTree = "<group>";
 		};
+		7B1D00000000000000000008 /* Tools */ = {
+			isa = PBXGroup;
+			children = (
+				7B1D00000000000000000060 /* TinyBouncerTool.swift */,
+				7B1D00000000000000000061 /* TinyBouncerMCPServer.swift */,
+			);
+			name = Tools;
+			sourceTree = "<group>";
+		};
 		7B1D00000000000000000006 /* Config */ = {
 			isa = PBXGroup;
 			children = (
 				7B1D00000000000000000040 /* Shared.xcconfig */,
 				7B1D00000000000000000041 /* App.xcconfig */,
 				7B1D00000000000000000042 /* Extension.xcconfig */,
+				7B1D00000000000000000044 /* CLI.xcconfig */,
+				7B1D00000000000000000045 /* MCPServer.xcconfig */,
 				7B1D00000000000000000043 /* Local.xcconfig.example */,
 			);
 			path = Config;
@@ -190,11 +264,14 @@
 				7B1D00000000000000000201 /* Frameworks */,
 				7B1D00000000000000000203 /* Resources */,
 				7B1D00000000000000000202 /* Embed System Extensions */,
+				7B1D00000000000000000204 /* Embed Command-Line Tools */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				7B1D00000000000000000310 /* PBXTargetDependency */,
+				7B1D00000000000000000312 /* PBXTargetDependency */,
+				7B1D00000000000000000314 /* PBXTargetDependency */,
 			);
 			name = TinyBouncer;
 			packageProductDependencies = (
@@ -230,6 +307,47 @@
 			productReference = 7B1D00000000000000000011 /* com.tinybouncer.app.extension.systemextension */;
 			productType = "com.apple.product-type.system-extension";
 		};
+		7B1D00000000000000000302 /* CLITool */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7B1D00000000000000000403 /* Build configuration list for PBXNativeTarget "CLITool" */;
+			buildPhases = (
+				7B1D00000000000000000220 /* Sources */,
+				7B1D00000000000000000221 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CLITool;
+			packageProductDependencies = (
+				7B1D00000000000000000609 /* TinyBouncerCLI */,
+				7B1D00000000000000000610 /* TinyBouncerClient */,
+				7B1D00000000000000000611 /* TinyBouncerMCP */,
+			);
+			productName = tinybouncer;
+			productReference = 7B1D00000000000000000012 /* tinybouncer */;
+			productType = "com.apple.product-type.tool";
+		};
+		7B1D00000000000000000303 /* TinyBouncerMCPServer */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7B1D00000000000000000404 /* Build configuration list for PBXNativeTarget "TinyBouncerMCPServer" */;
+			buildPhases = (
+				7B1D00000000000000000230 /* Sources */,
+				7B1D00000000000000000231 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TinyBouncerMCPServer;
+			packageProductDependencies = (
+				7B1D00000000000000000612 /* TinyBouncerClient */,
+				7B1D00000000000000000613 /* TinyBouncerMCP */,
+			);
+			productName = "tinybouncer-mcp";
+			productReference = 7B1D00000000000000000013 /* tinybouncer-mcp */;
+			productType = "com.apple.product-type.tool";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -257,6 +375,8 @@
 			targets = (
 				7B1D00000000000000000300 /* TinyBouncer */,
 				7B1D00000000000000000301 /* TinyBouncerExtension */,
+				7B1D00000000000000000302 /* CLITool */,
+				7B1D00000000000000000303 /* TinyBouncerMCPServer */,
 			);
 		};
 /* End PBXProject section */
@@ -300,6 +420,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		7B1D00000000000000000220 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B1D00000000000000000137 /* TinyBouncerTool.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7B1D00000000000000000230 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7B1D00000000000000000138 /* TinyBouncerMCPServer.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -307,6 +443,16 @@
 			isa = PBXTargetDependency;
 			target = 7B1D00000000000000000301 /* TinyBouncerExtension */;
 			targetProxy = 7B1D00000000000000000311 /* PBXContainerItemProxy */;
+		};
+		7B1D00000000000000000312 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7B1D00000000000000000302 /* CLITool */;
+			targetProxy = 7B1D00000000000000000313 /* PBXContainerItemProxy */;
+		};
+		7B1D00000000000000000314 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 7B1D00000000000000000303 /* TinyBouncerMCPServer */;
+			targetProxy = 7B1D00000000000000000315 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -363,6 +509,34 @@
 			};
 			name = Release;
 		};
+		7B1D00000000000000000506 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7B1D00000000000000000044 /* CLI.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		7B1D00000000000000000507 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7B1D00000000000000000044 /* CLI.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		7B1D00000000000000000508 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7B1D00000000000000000045 /* MCPServer.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		7B1D00000000000000000509 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 7B1D00000000000000000045 /* MCPServer.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -389,6 +563,24 @@
 			buildConfigurations = (
 				7B1D00000000000000000504 /* Debug */,
 				7B1D00000000000000000505 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7B1D00000000000000000403 /* Build configuration list for PBXNativeTarget "CLITool" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7B1D00000000000000000506 /* Debug */,
+				7B1D00000000000000000507 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7B1D00000000000000000404 /* Build configuration list for PBXNativeTarget "TinyBouncerMCPServer" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7B1D00000000000000000508 /* Debug */,
+				7B1D00000000000000000509 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -447,6 +639,31 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
 			productName = TinyBouncerClient;
+		};
+		7B1D00000000000000000609 /* TinyBouncerCLI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
+			productName = TinyBouncerCLI;
+		};
+		7B1D00000000000000000610 /* TinyBouncerClient */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
+			productName = TinyBouncerClient;
+		};
+		7B1D00000000000000000611 /* TinyBouncerMCP */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
+			productName = TinyBouncerMCP;
+		};
+		7B1D00000000000000000612 /* TinyBouncerClient */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
+			productName = TinyBouncerClient;
+		};
+		7B1D00000000000000000613 /* TinyBouncerMCP */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
+			productName = TinyBouncerMCP;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
