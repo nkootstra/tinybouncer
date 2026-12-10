@@ -366,6 +366,22 @@ such as paths, hostnames, notes, names and the reason, is escaped and shortened,
 monospaced font apart from the app's own words, never in a button. **Reject** closes a proposal
 without changing anything.
 
+**Approve…** reads the proposal again, as `tinybouncer proposals approve` does, and refuses one that
+no longer waits or holds a change this release cannot read. Then macOS asks for Touch ID or the
+account password, with a reason in the app's own words that counts the changes and names their
+kinds, such as "“Tiny Bouncer” is trying to approve a proposal with 2 changes: add a rule and turn
+agent access on"; nothing the requester wrote is in it. Only when that succeeds does the app send
+`approveProposal`. A cancel, a failure, or a Mac that cannot ask sends nothing. Rejecting asks for
+nothing, since it cannot widen access.
+
+What that check proves is narrow. It gates the app's own button, so a click nobody made, such as one
+another program synthesizes, does not approve anything without the owner's finger or password. It
+proves nothing to the extension: the service still trusts every `admin` connection, and what keeps
+other code from getting one is the door, which serves `admin` only to code signed as the app by the
+same team. A build of the app signed by that team without this check, or code that can drive the app
+some other way, is not stopped by it. That the prompt appears from the sandboxed app has not been
+tried on a Mac yet; if it cannot appear, nothing is approved.
+
 To remove it:
 
 - **Remove Filter** (in the **Actions** menu) removes the filter configuration; the network is unfiltered again at once.
