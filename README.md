@@ -152,8 +152,9 @@ Second, macOS asks whether Tiny Bouncer may filter network content: click Allow.
 macOS has not allowed it yet, allow it and click **Install filter** again. After the second
 approval the app shows a 60-second countdown. Check that `https://example.com` no longer loads in
 Safari and that other sites still do, then click **Keep filter**. If you do not click it in time,
-or quit the app during the countdown, the app removes the filter by itself; if the app crashed
-during the countdown, it removes the filter when it next opens.
+or quit the app during the countdown, the app removes the filter by itself, and tries again every
+five seconds while macOS refuses; if the app crashed during the countdown, or quit before the
+removal went through, it removes the filter when it next opens.
 
 ```sh
 nscurl https://example.com

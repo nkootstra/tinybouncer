@@ -20,6 +20,8 @@ final class FilterController {
   private(set) var errors = StepErrors()
   /// Seconds left to click "Keep filter", or nil when no countdown runs.
   private(set) var secondsLeft: Int?
+  /// Whether a filter may be on that nobody kept: counting down, or being removed.
+  private(set) var awaitsConfirmation = false
 
   @ObservationIgnored private var countdown = KeepFilterCountdown<ContinuousClock.Instant>()
   @ObservationIgnored private let clock = ContinuousClock()
@@ -27,6 +29,13 @@ final class FilterController {
   @ObservationIgnored private var ticker: Task<Void, Never>?
   @ObservationIgnored private var keepAwake: (any NSObjectProtocol)?
   @ObservationIgnored private var configurationObserver: (any NSObjectProtocol)?
+  /// Whether a save is under way. Two activations finishing together, such as after Install
+  /// filter was clicked twice while waiting for approval, save once; overlapping saves also
+  /// reset the saved countdown flag while the first was still under way.
+  @ObservationIgnored private var saving = false
+  /// Counts the saves that succeeded, so a removal that started before one does not end the
+  /// countdown that save started.
+  @ObservationIgnored private var savesSucceeded = 0
 
   /// Saved while a filter may be in place unconfirmed, so a crash or forced quit during the
   /// countdown is undone at the next launch.
@@ -62,7 +71,9 @@ final class FilterController {
       return
     }
     countdownChanged()
-    lastResult = "Filter kept. Use Remove filter to turn it off."
+    if countdown.phase == .kept {
+      lastResult = "Filter kept. Use Remove filter to turn it off."
+    }
   }
 
   func removeFilter() {
@@ -202,6 +213,13 @@ final class FilterController {
   // MARK: Filter configuration
 
   private func enableFilter() async {
+    guard !saving else {
+      lastResult =
+        "Still waiting for macOS to save the filter. If it asks whether Tiny Bouncer may filter"
+        + " network content, click Allow."
+      return
+    }
+    saving = true
     let manager = NEFilterManager.shared()
     // Armed before saving, so a crash between saving and starting the countdown is undone too.
     UserDefaults.standard.set(true, forKey: Self.awaitingConfirmationKey)
@@ -216,11 +234,14 @@ final class FilterController {
       manager.localizedDescription = "Tiny Bouncer (development)"
       manager.isEnabled = true
       try await manager.saveToPreferences()
+      saving = false
       countdown.filterSaved(at: clock.now)
+      savesSucceeded += 1
       countdownChanged()
       lastResult = "Filter installed and enabled."
       errors.succeeded(.enableFilter)
     } catch {
+      saving = false
       countdownChanged()
       let error = error as NSError
       let failure = FilterSaveFailure(
@@ -237,6 +258,7 @@ final class FilterController {
   /// Removes the filter configuration; works whatever the state of the extension.
   private func remove() async {
     let manager = NEFilterManager.shared()
+    let savesBefore = savesSucceeded
     do {
       try await manager.loadFromPreferences()
       if manager.providerConfiguration == nil {
@@ -245,10 +267,14 @@ final class FilterController {
         try await manager.removeFromPreferences()
         lastResult = "Filter removed."
       }
-      countdown.filterRemoved()
-      countdownChanged()
+      if savesSucceeded == savesBefore {
+        countdown.filterRemoved()
+        countdownChanged()
+      }
       errors.succeeded(.removeFilter)
     } catch {
+      countdown.removalFailed(at: clock.now)
+      countdownChanged()
       errors.failed(
         .removeFilter,
         StatusText.capped("Could not remove the filter: \(error.localizedDescription)"))
@@ -279,9 +305,12 @@ final class FilterController {
 
   /// Saves the countdown's state and starts or stops the ticker to match it.
   private func countdownChanged() {
-    UserDefaults.standard.set(countdown.awaitsConfirmation, forKey: Self.awaitingConfirmationKey)
+    // A save under way armed the flag itself; it stays armed until the save is decided.
+    UserDefaults.standard.set(
+      countdown.awaitsConfirmation || saving, forKey: Self.awaitingConfirmationKey)
     secondsLeft = countdown.secondsLeft(at: clock.now)
-    guard secondsLeft != nil else {
+    awaitsConfirmation = countdown.awaitsConfirmation
+    guard countdown.needsTicks else {
       ticker?.cancel()
       ticker = nil
       if let keepAwake { ProcessInfo.processInfo.endActivity(keepAwake) }
@@ -301,8 +330,10 @@ final class FilterController {
   }
 
   private func tick() {
+    let retrying = if case .removalFailed = countdown.phase { true } else { false }
     if countdown.tick(at: clock.now) == .removeFilter {
-      lastResult = "Filter not kept in time; removing it."
+      lastResult =
+        retrying ? "Trying again to remove the filter." : "Filter not kept in time; removing it."
       countdownChanged()
       Task { await remove() }
     } else {
