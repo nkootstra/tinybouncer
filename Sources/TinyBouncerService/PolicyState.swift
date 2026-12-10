@@ -324,6 +324,18 @@ public struct PolicyState: Hashable, Sendable {
         action: change.auditAction, result: .refused, ruleID: change.ruleID))
   }
 
+  /// Records that `caller`, which claimed to be `client`, was refused a write call named `action`
+  /// for reaching the write limit; nothing else changes.
+  package mutating func recordRateLimit(
+    of action: AuditAction, by caller: Caller, claiming client: ClaimedClient?, at now: Date,
+    newID: () -> UUID
+  ) {
+    record(
+      AuditEntry(
+        id: newID(), at: now, actor: caller.auditActor(claiming: client), action: action,
+        result: .rateLimited))
+  }
+
   /// Makes every change of the pending proposal `id` on the say of `approver`, which claimed to be
   /// `client`, marks it approved and
   /// records one entry per change, all in one step; or throws, such as `notPending`, and changes

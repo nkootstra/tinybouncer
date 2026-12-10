@@ -8,7 +8,8 @@ import TinyBouncerCore
 /// The service records every write call that reaches the gate and every change to a proposal's
 /// status: a change made, filed as a proposal or refused, and a proposal approved, rejected or
 /// expired. It does not record dry runs, reads, or requests refused before the gate, such as a
-/// malformed one, one above the caller's role or one naming a rule that is not there.
+/// malformed one, one above the caller's role or one naming a rule that is not there, with one
+/// exception: a caller reaching the write limit is recorded once, as `rateLimited`.
 ///
 /// Read tolerantly, like every answer: fields this version does not know are ignored, and a newer
 /// `role`, `action` or `result` is kept as unknown. `at` is an ISO 8601 UTC string with second
@@ -214,6 +215,10 @@ public enum AuditResult: String, Hashable, Sendable, Codable, CaseIterable {
   /// Nobody approved or rejected the proposal before its `expiresAt`, and nothing changed; or a
   /// pause reached its end, and the filter runs again.
   case expired
+  /// The caller had made as many writes as it may in a while, so this one was refused before the
+  /// write gate and nothing changed. Recorded once when a caller reaches the limit, not for every
+  /// call refused after it: see `PolicyService`.
+  case rateLimited
 }
 
 extension AuditAction: ExtensibleValue {}

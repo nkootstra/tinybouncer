@@ -29,6 +29,10 @@ public enum ControlError: Error, Hashable, Sendable {
   case unavailable
   /// The service is running but cannot save changes, so it made none: reads still answer.
   case storeUnavailable
+  /// The caller made as many writes as it may in a while, so the service refused this one and
+  /// changed nothing. It may write again at `retryAt`, `retryAfter` seconds after the refusal;
+  /// both are whole seconds, rounded up. Only callers below `editor` are limited.
+  case rateLimited(retryAt: Date, retryAfter: Int)
   /// The request was written for an API version this service does not speak; `supported` lists
   /// the versions it does.
   case unsupportedVersion(requested: Int, supported: [Int])
@@ -51,10 +55,12 @@ extension ControlError: Codable {
     case notPermitted, notFound, alreadyExists, revisionConflict, tooManyProposals, notPending
     case invalidRequest
     case unavailable, storeUnavailable, unsupportedVersion, unsupportedCall
+    case rateLimited
   }
 
   private enum CodingKeys: String, CodingKey {
     case code, requiredRole, ruleID, current, status, reason, requested, supported, call
+    case retryAt, retryAfter
   }
 
   // So `--json` can report a client's own failure in the same form; a service that sent it would
@@ -98,6 +104,10 @@ extension ControlError: Codable {
         supported: try container.decode([Int].self, forKey: .supported))
     case .unsupportedCall:
       self = .unsupportedCall(call: try container.decode(String.self, forKey: .call))
+    case .rateLimited:
+      self = .rateLimited(
+        retryAt: try container.decode(WholeSecondDate.self, forKey: .retryAt).date,
+        retryAfter: try container.decode(Int.self, forKey: .retryAfter))
     }
   }
 
@@ -134,6 +144,10 @@ extension ControlError: Codable {
     case .unsupportedCall(let call):
       try container.encode(Code.unsupportedCall, forKey: .code)
       try container.encode(call, forKey: .call)
+    case .rateLimited(let retryAt, let retryAfter):
+      try container.encode(Code.rateLimited, forKey: .code)
+      try container.encode(WholeSecondDate(retryAt), forKey: .retryAt)
+      try container.encode(retryAfter, forKey: .retryAfter)
     case .unrecognized(let code):
       try container.encode(code, forKey: .code)
     case .undecodableAnswer:

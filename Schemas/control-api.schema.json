@@ -185,7 +185,8 @@
         "proposed",
         "refused",
         "rejected",
-        "expired"
+        "expired",
+        "rateLimited"
       ],
       "type": "string"
     },
@@ -628,6 +629,27 @@
           "required": [
             "code",
             "call"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The caller made as many writes as it may in a while and changed nothing; it may write again at retryAt, retryAfter seconds from now.",
+          "properties": {
+            "code": {
+              "const": "rateLimited"
+            },
+            "retryAfter": {
+              "type": "integer"
+            },
+            "retryAt": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "retryAfter",
+            "retryAt"
           ],
           "type": "object"
         },

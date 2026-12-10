@@ -20,6 +20,9 @@ public actor PolicyService {
   private let storeIssue: StoreIssue?
   private let now: @Sendable () -> Date
   private let newID: @Sendable () -> UUID
+  /// How many writes each caller below `editor` made lately. In memory only: a restart of the
+  /// service clears it.
+  private var writeLimit = WriteLimit()
 
   /// A service whose rules, proposals, audit log, mode and filter start as `state` holds them and
   /// are kept in an `InMemoryPolicyStore`, gone with the process.
@@ -98,7 +101,10 @@ public actor PolicyService {
   /// nothing else: not the role, the gate or any cap. Never throws: oversized or unreadable input becomes `invalidRequest`, another API version
   /// becomes `unsupportedVersion`, a call this version does not know becomes `unsupportedCall`,
   /// and a request above the caller's role becomes `notPermitted` before the service looks at its
-  /// parameters.
+  /// parameters. A write from a caller below `editor` beyond `WriteLimit.maximumWrites` a minute
+  /// becomes `rateLimited`, after the role check and before the write gate; it changes nothing,
+  /// and only the first such refusal in a minute is recorded in the audit log, so a caller in a
+  /// loop cannot push real history out of it.
   public func handle(_ bytes: Data, caller: Caller) -> Data {
     encode(ResponseEnvelope(answer(bytes, caller: caller)))
   }
@@ -130,6 +136,13 @@ public actor PolicyService {
     }
     // One reading of the clock per request, so everything it makes or expires agrees on the time.
     let now = now()
+    if Self.writes(request),
+      case .refuse(let retryAt, let retryAfter, let record) = writeLimit.decide(
+        for: caller, at: now)
+    {
+      if record { recordRateLimit(of: request, by: caller, claiming: envelope.client, at: now) }
+      return .failure(.rateLimited(retryAt: retryAt, retryAfter: retryAfter))
+    }
     // The request works on a copy. What it changed, expired proposals and an ended pause included,
     // reaches the store in one commit before the service adopts the copy and answers. If the store
     // refuses it, the service keeps the state it had, which is what the store still holds: a
@@ -167,8 +180,39 @@ public actor PolicyService {
     return result
   }
 
+  /// Records that `caller` reached the write limit with `request`, in a commit of its own: the
+  /// refusal changes nothing else, not even an expiry that is due. If the store refuses the entry,
+  /// the caller is still refused.
+  private func recordRateLimit(
+    of request: ControlRequest, by caller: Caller, claiming client: ClaimedClient?, at now: Date
+  ) {
+    guard let action = Self.auditAction(of: request) else { return }
+    var next = state
+    next.recordRateLimit(of: action, by: caller, claiming: client, at: now, newID: newID)
+    try? store.commit(next.changes(since: state))
+  }
+
+  /// How the audit log names a write call; nil for a call that is not one. No default case, so a
+  /// new call does not compile until it is decided here.
+  private static func auditAction(of request: ControlRequest) -> AuditAction? {
+    switch request {
+    case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule, .listProposals,
+      .getProposal, .listAudit, .explainVerdict, .exportRules:
+      nil
+    case .addRule: .addRule
+    case .removeRule: .removeRule
+    case .updateRule: .updateRule
+    case .approveProposal: .approveProposal
+    case .rejectProposal: .rejectProposal
+    case .setMode: .setMode
+    case .pauseFilter: .pauseFilter
+    case .resumeFilter: .resumeFilter
+    case .importRules: .importRules
+    }
+  }
+
   /// Whether `request` asks to change the policy, dry runs included: what a degraded service
-  /// refuses. No default case, so a new call does not compile until it is decided here.
+  /// refuses and what the write limit counts. No default case, so a new call does not compile until it is decided here.
   private static func writes(_ request: ControlRequest) -> Bool {
     switch request {
     case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule, .listProposals,

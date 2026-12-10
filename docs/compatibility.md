@@ -109,9 +109,13 @@ A client reads an answer from a newer service as far as it can.
 - An error code the client does not know, or a known one whose details it cannot read, becomes
   `unrecognized` with that code. The codes are `notPermitted`, `notFound`, `alreadyExists`,
   `revisionConflict`, `tooManyProposals`, `notPending`, `invalidRequest`, `unavailable`,
-  `storeUnavailable`, `unsupportedVersion` and `unsupportedCall`. `unavailable` means the
-  extension is not running; `storeUnavailable` means it is running but cannot save changes, so a
-  write changed nothing while reads still answer. A change that needs a person is not an error: it is an answer whose
+  `storeUnavailable`, `rateLimited`, `unsupportedVersion` and `unsupportedCall`. `unavailable`
+  means the extension is not running; `storeUnavailable` means it is running but cannot save
+  changes, so a write changed nothing while reads still answer. `rateLimited` means a caller below
+  `editor` made 30 write calls, dry runs included, in the last 60 seconds, by its verified kind,
+  name and session; the write changed nothing and may be made again at `retryAt`, `retryAfter`
+  seconds later, both rounded up to whole seconds. It comes after the role check and before the
+  write gate. A newer service may change the numbers; a client reads the time it is given. A change that needs a person is not an error: it is an answer whose
   `status` is `proposed`.
 - Call names in `getCapabilities` that the client does not know are skipped.
 - A client reads the error of an envelope before it checks the envelope's version, so a newer
@@ -127,8 +131,10 @@ strict object may leave out, and checks that the schema and the real decoder agr
 read is the original or keeps the unknown part;
 `unknownStatusValuesAreKeptAsReceived`, `statusValuesOfAnotherTypeAreRefused`,
 `anExplanationByARuleNamesIt`,
-`errorsFromANewerServiceAreRead` and
-`capabilitiesIgnoreCallsTheClientDoesNotKnow` in `EnvelopeTests.swift`; `badAnswersSurfaceAsErrors`
+`errorsFromANewerServiceAreRead`, `errorsKeepTheirCodes` and
+`capabilitiesIgnoreCallsTheClientDoesNotKnow` in `EnvelopeTests.swift`;
+`anAgentMakesThirtyWritesAMinute`, `theLimitIsPerVerifiedCallerAndSparesPeople` and
+`theLimitComesAfterTheRoleAndBeforeTheGate` in `WriteLimitTests.swift`; `badAnswersSurfaceAsErrors`
 and `newCallsInCapabilitiesAreSkipped` in `ControlClientTests.swift`.
 
 ## Verified, observed and claimed: who made a change
@@ -147,7 +153,8 @@ nobody mistakes one for another:
 - **Claimed** by the client: `claimedClient`, the `name` and `version` from the request
   envelope's `client`, such as what an agent's harness told the MCP server in `initialize`. Any
   caller can claim anything, a role's name or `tinybouncer` included, so the service never uses a
-  claim for a decision: not the role, the write gate, a cap or an audit query by `actor`. It only
+  claim for a decision: not the role, the write gate, a cap, the write limit or an audit query by
+  `actor`. It only
   records it, and leaves the key out when nothing was claimed.
 
 The verified user and code signature and everything observed are filled only once the system
