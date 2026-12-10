@@ -35,9 +35,10 @@ final class WindowRouter {
     opening.reopened()
   }
 
-  /// The proposals were read, `waiting` nil when they could not be: the first read after the
-  /// window opened shows Proposals when any wait and setup is complete.
-  func proposalsRead(waiting: Int?, setupComplete: Bool) {
-    if let tab = opening.read(waiting: waiting, setupComplete: setupComplete) { self.tab = tab }
+  /// The proposals were read or setup changed, `waiting` nil when the proposals were not read:
+  /// once both are known after the window opened, it shows Proposals when any wait and setup is
+  /// complete (`WindowOpening`).
+  func proposalsRead(waiting: Int?, setup: SetupProgress) {
+    if let tab = opening.read(waiting: waiting, setup: setup) { self.tab = tab }
   }
 }

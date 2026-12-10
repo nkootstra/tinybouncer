@@ -11,6 +11,7 @@ struct ContentView: View {
   let policy: PolicyModel
   @Bindable var router: WindowRouter
   @State private var confirmsUninstall = false
+  @Environment(\.openWindow) private var openWindow
 
   var body: some View {
     VStack(spacing: 0) {
@@ -41,12 +42,14 @@ struct ContentView: View {
     .frame(minWidth: 680, minHeight: 560)
     .onAppear {
       router.windowOpened()
+      router.openWindow = { openWindow(id: "main") }
       policy.lookNow()
     }
     // The connection is checked again when setup can have brought the extension up, when the
     // app becomes active, and on a backoff while it should answer and the app can be seen.
     .onChange(of: controller.progress, initial: true) { _, progress in
       policy.setupChanged(to: progress)
+      router.proposalsRead(waiting: policy.board?.pending.count, setup: progress)
     }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
     {
