@@ -167,6 +167,12 @@
         // Code signing gives the path by pid alone; the token's names this image.
         identity.executablePath = try? token.executablePath().get()
         return .resolved(identity, .kernelSignature)
+      case .failure(let failure)
+      where failure.stopped.status == errSecCSInfoPlistFailed:
+        // The helper reads the Info.plist from the bundle on disk now, which an update may have
+        // replaced while the code runs: that says nothing against the running code, so the file's
+        // lookup decides.
+        return LookupFailure(failure, resolution: .failed(.changedOnDisk)).stop(&trace)
       case .failure(let failure):
         return failure.stop(&trace)
       }
@@ -387,6 +393,12 @@
     init(issue: IdentityIssue, at step: LookupStep) {
       resolution = .failed(issue)
       stopped = LookupTrace.Stop(step: step, status: nil)
+    }
+
+    /// `failure`'s step and status, standing for `resolution` instead.
+    init(_ failure: LookupFailure, resolution: Resolution) {
+      self.resolution = resolution
+      stopped = failure.stopped
     }
 
     /// The resolution, after recording in `trace` where the lookup stopped.
