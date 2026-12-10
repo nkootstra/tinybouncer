@@ -7,8 +7,9 @@ import ServiceManagement
 
 /// Installs, confirms and removes the development filter, and keeps the status line current.
 ///
-/// No network calls of its own: it talks to the system's extension manager and filter
-/// configuration only.
+/// It talks to the system's extension manager and filter configuration, and makes one kind of
+/// network call of its own: the network check around each save (`NetworkCheck`, `NetworkProbe`),
+/// a HEAD request to each of three well-known HTTPS addresses before the save and again after it.
 @MainActor
 @Observable
 final class FilterController {
@@ -16,6 +17,8 @@ final class FilterController {
   private(set) var filterState = SetupProgress.Filter.unknown
   private(set) var saveState = SetupProgress.Save.none
   private(set) var update = SetupProgress.Update.none
+  /// The network check around the last save, for the window.
+  private(set) var networkCheck = NetworkCheck.Phase.idle
   private(set) var lastResult: String?
   /// The errors to show; a later success clears the ones it makes stale.
   private(set) var errors = StepErrors()
@@ -56,6 +59,9 @@ final class FilterController {
   /// Counts the saves that succeeded, so a removal that started before one does not end the
   /// countdown that save started.
   @ObservationIgnored private var savesSucceeded = 0
+  /// Counts Remove filter and Uninstall clicks, so a save that waited for its network baseline
+  /// is dropped when one came meanwhile.
+  @ObservationIgnored private var removalsAsked = 0
   /// When to ask for activation and when to save by itself; see `InstallFlow`.
   @ObservationIgnored private var flow = InstallFlow(installPendingFromLastRun: false)
   /// Tells the app about an approval in System Settings on macOS 15.1 and later; nil before, or
@@ -126,6 +132,7 @@ final class FilterController {
   }
 
   func removeFilter() {
+    removalsAsked += 1
     flow.abandon()
     run(nil)
     Task { await remove() }
@@ -140,6 +147,7 @@ final class FilterController {
   /// Removes the filter, then the system extension (`UninstallFlow`); the person confirmed it.
   func uninstall() {
     guard let command = uninstalling.start() else { return }
+    removalsAsked += 1
     flow.abandon()
     run(nil)
     perform(command)
@@ -347,6 +355,17 @@ final class FilterController {
     }
     saving = true
     saveState = .saving
+    // Taken before the save, so a network that was down already is not blamed on the filter.
+    networkCheck = .baseline
+    let removals = removalsAsked
+    let baseline = await NetworkProbe.run()
+    networkCheck = .idle
+    // Remove filter or Uninstall clicked while the baseline ran: the save is no longer wanted.
+    guard removalsAsked == removals else {
+      saving = false
+      saveState = .none
+      return
+    }
     let manager = NEFilterManager.shared()
     // Armed before saving, so a crash between saving and starting the countdown is undone too.
     UserDefaults.standard.set(true, forKey: Self.awaitingConfirmationKey)
@@ -368,6 +387,8 @@ final class FilterController {
       countdownChanged()
       lastResult = "Filter installed and enabled."
       errors.succeeded(.enableFilter)
+      let save = savesSucceeded
+      Task { await checkNetwork(baseline: baseline, afterSave: save) }
     } catch {
       saving = false
       saveState = .none
@@ -383,6 +404,40 @@ final class FilterController {
       }
     }
     refreshFilterState()
+  }
+
+  /// Keeps the filter saved as save number `save` when the network still works through it, and
+  /// removes it at once when nothing that loaded before loads now; otherwise, or when the
+  /// countdown has moved on, it leaves the decision to the countdown and the person.
+  private func checkNetwork(baseline: [NetworkCheck.Outcome], afterSave save: Int) async {
+    networkCheck = .checking
+    try? await Task.sleep(for: NetworkCheck.settleDelay)
+    // The extension's count of flows seen, around the probes: the evidence that the filter was
+    // in their path.
+    let seenBefore = try? await FlowLogClient.fetch().get().counters.flowsSeen
+    let after = await NetworkProbe.run()
+    let seenAfter = try? await FlowLogClient.fetch().get().counters.flowsSeen
+    // A newer save checks for itself; a filter kept or removed meanwhile needs no answer.
+    guard save == savesSucceeded, case .counting = countdown.phase else {
+      if save == savesSucceeded { networkCheck = .idle }
+      return
+    }
+    let verdict = NetworkCheck.decide(
+      baseline: baseline, after: after,
+      filterSaw: NetworkCheck.filterSaw(before: seenBefore, after: seenAfter),
+      secondsLeft: countdown.secondsLeft(at: clock.now))
+    networkCheck = .decided(verdict)
+    switch verdict {
+    case .keep:
+      keep()
+    case .remove:
+      if countdown.networkBroken() == .removeFilter {
+        countdownChanged()
+        await remove()
+      }
+    case .fallBack:
+      break
+    }
   }
 
   /// Removes the filter configuration; works whatever the state of the extension.
@@ -487,5 +542,63 @@ final class FilterController {
     case .kept: .kept
     case .removing, .removalFailed: .removing
     }
+  }
+}
+
+/// The requests of the network check (`NetworkCheck`): one HEAD request to each of its probes, all
+/// at once, each given up after `NetworkCheck.timeout`. Any HTTP answer counts as reached.
+/// Redirects are not followed, and no cookies, cache or credentials are kept or sent: an
+/// ephemeral session, thrown away after each run.
+enum NetworkProbe {
+  /// The outcomes in the order of `NetworkCheck.probes`.
+  nonisolated static func run() async -> [NetworkCheck.Outcome] {
+    let seconds = TimeInterval(NetworkCheck.timeout.components.seconds)
+    let configuration = URLSessionConfiguration.ephemeral
+    configuration.timeoutIntervalForRequest = seconds
+    configuration.timeoutIntervalForResource = seconds
+    configuration.waitsForConnectivity = false
+    configuration.httpCookieAcceptPolicy = .never
+    configuration.httpShouldSetCookies = false
+    configuration.urlCache = nil
+    configuration.urlCredentialStorage = nil
+    let session = URLSession(configuration: configuration)
+    defer { session.invalidateAndCancel() }
+    return await withTaskGroup(of: (Int, NetworkCheck.Outcome).self) { group in
+      for (index, address) in NetworkCheck.probes.enumerated() {
+        group.addTask { (index, await probe(address, seconds: seconds, session: session)) }
+      }
+      var outcomes = Array(
+        repeating: NetworkCheck.Outcome.unreached, count: NetworkCheck.probes.count)
+      for await (index, outcome) in group {
+        outcomes[index] = outcome
+      }
+      return outcomes
+    }
+  }
+
+  private nonisolated static func probe(
+    _ address: String, seconds: TimeInterval, session: URLSession
+  ) async -> NetworkCheck.Outcome {
+    guard let url = URL(string: address) else { return .unreached }
+    var request = URLRequest(
+      url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: seconds)
+    request.httpMethod = "HEAD"
+    request.httpShouldHandleCookies = false
+    do {
+      let (_, response) = try await session.data(for: request, delegate: RefuseRedirects())
+      return response is HTTPURLResponse ? .reached : .unreached
+    } catch {
+      return .unreached
+    }
+  }
+}
+
+/// Answers every redirect with "do not follow", so the redirect itself is the answer.
+private final class RefuseRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
+  ) async -> URLRequest? {
+    nil
   }
 }
