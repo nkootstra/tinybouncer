@@ -32,6 +32,20 @@ struct ContentView: View {
     }
     .frame(minWidth: 680, minHeight: 560)
     .task { await policy.refresh() }
+    // The connection is checked again when setup can have brought the extension up, when the
+    // app becomes active, and on a backoff while it should answer and the app can be seen.
+    .onChange(of: controller.progress, initial: true) { _, progress in
+      policy.setupChanged(to: progress)
+    }
+    .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
+    {
+      _ in policy.windowBecameActive()
+    }
+    .onReceive(
+      NotificationCenter.default.publisher(for: NSApplication.didChangeOcclusionStateNotification)
+    ) { _ in
+      policy.windowVisibilityChanged(visible: NSApp.occlusionState.contains(.visible))
+    }
     .confirmationDialog("Uninstall Tiny Bouncer?", isPresented: $confirmsUninstall) {
       Button("Uninstall", role: .destructive) { controller.uninstall() }
     } message: {
