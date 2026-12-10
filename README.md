@@ -159,9 +159,9 @@ during the countdown, it removes the filter when it next opens.
 nscurl https://example.com
 ```
 
-fails while the filter is on. `curl` is not blocked: the system tells the filter a connection's
-hostname only for connections made through URLSession or Network.framework, and the filter allows
-every connection whose hostname it does not know.
+fails while the filter is on. In the first test install `curl https://example.com` failed too,
+while resolving the name. The filter drops only connections the system names as `example.com` or
+a subdomain and allows every connection whose hostname it is not told.
 
 ### Watch the log
 
