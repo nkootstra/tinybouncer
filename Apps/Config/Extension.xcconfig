@@ -6,3 +6,7 @@ PRODUCT_MODULE_NAME = TinyBouncerExtension
 INFOPLIST_FILE = Extension/Info.plist
 CODE_SIGN_ENTITLEMENTS = Extension/Extension.entitlements
 SKIP_INSTALL = YES
+
+// YES makes the filter drop what a deny rule matches, and retires the development filter's drop
+// of example.com; NO, the default, only logs the rules' verdict beside it.
+TINYBOUNCER_ENFORCE_POLICY = NO

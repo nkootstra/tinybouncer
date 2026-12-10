@@ -3,14 +3,21 @@ import Foundation
 import Identity
 import IdentityResolver
 import Synchronization
+import TinyBouncerCore
 import os
 
-/// Finds out who opens each flow and keeps the most recent flows, without ever holding up or
-/// changing a verdict.
+/// Decides each new flow from the published rules, finds out who opens it and keeps the most
+/// recent flows.
 ///
-/// The filter decides first and hands the decided flow to `observe`. An answer the identity cache
-/// already holds is recorded at once; anything else is queued and looked up on one background
-/// queue, one at a time. The queue holds at most `pendingCapacity` lookups and drops the oldest
+/// `decide` runs on the flow's thread and returns at once: it reads the policy from `policy`, the
+/// identity cache, and asks the rules once (`PolicyOutcome.decide`). In the `shadow` stage the
+/// development filter's verdict is the one returned and the rules' verdict is only recorded; in
+/// `enforce` the rules' verdict is returned and the development filter is retired. An answer the
+/// identity cache already holds is used at once; anything else is queued and looked up on one
+/// background queue, one at a time. While shadowing, a flow whose identity was not cached is
+/// asked about once its lookup answers, off the flow's thread. While enforcing, such a flow is
+/// decided at once as an unidentified program when no rule names a process, and allowed
+/// (`noIdentityInTime`) when one does. The queue holds at most `pendingCapacity` lookups and drops the oldest
 /// when full, so a burst of new processes cannot grow memory or a backlog. Lookups stop at the
 /// kernel's check (`kernelOnly`), reading the kernel's copy of the signature before the file's:
 /// nothing on disk is hashed.
@@ -27,10 +34,19 @@ final class FlowMonitor: Sendable {
 
   static let pendingCapacity = 64
 
+  /// What flows are decided from. Empty until the policy service publishes, which allows every
+  /// flow and logs `reason=noPolicy`.
+  ///
+  /// Integration point: nothing in the extension runs a `PolicyService` yet. The host that does
+  /// passes `publish: { FlowMonitor.shared.policy.publish(FlowPolicy(snapshot: $0.snapshot,
+  /// storeUnavailable: $0.storeIssue != nil)) }` to the service's initializer; nothing else.
+  let policy = PolicySnapshotHolder()
+
   private struct Pending: Sendable {
     var sequence: UInt64
     var token: AuditToken
     var record: FlowRecord
+    var facts: FlowFacts
     var hostname: String?
     var remote: String?
   }
@@ -41,6 +57,9 @@ final class FlowMonitor: Sendable {
     var draining = false
     /// Failure kinds already logged as errors; bounded like the counters.
     var reportedFailures: Set<String> = []
+    /// Whether a flow was allowed because the policy service could not read its store, which is
+    /// logged once as an error.
+    var reportedStoreUnavailable = false
   }
 
   private let resolver = CodeResolver()
@@ -48,28 +67,56 @@ final class FlowMonitor: Sendable {
   private let worker = DispatchQueue(label: "com.tinybouncer.flow-identity", qos: .utility)
   private let logger = Logger(subsystem: "com.tinybouncer", category: "flow")
 
-  /// Records a decided flow; `token` is the flow's source app audit token. Returns at once.
-  func observe(_ record: FlowRecord, token: AuditToken?, hostname: String?, remote: String?) {
+  /// Decides a new flow and records it; returns the verdict to give it at once. `record` holds
+  /// what the system told about the flow, `facts` the same for the rules, `token` the flow's source
+  /// app audit token, and `developmentDrops` what the development filter decided.
+  func decide(
+    _ record: FlowRecord, facts: FlowFacts, token: AuditToken?, developmentDrops: Bool,
+    hostname: String?, remote: String?
+  ) -> FlowVerdict {
+    let (policy, stage) = self.policy.current
     var record = record
-    guard let token else {
+    let known: ProcessIdentity?
+    if let token {
+      let cached = resolver.cached(token)
+      record.identity = cached.map(FlowIdentity.init) ?? .pending
+      known = cached.map(ProcessIdentity.init)
+    } else {
       record.identity = .noToken
-      state.withLock { _ = $0.flows.add(record) }
-      log(record, hostname: hostname, remote: remote, level: .info)
-      return
+      known = .unidentified
     }
-    if let cached = resolver.cached(token) {
-      record.identity = FlowIdentity(cached)
+    if let known {
+      record.policy = PolicyOutcome.decide(
+        facts.connection(by: known), policy: policy, stage: stage, at: record.time)
+    } else if stage == .enforce {
+      record.policy =
+        policy.map { !$0.storeUnavailable && $0.snapshot.namesProcesses } == true
+        ? .allowed(.noIdentityInTime, stage: stage)
+        : PolicyOutcome.decide(
+          facts.connection(by: .unidentified), policy: policy, stage: stage, at: record.time)
+    }
+    let drops = stage == .enforce ? record.policy?.drops == true : developmentDrops
+    record.verdict = drops ? .drop : .allow
+    observe(record, facts: facts, token: token, hostname: hostname, remote: remote)
+    return record.verdict
+  }
+
+  /// Records a decided flow. Returns at once.
+  private func observe(
+    _ record: FlowRecord, facts: FlowFacts, token: AuditToken?, hostname: String?, remote: String?
+  ) {
+    guard let token, record.identity == .pending else {
       state.withLock { _ = $0.flows.add(record) }
-      log(record, hostname: hostname, remote: remote, level: .debug)
+      log(record, hostname: hostname, remote: remote, level: token == nil ? .info : .debug)
       return
     }
 
-    record.identity = .pending
     let (dropped, startDraining) = state.withLock { state in
       let sequence = state.flows.add(record)
       let dropped = state.pending.push(
         Pending(
-          sequence: sequence, token: token, record: record, hostname: hostname, remote: remote))
+          sequence: sequence, token: token, record: record, facts: facts, hostname: hostname,
+          remote: remote))
       if let dropped {
         state.flows.complete(dropped.sequence, identity: .skipped, lookupMicroseconds: nil)
       }
@@ -77,13 +124,31 @@ final class FlowMonitor: Sendable {
       state.draining = true
       return (dropped, startDraining)
     }
-    if var skipped = dropped?.record {
-      skipped.identity = .skipped
-      log(skipped, hostname: dropped?.hostname, remote: dropped?.remote, level: .info)
-    }
     if startDraining {
       worker.async { self.drain() }
     }
+    if let dropped {
+      // Asking the rules again is not the flow thread's work.
+      worker.async {
+        var skipped = dropped
+        skipped.record.identity = .skipped
+        self.settleDeferred(&skipped, process: .unidentified)
+        self.log(skipped.record, hostname: skipped.hostname, remote: skipped.remote, level: .info)
+      }
+    }
+  }
+
+  /// Asks the rules about a flow decided before its identity was known, once it is or will not be:
+  /// recorded only, as the flow kept the development filter's verdict. Off the flow's thread, and
+  /// outside the lock the flow's thread takes.
+  private func settleDeferred(_ pending: inout Pending, process: ProcessIdentity) {
+    guard pending.record.policy == nil else { return }
+    let outcome = PolicyOutcome.decide(
+      pending.facts.connection(by: process), policy: policy.current.policy, stage: .shadow,
+      at: pending.record.time)
+    pending.record.policy = outcome
+    let sequence = pending.sequence
+    state.withLock { $0.flows.settle(sequence, policy: outcome) }
   }
 
   /// The recent flows and counters, for the app.
@@ -102,7 +167,7 @@ final class FlowMonitor: Sendable {
         }
         return next
       }
-      guard let next else { return }
+      guard var next else { return }
 
       // A process that opened several flows at once queued each of them; the first lookup fills
       // the cache for the rest, which are cache hits, not lookups, and are not timed.
@@ -115,9 +180,10 @@ final class FlowMonitor: Sendable {
         Self.details($0, resolution: resolution, token: next.token)
       }
 
-      var record = next.record
-      record.identity = FlowIdentity(resolution)
-      record.lookupMicroseconds = microseconds
+      next.record.identity = FlowIdentity(resolution)
+      next.record.lookupMicroseconds = microseconds
+      settleDeferred(&next, process: ProcessIdentity(resolution))
+      let record = next.record
       let firstOfItsKind = state.withLock { state in
         state.flows.complete(
           next.sequence, identity: record.identity, lookupMicroseconds: microseconds)
@@ -168,6 +234,16 @@ final class FlowMonitor: Sendable {
     _ record: FlowRecord, hostname: String?, remote: String?, details: Details? = nil,
     level: OSLogType
   ) {
+    if record.policy?.reason == .storeUnavailable,
+      state.withLock({ state in
+        defer { state.reportedStoreUnavailable = true }
+        return !state.reportedStoreUnavailable
+      })
+    {
+      logger.error(
+        "The policy service cannot read its store: every flow is allowed until it can (reason=storeUnavailable)"
+      )
+    }
     let line = FlowLine.text(record) + (details.map { " " + $0.text } ?? "")
     if let path = details?.path {
       logger.log(
