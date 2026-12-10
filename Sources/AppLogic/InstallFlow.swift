@@ -34,6 +34,9 @@ public struct InstallFlow: Equatable, Sendable {
   public private(set) var latched = false
   /// Whether the last look-up or request found the extension waiting for approval.
   public private(set) var awaitingApproval = false
+  /// Whether macOS was told not to let the app filter network content at the last save, so Try
+  /// again may save once.
+  public private(set) var saveDenied = false
 
   /// The app has started. `installPendingFromLastRun` is the saved `installPending`. When the
   /// app is removing a filter nobody kept in the last run, that install is over: the person did
@@ -48,6 +51,7 @@ public struct InstallFlow: Equatable, Sendable {
   public mutating func installClicked() -> Command? {
     latched = false
     installPending = true
+    saveDenied = false
     mayAutoSave = true
     return requestActivation()
   }
@@ -102,6 +106,20 @@ public struct InstallFlow: Equatable, Sendable {
   public mutating func abandon() {
     installPending = false
     mayAutoSave = false
+    saveDenied = false
+  }
+
+  /// The save failed because macOS was told not to allow filtering. The install is not saved
+  /// again by itself; Try again is the person's to click.
+  public mutating func denied() {
+    saveDenied = true
+  }
+
+  /// The person clicked Try again: one save, and only after a refusal.
+  public mutating func tryAgainClicked() -> Command? {
+    guard saveDenied else { return nil }
+    saveDenied = false
+    return .saveFilter
   }
 
   /// Whether the app should look the extension up now and then, because nothing else would tell

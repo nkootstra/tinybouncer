@@ -166,3 +166,27 @@ func pollingOnlyWhileWaitingAndUnobserved(awaiting: Bool, canObserve: Bool, poll
   _ = flow.becameEnabled()
   #expect(!flow.needsPolling(canObserve: false))
 }
+
+/// Try again saves once per refusal, and only after one.
+@Test func tryAgainSavesOncePerRefusal() {
+  var flow = InstallFlow(installPendingFromLastRun: false)
+  #expect(flow.tryAgainClicked() == nil)
+  _ = flow.installClicked()
+  #expect(flow.activationFinished(active: true) == .saveFilter)
+  flow.denied()
+  #expect(flow.tryAgainClicked() == .saveFilter)
+  #expect(flow.tryAgainClicked() == nil)
+  flow.denied()
+  flow.abandon()
+  #expect(flow.tryAgainClicked() == nil)
+}
+
+/// A refusal is not saved again by itself, also when the activation finishes once more.
+@Test func aRefusalIsNotRetriedWithoutAClick() {
+  var flow = InstallFlow(installPendingFromLastRun: false)
+  _ = flow.installClicked()
+  _ = flow.activationFinished(active: true)
+  flow.denied()
+  #expect(flow.activationFinished(active: true) == nil)
+  #expect(flow.becameEnabled() == nil)
+}

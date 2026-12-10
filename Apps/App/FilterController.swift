@@ -108,6 +108,11 @@ final class FilterController {
     }
   }
 
+  /// Saves the filter once more after macOS was told not to allow filtering.
+  func tryAgain() {
+    run(flow.tryAgainClicked())
+  }
+
   func removeFilter() {
     flow.abandon()
     run(nil)
@@ -156,6 +161,9 @@ final class FilterController {
   /// polling to match it.
   private func run(_ command: InstallFlow.Command?) {
     UserDefaults.standard.set(flow.installPending, forKey: Self.installPendingKey)
+    // The flow decides whether Try again still means anything; a refusal it let go of (after
+    // Remove filter, Uninstall or Install filter) is not offered.
+    if saveState == .denied && !flow.saveDenied { saveState = .none }
     switch command {
     case .activate:
       switch extensionState {
@@ -319,6 +327,7 @@ final class FilterController {
         domain: error.domain, code: error.code, description: error.localizedDescription)
       if failure == .permissionDenied {
         saveState = .denied
+        flow.denied()
       } else {
         errors.failed(.enableFilter, failure.sentence)
       }
