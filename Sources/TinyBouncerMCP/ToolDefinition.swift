@@ -227,8 +227,8 @@ struct ToolResult: Hashable, Sendable {
     case .agentAccessOff:
       (
         "agentAccessOff",
-        "a person turned agent access off in Tiny Bouncer, so it answers no call from this "
-          + "server. Stop calling Tiny Bouncer tools and tell the user; only a person can turn "
+        "agent access is off in Tiny Bouncer, so it answers no call from this server."
+          + " Stop calling Tiny Bouncer tools and tell the user; only a person can turn "
           + "it on again."
       )
     case .rateLimited(let retryAt, let retryAfter):
