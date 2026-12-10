@@ -98,9 +98,12 @@ final class FlowMonitor: Sendable {
       }
       guard let next else { return }
 
+      // A process that opened several flows at once queued each of them; the first lookup fills
+      // the cache for the rest, which are cache hits, not lookups, and are not timed.
+      let cached = resolver.cached(next.token)
       let start = clock.now
-      let resolution = resolver.resolve(next.token, verifying: .kernelOnly)
-      let microseconds = Self.microseconds(start.duration(to: clock.now))
+      let resolution = cached ?? resolver.resolve(next.token, verifying: .kernelOnly)
+      let microseconds = cached == nil ? Self.microseconds(start.duration(to: clock.now)) : nil
 
       var record = next.record
       record.identity = FlowIdentity(resolution)
@@ -119,7 +122,9 @@ final class FlowMonitor: Sendable {
           "Identity lookup failed: \(firstOfItsKind, privacy: .public); later ones are logged at info level"
         )
       }
-      log(record, hostname: next.hostname, remote: next.remote, level: .info)
+      log(
+        record, hostname: next.hostname, remote: next.remote,
+        level: cached == nil ? .info : .debug)
     }
   }
 
