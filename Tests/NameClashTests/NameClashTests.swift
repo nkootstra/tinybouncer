@@ -74,7 +74,7 @@ private typealias UnqualifiedIdentityNames = (
 // NetworkExtension.
 private typealias UnqualifiedExtensionNames = (
   DevelopmentFilter, FlowRecord, FlowVerdict, FlowDirection, FlowIdentity, FlowCounters,
-  RecentFlows, DropOldestQueue<Int>, FlowSnapshot, FlowSnapshotError, FlowLine
+  RecentFlows, DropOldestQueue<Int>, FlowSnapshot, FlowSnapshotError, FlowLine, PeerRequirement
 )
 
 // Every public type of AppLogic, which the app imports alongside SwiftUI and SystemExtensions.
