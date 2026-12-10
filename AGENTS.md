@@ -118,8 +118,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - Code ID forms: `TinyBouncerCore/CodeID.swift` → `TinyBouncerCoreTests/CodeIDTests.swift`
 - Code identity, identity issues and their severity, interpreters, the identity cache and its
   shared, locked form: `Identity` → `IdentityTests`
-- Audit token to code identity, its checks and their depth: `IdentityResolver` →
-  `IdentityResolverTests` (macOS only)
+- Audit token to code identity, its checks and their depth, each step's time and failure
+  (`LookupTrace`): `IdentityResolver` → `IdentityResolverTests` (macOS only)
 - Development filter, its countdown, the app's errors (`StepErrors`): `ExtensionLogic`, `AppLogic` →
   `ExtensionLogicTests`, `AppLogicTests`; the shells in `Apps/` have no tests
 - Development extension's verdict, recent flows, counters, flow line, snapshot, who may read them
