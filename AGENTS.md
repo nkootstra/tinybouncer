@@ -63,6 +63,8 @@ TinyBouncerService or TinyBouncerStore; `make shipping` enforces it.
   diff.
 - `TINYBOUNCER_BENCHMARK=1 swift test -c release --filter blocklistAtOneMillionEntries`: prints
   the one-million-entry blocklist benchmark's times; opt-in, asserts no time.
+- `TINYBOUNCER_BENCHMARK=1 swift test -c release --filter evaluateWithAThousandRules`: the time
+  one `evaluate` takes against 1,000 rules, the filter's work per new flow; opt-in likewise.
 - Linux needs `libsqlite3-dev` (not in the official Swift images).
 - `swift run --quiet tinybouncer-demo status`: the CLI against the fake extension.
 - `swift run --quiet tinybouncer-demo mcp`: the MCP server against the fake, JSON-RPC lines on
