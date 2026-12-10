@@ -1,4 +1,7 @@
 import ExtensionLogic
+import Foundation
+import IdentityResolver
+import Network
 import NetworkExtension
 import os
 
@@ -34,10 +37,51 @@ final class FilterDataProvider: NEFilterDataProvider {
   override func handleNewFlow(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
     // remoteHostname is only known for flows opened by name through Network.framework or
     // URLSession; anything else is allowed.
-    guard let socketFlow = flow as? NEFilterSocketFlow,
-      DevelopmentFilter.shouldDrop(remoteHostname: socketFlow.remoteHostname)
-    else { return .allow() }
-    logger.info("Dropped a flow to \(socketFlow.remoteHostname ?? "", privacy: .private)")
-    return .drop()
+    let socketFlow = flow as? NEFilterSocketFlow
+    let hostname = socketFlow?.remoteHostname
+    let drops = socketFlow != nil && DevelopmentFilter.shouldDrop(remoteHostname: hostname)
+    if drops {
+      logger.info("Dropped a flow to \(hostname ?? "", privacy: .private)")
+    }
+    // Decided above; identity is only observed and never changes or delays the verdict.
+    observe(flow, socketFlow: socketFlow, hostname: hostname, verdict: drops ? .drop : .allow)
+    return drops ? .drop() : .allow()
+  }
+
+  /// Copies plain values out of `flow` and hands them to the flow monitor, which returns at once.
+  private func observe(
+    _ flow: NEFilterFlow, socketFlow: NEFilterSocketFlow?, hostname: String?,
+    verdict: FlowVerdict
+  ) {
+    let appToken = flow.sourceAppAuditToken
+    let processToken = flow.sourceProcessAuditToken
+    let endpoint = socketFlow?.remoteFlowEndpoint
+    let record = FlowRecord(
+      time: Date(), direction: Self.direction(flow.direction),
+      socketProtocol: socketFlow?.socketProtocol ?? 0, remotePort: endpoint.flatMap(Self.port),
+      hasHostname: hostname?.isEmpty == false, verdict: verdict, identity: .pending,
+      onBehalfOfApp: processToken != nil && processToken != appToken)
+    FlowMonitor.shared.observe(
+      record, token: appToken.flatMap(AuditToken.init), hostname: hostname,
+      remote: endpoint.flatMap(Self.address))
+  }
+
+  private static func direction(_ direction: NETrafficDirection) -> FlowDirection {
+    switch direction {
+    case .outbound: .outbound
+    case .inbound: .inbound
+    default: .unknown
+    }
+  }
+
+  private static func port(_ endpoint: Network.NWEndpoint) -> UInt16? {
+    guard case .hostPort(_, let port) = endpoint else { return nil }
+    return port.rawValue
+  }
+
+  /// The remote address or host as text, for the log only, where it is private.
+  private static func address(_ endpoint: Network.NWEndpoint) -> String? {
+    guard case .hostPort(let host, _) = endpoint else { return nil }
+    return "\(host)"
   }
 }

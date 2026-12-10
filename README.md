@@ -57,7 +57,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `TinyBouncerCLI` | The `tinybouncer` commands |
 | `TinyBouncerMCP` | The MCP server and its tools |
 | `Identity` | A process's code identity and the code ID it gives, for the system extension |
-| `IdentityResolver` | Looks up that identity on macOS from a process's audit token with the Security framework; nothing calls it yet |
+| `IdentityResolver` | Looks up that identity on macOS from a process's audit token with the Security framework; the development extension logs it for each new connection |
 | `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log, which nothing running uses yet |
 | `ExtensionLogic` | What the development system extension decides for each new connection, and the record of recent connections it keeps |
 | `AppLogic` | The development app's countdown that removes a new filter unless it is kept |
@@ -73,8 +73,8 @@ releases work together: requests are checked strictly, answers are read tolerant
 tested.
 
 Not built yet: a system extension that enforces the rules and serves the Control API, the
-installer and menu-bar apps, the store's tables for rules and history, and asking which code made
-each connection.
+installer and menu-bar apps, the store's tables for rules and history, and deciding by which code
+made each connection.
 
 ## Requirements
 
@@ -119,7 +119,8 @@ macOS (kept in `.build/test-hang/`); override the limit in seconds with `TEST_TI
 The development build is the app `TinyBouncer` with an embedded system extension, a content filter
 that drops connections to `example.com` and its subdomains and allows everything else. It reads
 no rules and does not serve the Control API. It exists to prove signing, activation, filtering and
-removal on a real Mac.
+removal on a real Mac, and to show whether the extension can tell which code opens each connection
+(see [Watch the log](#watch-the-log)); that never changes what it allows or drops.
 
 You need a paid Apple developer team (system extensions and content filters need entitlements a
 free team cannot get) and Xcode signed in to that team's account. Put your team identifier in a
@@ -154,6 +155,36 @@ nscurl https://example.com
 fails while the filter is on. `curl` is not blocked: the system tells the filter a connection's
 hostname only for connections made through URLSession or Network.framework, and the filter allows
 every connection whose hostname it does not know.
+
+### Watch the log
+
+For every new connection the extension logs one line: its verdict, protocol, direction, port,
+whether the system gave a hostname, and the code that opened it with the time the lookup took.
+Start this in Terminal before you click **Install filter**:
+
+```sh
+log stream --level info --predicate 'subsystem == "com.tinybouncer"'
+```
+
+A connection whose code was found looks like this (`lookup=cached` when an earlier connection from
+the same process answered it; those lines are at debug level, so use `--level debug` to see them):
+
+```text
+verdict=allow proto=tcp dir=out port=443 hostname=yes code=apple/com.apple.Safari anchor=platform lookup=1.204ms host=<private> remote=<private>
+```
+
+If the sandbox refuses the lookup, the first refusal is logged as an error and each connection
+shows the status code signing returned; 100001 is `EPERM`:
+
+```text
+Identity lookup failed: lookupFailed(100001); later ones are logged at info level
+verdict=allow proto=tcp dir=out port=443 hostname=yes identity=lookupFailed(100001) lookup=0.310ms host=<private> remote=<private>
+```
+
+`identity=gone` means the process exited before it was looked up, `identity=noToken` that the
+system gave no audit token, and `identity=skipped` that more than 64 lookups were waiting.
+`onBehalf=yes` marks a connection another process opened for the app. Hostnames and addresses are
+logged as private, so the log shows `<private>` unless private data logging is turned on.
 
 To remove it:
 
