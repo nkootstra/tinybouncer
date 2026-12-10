@@ -66,6 +66,9 @@ struct ContentView: View {
         if controller.filterState == .on && !controller.awaitsConfirmation {
           Text("The filter stays on, also when this app is closed, until you click Remove filter.")
         }
+        if let check = controller.networkCheck.sentence {
+          Text(check)
+        }
         if let result = controller.lastResult {
           Text(result)
         }

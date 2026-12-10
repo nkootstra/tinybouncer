@@ -148,19 +148,26 @@ open "/Applications/Tiny Bouncer.app"
 
 Click **Install filter**. The app lists the steps, Extension approved, Filtering allowed, Filter on
 and Filter kept, and marks each as it is done or fails. macOS asks twice. First, allow the system
-extension in System Settings > General > Login Items & Extensions. On macOS 27 the switch is not
-in the list at the top of that page: scroll to Extensions at the bottom, click the info button
-next to Network Extensions and turn on Tiny Bouncer. While the app waits, **Open Login Items &
-Extensions** opens that page. The app notices the approval by itself and goes on; if you quit it
-while it waits, it asks again when you next open it, and saves the filter at most once per
-approval. Second, macOS asks whether Tiny Bouncer may filter network content: click Allow. If you
-click Don't Allow, the app says so and offers **Try again**, which saves the filter once more;
-whether macOS then asks again has not been tried on macOS yet. After the second
-approval the app shows a 60-second countdown. Check that `https://example.com` no longer loads in
-Safari and that other sites still do, then click **Keep filter**. If you do not click it in time,
-or quit the app during the countdown, the app removes the filter by itself, and tries again every
-five seconds while macOS refuses; if the app crashed during the countdown, or quit before the
-removal went through, it removes the filter when it next opens.
+extension in System Settings > General > Login Items & Extensions. On macOS 27 the switch is not in
+the list at the top of that page: scroll to Extensions at the bottom, click the info button next to
+Network Extensions and turn on Tiny Bouncer. While the app waits, **Open Login Items & Extensions**
+opens that page. The app notices the approval by itself and goes on; if you quit it while it waits,
+it asks again when you next open it, and saves the filter at most once per approval. Second, macOS
+asks whether Tiny Bouncer may filter network content: click Allow. If you click Don't Allow, the app
+says so and offers **Try again**, which saves the filter once more; whether macOS then asks again
+has not been tried on macOS yet. After the second approval the app shows a 60-second countdown and
+checks the network by itself: just before it saves the filter and again three seconds after, it
+sends one HEAD request each to `www.apple.com`, `www.google.com` and `www.cloudflare.com` (no
+cookies, redirects not followed, five seconds each). If at least two that answered before answer
+through the filter, and the extension reports having seen at least that many new connections
+meanwhile, it keeps the filter without a click; if none does, it removes the filter at once;
+otherwise, or if they did not answer before the save, the countdown decides as before. Those
+requests are the app's only network traffic of its own, and they show under Recent flows. You can
+also check that `https://example.com` no longer loads in Safari and that other sites still do, and
+click **Keep filter** yourself. If nobody keeps it in time, or you quit the app during the
+countdown, the app removes the filter by itself, and tries again every five seconds while macOS
+refuses; if the app crashed during the countdown, or quit before the removal went through, it
+removes the filter when it next opens.
 
 ```sh
 nscurl https://example.com

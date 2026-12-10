@@ -76,6 +76,14 @@ where Instant.Duration == Duration, Instant: Sendable {
     return .removeFilter
   }
 
+  /// The automatic network check (`NetworkCheck`) found the network broken through the filter:
+  /// removal is asked for now instead of at the deadline. Nothing outside the countdown.
+  public mutating func networkBroken() -> Command? {
+    guard case .counting = phase else { return nil }
+    phase = .removing
+    return .removeFilter
+  }
+
   /// Time passed; call it at least once a second while `needsTicks`.
   public mutating func tick(at now: Instant) -> Command? {
     switch phase {
