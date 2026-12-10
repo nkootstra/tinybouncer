@@ -10,6 +10,17 @@ import SwiftUI
 /// accessibility label.
 struct ProposalsView: View {
   let policy: PolicyModel
+  /// Its `focus` is the proposal brought into view and outlined, such as one a notification or
+  /// the menu-bar item asked for.
+  let router: WindowRouter
+
+  /// Brings the proposal the router asked for into view, once it is listed.
+  private func scroll(_ reader: ScrollViewProxy) {
+    guard let focus = router.focus,
+      policy.board?.pending.contains(where: { $0.id == focus }) == true
+    else { return }
+    withAnimation { reader.scrollTo(focus, anchor: .top) }
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -45,25 +56,37 @@ struct ProposalsView: View {
 
   @ViewBuilder private var content: some View {
     if let board = policy.board {
-      ScrollView {
-        LazyVStack(alignment: .leading, spacing: 14) {
-          if board.pending.isEmpty {
-            ContentUnavailableView(
-              "Nothing Waiting", systemImage: "tray",
-              description: Text("No proposal is waiting for a decision."))
-          }
-          ForEach(board.pending) { card in
-            ProposalCardView(card: card, policy: policy)
-          }
-          if !board.resolved.isEmpty {
-            DisclosureGroup("Resolved (\(board.resolved.count))") {
-              ForEach(board.resolved) { card in
-                ResolvedRow(card: card)
+      ScrollViewReader { reader in
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 14) {
+            if board.pending.isEmpty {
+              ContentUnavailableView(
+                "Nothing Waiting", systemImage: "tray",
+                description: Text("No proposal is waiting for a decision."))
+            }
+            ForEach(board.pending) { card in
+              ProposalCardView(card: card, policy: policy)
+                .id(card.id)
+                .overlay {
+                  if router.focus == card.id {
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2)
+                      .accessibilityHidden(true)
+                  }
+                }
+            }
+            if !board.resolved.isEmpty {
+              DisclosureGroup("Resolved (\(board.resolved.count))") {
+                ForEach(board.resolved) { card in
+                  ResolvedRow(card: card)
+                }
               }
             }
           }
+          .padding(.vertical, 4)
         }
-        .padding(.vertical, 4)
+        .onAppear { scroll(reader) }
+        .onChange(of: router.focus) { scroll(reader) }
+        .onChange(of: board) { scroll(reader) }
       }
     } else if let problem = policy.boardProblem {
       ContentUnavailableView(

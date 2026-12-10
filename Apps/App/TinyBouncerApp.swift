@@ -14,6 +14,15 @@ struct TinyBouncerApp: App {
         router: delegate.router)
     }
     .windowResizability(.contentMinSize)
+
+    MenuBarExtra {
+      MenuBarPopover(
+        controller: delegate.controller, policy: delegate.policy, router: delegate.router)
+    } label: {
+      MenuBarLabel(
+        controller: delegate.controller, policy: delegate.policy, router: delegate.router)
+    }
+    .menuBarExtraStyle(.window)
   }
 }
 
@@ -50,8 +59,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     NSApp.dockTile.badgeLabel = ProposalGlance(board).badge
   }
 
+  /// Closing the window leaves the app in the menu bar, watching for proposals. A countdown that
+  /// runs then still removes the filter at its end unless it is kept, from the window or the
+  /// menu-bar item.
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-    true
+    false
   }
 
   /// Quitting during the countdown counts as not keeping the filter: the app removes it first.
