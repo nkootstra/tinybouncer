@@ -65,7 +65,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `IdentityResolver` | Looks up that identity on macOS from a process's audit token with the Security framework; the development extension logs it for each new connection |
 | `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log, which nothing running uses yet |
 | `ExtensionLogic` | What the development system extension decides for each new connection, and the record of recent connections it keeps |
-| `AppLogic` | The development app's countdown that removes a new filter unless it is kept, and which errors a later success clears |
+| `AppLogic` | The development app's decisions: the setup steps and the next action, when it activates and saves by itself, the network check and the countdown that removes a new filter unless it is kept, uninstalling, where it runs from, which errors a later success clears, and the rows of its flows table |
 
 The Xcode project in [`Apps/`](Apps) holds the development app (Tiny Bouncer, target `TinyBouncer`) and its system
 extension, thin shells over `AppLogic` and `ExtensionLogic`.
@@ -139,35 +139,37 @@ make app-signed
 Edit `DEVELOPMENT_TEAM` in `Apps/Config/Local.xcconfig` between the two commands. The first build
 registers the app's identifiers with your team. macOS activates system extensions only from an app
 in `/Applications` (`~/Applications` does not count), so copy it there and open it. Opened from
-anywhere else, the app says so, turns off **Install filter** and offers **Show in Finder**:
+anywhere else, the app says so, turns off **Install Filter** and offers **Show in Finder**:
 
 ```sh
 ditto "DerivedData/Build/Products/Debug/Tiny Bouncer.app" "/Applications/Tiny Bouncer.app"
 open "/Applications/Tiny Bouncer.app"
 ```
 
-Click **Install filter**. The app lists the steps, Extension approved, Filtering allowed, Filter on
-and Filter kept, and marks each as it is done or fails. macOS asks twice. First, allow the system
-extension in System Settings > General > Login Items & Extensions. On macOS 27 the switch is not in
-the list at the top of that page: scroll to Extensions at the bottom, click the info button next to
-Network Extensions and turn on Tiny Bouncer. While the app waits, **Open Login Items & Extensions**
-opens that page. The app notices the approval by itself and goes on; if you quit it while it waits,
-it asks again when you next open it, and saves the filter at most once per approval. Second, macOS
-asks whether Tiny Bouncer may filter network content: click Allow. If you click Don't Allow, the app
-says so and offers **Try again**, which saves the filter once more; whether macOS then asks again
-has not been tried on macOS yet. After the second approval the app shows a 60-second countdown and
-checks the network by itself: just before it saves the filter and again three seconds after, it
-sends one HEAD request each to `www.apple.com`, `www.google.com` and `www.cloudflare.com` (no
-cookies, redirects not followed, five seconds each). If at least two that answered before answer
-through the filter, and the extension reports having seen at least that many new connections
-meanwhile, it keeps the filter without a click; if none does, it removes the filter at once;
-otherwise, or if they did not answer before the save, the countdown decides as before. Those
-requests are the app's only network traffic of its own, and they show under Recent flows. You can
-also check that `https://example.com` no longer loads in Safari and that other sites still do, and
-click **Keep filter** yourself. If nobody keeps it in time, or you quit the app during the
-countdown, the app removes the filter by itself, and tries again every five seconds while macOS
-refuses; if the app crashed during the countdown, or quit before the removal went through, it
-removes the filter when it next opens.
+Click **Install Filter**. The window names the state at the top, lists the steps, Extension
+approved, Filtering allowed, Filter on and Filter kept, marks each as it is done or fails, and
+offers one button at the bottom for the next thing to do; Install Filter, Remove Filter and
+Uninstall are also in the **Actions** menu. macOS asks twice. First, allow the system extension in
+System Settings > General > Login Items & Extensions. On macOS 27 the switch is not in the list at
+the top of that page: scroll to Extensions at the bottom, click the info button next to Network
+Extensions and turn on Tiny Bouncer. While the app waits, **Open Login Items & Extensions** opens
+that page. The app notices the approval by itself and goes on; if you quit it while it waits, it
+asks again when you next open it, and saves the filter at most once per approval. Second, macOS asks
+whether Tiny Bouncer may filter network content: click Allow. If you click Don't Allow, the app says
+so and offers **Try Again**, which saves the filter once more; whether macOS then asks again has not
+been tried on macOS yet. After the second approval the app shows a 60-second countdown and checks
+the network by itself: just before it saves the filter and again three seconds after, it sends one
+HEAD request each to `www.apple.com`, `www.google.com` and `www.cloudflare.com` (no cookies,
+redirects not followed, five seconds each). If at least two that answered before answer through the
+filter, and the extension reports having seen at least that many new connections meanwhile, it keeps
+the filter without a click; if none does, it removes the filter at once; otherwise, or if they did
+not answer before the save, the countdown decides as before. Those requests are the app's only
+network traffic of its own, and they show under Recent Flows. You can also check that
+`https://example.com` no longer loads in Safari and that other sites still do, and click **Keep
+Filter** yourself. If nobody keeps it in time, or you quit the app during the countdown, the app
+removes the filter by itself, and tries again every five seconds while macOS refuses; if the app
+crashed during the countdown, or quit before the removal went through, it removes the filter when it
+next opens.
 
 **Open Login Items & Extensions** first tries an undocumented address meant to open the Network
 Extensions switch itself, which may not work on every macOS version, and opens the Login Items &
@@ -185,7 +187,7 @@ a subdomain and allows every connection whose hostname it is not told.
 
 For every new connection the extension logs one line: its verdict, protocol, direction, port,
 whether the system gave a hostname, and the code that opened it with the time the lookup took.
-Start this in Terminal before you click **Install filter**:
+Start this in Terminal before you click **Install Filter**:
 
 ```sh
 log stream --level info --predicate 'subsystem == "com.tinybouncer"'
@@ -220,17 +222,18 @@ system gave no audit token, and `identity=skipped` that more than 64 lookups wer
 `onBehalf=yes` marks a connection another process opened for the app. Hostnames and addresses are
 logged as private, so the log shows `<private>` unless private data logging is turned on.
 
-The app shows the same lines, without the lookup's steps and executable, under **Recent flows**:
+The app shows the same, without the lookup's steps and executable, in its **Recent Flows** tab:
 click **Refresh** for the counters (connections seen, dropped and without a hostname; lookups with
-their average and longest time; failures by kind) and the last 200 connections, newest first. It asks the extension only when you click, and
-the extension answers only an app signed by the same team with the app's identifier. If the app
-cannot reach the extension it says so under Recent flows; installing, keeping and removing the
-filter work the same either way.
+their average and longest time; failures by kind) and a table of the last 200 connections, newest
+first, with the time, the program, whether the system gave a hostname, the connection and the
+verdict. It asks the extension only when you click, and the extension answers only an app signed by
+the same team with the app's identifier. If the app cannot reach the extension it says so in that
+tab; installing, keeping and removing the filter work the same either way.
 
 To remove it:
 
-- **Remove filter** removes the filter configuration; the network is unfiltered again at once.
-- **Uninstall Tiny Bouncer…** removes the filter configuration, then asks macOS to deactivate the
+- **Remove Filter** (in the **Actions** menu) removes the filter configuration; the network is unfiltered again at once.
+- **Uninstall Tiny Bouncer…** (in the **Actions** menu) removes the filter configuration, then asks macOS to deactivate the
   system extension, says when a restart is needed to finish, and then that the app can be moved to
   the Trash.
 - Moving the app to the Trash alone is not enough: in a test install the filter stayed on and the
@@ -244,7 +247,7 @@ left behind. The system extension runs as root, so its copy of the group contain
 user's home folder.
 To install a newer build over an older one, raise `CURRENT_PROJECT_VERSION` in
 `Apps/Config/Shared.xcconfig`: macOS replaces an active system extension only when its version
-changes. Copy the new build over the old one, open it and click **Install filter**; the app shows
+changes. Copy the new build over the old one, open it and click **Install Filter**; the app shows
 "Updating the filter…" while macOS replaces the extension, and says "Restart the Mac to finish
 updating the filter." when the replacement finishes only after a restart.
 
