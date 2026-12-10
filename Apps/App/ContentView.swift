@@ -34,7 +34,13 @@ struct ContentView: View {
 
       VStack(alignment: .leading, spacing: 4) {
         Text("Extension: \(controller.extensionState)")
+        if controller.awaitsApproval {
+          Button("Open Login Items & Extensions") { controller.openApprovalSettings() }
+        }
         Text("Filter: \(controller.filterState)")
+        if controller.filterState == "On" && controller.secondsLeft == nil {
+          Text("The filter stays on, also when this app is closed, until you click Remove filter.")
+        }
         if let result = controller.lastResult {
           Text(result)
         }
