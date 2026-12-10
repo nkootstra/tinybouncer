@@ -68,7 +68,9 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `AppLogic` | The development app's decisions: the setup steps and the next action, when it activates and saves by itself, the network check and the countdown that removes a new filter unless it is kept, uninstalling, where it runs from, which errors a later success clears, and the rows of its flows table |
 
 The Xcode project in [`Apps/`](Apps) holds the development app (Tiny Bouncer, target `TinyBouncer`) and its system
-extension, thin shells over `AppLogic` and `ExtensionLogic`.
+extension, thin shells over `AppLogic` and `ExtensionLogic`. It also builds `tinybouncer` and
+`tinybouncer-mcp` from the package's sources into the app's `Contents/MacOS`, so they are signed by
+the app's team, with the signing identifiers `com.tinybouncer.cli` and `com.tinybouncer.mcp`.
 
 The Control API is described by a JSON Schema in
 [`Schemas/control-api.schema.json`](Schemas/control-api.schema.json), and

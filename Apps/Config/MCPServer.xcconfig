@@ -1,0 +1,8 @@
+// `tinybouncer-mcp`, built and embedded like `tinybouncer` (see CLI.xcconfig), with the signing
+// identifier the extension's requirement names for the MCP server (`ControlPeer.mcp`).
+PRODUCT_NAME = tinybouncer-mcp
+PRODUCT_MODULE_NAME = tinybouncer_mcp
+PRODUCT_BUNDLE_IDENTIFIER = com.tinybouncer.mcp
+GENERATE_INFOPLIST_FILE = YES
+CREATE_INFOPLIST_SECTION_IN_BINARY = YES
+SKIP_INSTALL = YES

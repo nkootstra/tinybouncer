@@ -1,0 +1,9 @@
+// `tinybouncer`, built from the package's own source and embedded in the app's Contents/MacOS, so
+// it is signed by the app's team; a SwiftPM build is not. The bundle identifier goes into an
+// Info.plist section of the executable, which gives the tool its signing identifier: the
+// extension's requirement names it (`ControlPeer.cli`).
+PRODUCT_NAME = tinybouncer
+PRODUCT_BUNDLE_IDENTIFIER = com.tinybouncer.cli
+GENERATE_INFOPLIST_FILE = YES
+CREATE_INFOPLIST_SECTION_IN_BINARY = YES
+SKIP_INSTALL = YES
