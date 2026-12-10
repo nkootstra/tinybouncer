@@ -1,14 +1,18 @@
 /// The dead man's switch after the app saves a new filter: unless the person confirms within
 /// `window` that the network still works, the app removes the filter by itself.
 ///
-/// A pure state machine; the app passes in the time and carries out the commands it returns. Each
-/// countdown asks for removal at most once. Whether a countdown is open is meant to be saved
+/// A pure state machine; the app passes in the time and carries out the commands it returns. A
+/// countdown asks for removal once when it runs out, then again only after a failed removal
+/// (`removalFailed(at:)`) or when the app quits before the removal is done. Whether a countdown is open is meant to be saved
 /// (`awaitsConfirmation`), so a run that ended without confirming, by a crash or a forced quit,
 /// is undone at the next launch (`launched(unconfirmedFromLastRun:)`).
 public struct KeepFilterCountdown<Instant: InstantProtocol>: Sendable
 where Instant.Duration == Duration, Instant: Sendable {
   /// How long the person has to confirm.
   public static var window: Duration { .seconds(60) }
+
+  /// How long after a failed removal the countdown asks for it again.
+  public static var retryDelay: Duration { .seconds(5) }
 
   public enum Phase: Equatable, Sendable {
     /// No unconfirmed filter.
@@ -19,6 +23,8 @@ where Instant.Duration == Duration, Instant: Sendable {
     case kept
     /// The removal has been asked for and has not been reported done.
     case removing
+    /// The removal failed; it is asked for again at `retryAt`.
+    case removalFailed(retryAt: Instant)
   }
 
   public enum Command: Equatable, Sendable {
@@ -33,8 +39,17 @@ where Instant.Duration == Duration, Instant: Sendable {
   /// Whether an unconfirmed filter may be in place, which the app saves so the next launch knows.
   public var awaitsConfirmation: Bool {
     switch phase {
-    case .counting, .removing: true
+    case .counting, .removing, .removalFailed: true
     case .idle, .kept: false
+    }
+  }
+
+  /// Whether `tick(at:)` has to be called: while counting, and while a failed removal waits to be
+  /// tried again.
+  public var needsTicks: Bool {
+    switch phase {
+    case .counting, .removalFailed: true
+    case .idle, .kept, .removing: false
     }
   }
 
@@ -61,18 +76,35 @@ where Instant.Duration == Duration, Instant: Sendable {
     return .removeFilter
   }
 
-  /// Time passed; call it at least once a second while counting.
+  /// Time passed; call it at least once a second while `needsTicks`.
   public mutating func tick(at now: Instant) -> Command? {
-    guard case .counting(let deadline) = phase, now >= deadline else { return nil }
-    phase = .removing
-    return .removeFilter
+    switch phase {
+    case .counting(let deadline) where now >= deadline,
+      .removalFailed(let deadline) where now >= deadline:
+      phase = .removing
+      return .removeFilter
+    default:
+      return nil
+    }
   }
 
-  /// The app is about to quit; quitting while counting counts as not clicking.
+  /// The app is about to quit. Quitting while counting counts as not clicking, and a removal the
+  /// countdown asked for is asked for again, so the app waits for it before it quits.
   public mutating func appWillQuit() -> Command? {
-    guard case .counting = phase else { return nil }
-    phase = .removing
-    return .removeFilter
+    switch phase {
+    case .counting, .removing, .removalFailed:
+      phase = .removing
+      return .removeFilter
+    case .idle, .kept:
+      return nil
+    }
+  }
+
+  /// A removal failed at `now`. One the countdown asked for is asked for again after
+  /// `retryDelay`; one the person asked for outside it is theirs to try again.
+  public mutating func removalFailed(at now: Instant) {
+    guard case .removing = phase else { return }
+    phase = .removalFailed(retryAt: now.advanced(by: Self.retryDelay))
   }
 
   /// The filter configuration is gone, removed by the countdown or by the person.

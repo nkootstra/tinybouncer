@@ -53,8 +53,8 @@ private func started(at seconds: Double = 0) -> Countdown {
   #expect(countdown.awaitsConfirmation)
   #expect(countdown.tick(at: .seconds(61)) == nil)
   #expect(countdown.keep(at: .seconds(61)) == nil)
-  #expect(countdown.appWillQuit() == nil)
   #expect(countdown.phase == .removing)
+  #expect(!countdown.needsTicks)
 }
 
 /// A click that arrives after the deadline, before a tick noticed it, is too late.
@@ -69,8 +69,64 @@ func clickingKeepTooLateRemovesTheFilter(at seconds: Double) {
 @Test func quittingWhileCountingRemovesTheFilter() {
   var countdown = started()
   #expect(countdown.appWillQuit() == .removeFilter)
-  #expect(countdown.appWillQuit() == nil)
+  #expect(countdown.phase == .removing)
   #expect(countdown.tick(at: .seconds(60)) == nil)
+}
+
+/// A removal the countdown asked for that fails is asked for again, until one succeeds.
+@Test func aFailedRemovalIsTriedAgain() {
+  var countdown = started()
+  #expect(countdown.tick(at: .seconds(60)) == .removeFilter)
+  countdown.removalFailed(at: .seconds(61))
+  #expect(countdown.awaitsConfirmation)
+  #expect(countdown.needsTicks)
+  #expect(countdown.secondsLeft(at: .seconds(61)) == nil)
+  #expect(countdown.keep(at: .seconds(62)) == nil)
+  #expect(countdown.tick(at: .seconds(65.9)) == nil)
+  #expect(countdown.tick(at: .seconds(66)) == .removeFilter)
+  #expect(countdown.tick(at: .seconds(67)) == nil)
+  countdown.removalFailed(at: .seconds(70))
+  #expect(countdown.tick(at: .seconds(75)) == .removeFilter)
+  countdown.filterRemoved()
+  #expect(countdown.phase == .idle)
+  #expect(!countdown.needsTicks)
+}
+
+/// The removal at launch, of a filter left unconfirmed, is tried again too.
+@Test func aFailedRemovalAtLaunchIsTriedAgain() {
+  var countdown = Countdown()
+  #expect(countdown.launched(unconfirmedFromLastRun: true) == .removeFilter)
+  countdown.removalFailed(at: .seconds(0))
+  #expect(countdown.tick(at: .seconds(5)) == .removeFilter)
+}
+
+/// Quitting before an asked-for removal is done asks for it again, so the app waits for it.
+@Test(arguments: [false, true])
+func quittingDuringARemovalAsksForItAgain(afterAFailure: Bool) {
+  var countdown = started()
+  _ = countdown.tick(at: .seconds(60))
+  if afterAFailure { countdown.removalFailed(at: .seconds(60)) }
+  #expect(countdown.appWillQuit() == .removeFilter)
+  #expect(countdown.phase == .removing)
+}
+
+/// A removal the person asked for outside a countdown is not retried by it.
+@Test(arguments: [false, true])
+func aFailedRemovalByHandIsNotRetried(kept: Bool) {
+  var countdown = started()
+  if kept { _ = countdown.keep(at: .seconds(1)) } else { countdown.filterRemoved() }
+  let before = countdown.phase
+  countdown.removalFailed(at: .seconds(2))
+  #expect(countdown.phase == before)
+  #expect(countdown.tick(at: .seconds(1000)) == nil)
+}
+
+/// "Remove filter" failing during the countdown leaves the countdown running.
+@Test func aFailedRemovalByHandDuringTheCountdownKeepsCounting() {
+  var countdown = started()
+  countdown.removalFailed(at: .seconds(10))
+  #expect(countdown.secondsLeft(at: .seconds(10)) == 50)
+  #expect(countdown.tick(at: .seconds(60)) == .removeFilter)
 }
 
 @Test func quittingWithoutACountdownDoesNothing() {
