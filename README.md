@@ -169,6 +169,10 @@ countdown, the app removes the filter by itself, and tries again every five seco
 refuses; if the app crashed during the countdown, or quit before the removal went through, it
 removes the filter when it next opens.
 
+**Open Login Items & Extensions** first tries an undocumented address meant to open the Network
+Extensions switch itself, which may not work on every macOS version, and opens the Login Items &
+Extensions page when that fails.
+
 ```sh
 nscurl https://example.com
 ```
