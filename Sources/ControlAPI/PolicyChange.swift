@@ -131,7 +131,8 @@ extension RuleUpdate: Codable {
 /// On the wire: an object whose `kind` names the change, next to its parameters, such as
 /// `{"kind": "addRule", "definition": {…}, "lifetime": "forever", "enabled": true, "notes": ""}`,
 /// `{"kind": "removeRule", "id": "…", "ifRevision": 3}`, `{"kind": "setMode", "mode": "alert"}`,
-/// `{"kind": "pauseFilter", "minutes": 30}` or `{"kind": "resumeFilter"}`. Every key is written; the `set` of
+/// `{"kind": "pauseFilter", "minutes": 30}`, `{"kind": "resumeFilter"}` or
+/// `{"kind": "setAgentAccess", "agentAccess": "off"}`. Every key is written; the `set` of
 /// an update holds exactly the keys the caller set. Closed like a
 /// rule definition: a change with a key or value a client does not know is read as unknown as a
 /// whole, never as a smaller change than the one proposed.
@@ -150,6 +151,8 @@ public enum PolicyChange: Hashable, Sendable {
   case pauseFilter(minutes: Int)
   /// Ends a pause.
   case resumeFilter
+  /// Turns agent access on or off: whether the MCP server may use the Control API at all.
+  case setAgentAccess(AgentAccess)
 
   /// The longest pause, in minutes: a day.
   public static let maximumPauseMinutes = 24 * 60
@@ -163,6 +166,7 @@ public enum PolicyChange: Hashable, Sendable {
     case setMode
     case pauseFilter
     case resumeFilter
+    case setAgentAccess
   }
 
   package var kind: Kind {
@@ -173,6 +177,7 @@ public enum PolicyChange: Hashable, Sendable {
     case .setMode: .setMode
     case .pauseFilter: .pauseFilter
     case .resumeFilter: .resumeFilter
+    case .setAgentAccess: .setAgentAccess
     }
   }
 
@@ -180,7 +185,7 @@ public enum PolicyChange: Hashable, Sendable {
   /// act on a rule.
   package var ruleID: UUID? {
     switch self {
-    case .addRule, .setMode, .pauseFilter, .resumeFilter: nil
+    case .addRule, .setMode, .pauseFilter, .resumeFilter, .setAgentAccess: nil
     case .removeRule(let id, _), .updateRule(let id, _, _): id
     }
   }
@@ -195,6 +200,7 @@ extension PolicyChange: ExtensibleValue {
 extension PolicyChange: Codable {
   private enum CodingKeys: String, CodingKey, CaseIterable {
     case kind, definition, lifetime, enabled, notes, id, ifRevision, set, mode, minutes
+    case agentAccess
   }
 
   private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
@@ -215,6 +221,7 @@ extension PolicyChange: Codable {
     case .setMode: [.mode]
     case .pauseFilter: [.minutes]
     case .resumeFilter: []
+    case .setAgentAccess: [.agentAccess]
     }
   }
 
@@ -257,6 +264,8 @@ extension PolicyChange: Codable {
       self = .pauseFilter(minutes: minutes)
     case .resumeFilter:
       self = .resumeFilter
+    case .setAgentAccess:
+      self = .setAgentAccess(try container.decode(AgentAccess.self, forKey: .agentAccess))
     }
   }
 
@@ -278,6 +287,8 @@ extension PolicyChange: Codable {
       try container.encode(minutes, forKey: .minutes)
     case .resumeFilter:
       break
+    case .setAgentAccess(let access):
+      try container.encode(access, forKey: .agentAccess)
     }
   }
 }

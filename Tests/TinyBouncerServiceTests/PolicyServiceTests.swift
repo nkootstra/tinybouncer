@@ -32,6 +32,7 @@ private func sampleRequest(for call: ControlCall) -> ControlRequest {
   case .exportRules: .exportRules
   case .importRules:
     .importRules(RulesFile(rules: [RulesFile.Entry(definition: sampleDefinition(action: .deny))]))
+  case .setAgentAccess: .setAgentAccess(.off)
   }
 }
 

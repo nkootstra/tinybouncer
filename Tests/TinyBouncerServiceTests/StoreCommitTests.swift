@@ -309,6 +309,8 @@ private let writesADegradedServiceRefuses: [ControlRequest] = [
   .pauseFilter(minutes: 30, dryRun: true),
   .resumeFilter(),
   .resumeFilter(dryRun: true),
+  .setAgentAccess(.on),
+  .setAgentAccess(.on, dryRun: true),
 ]
 
 /// A store that cannot be loaded never leads to a service that allows everything or blocks
@@ -334,7 +336,7 @@ func aStoreThatCannotBeLoadedRunsDegraded(issue: PolicyStoreIssue, expected: Sto
 
   let status = FirewallStatus(
     filter: .running, mode: .alert, extensionHealth: .degraded, storeIssue: expected,
-    productVersion: "0.1.0")
+    agentAccess: .off, productVersion: "0.1.0")
   #expect(
     try await service.listings() == [
       .success(.status(status)), .success(.rules([])), .success(.proposals([])),

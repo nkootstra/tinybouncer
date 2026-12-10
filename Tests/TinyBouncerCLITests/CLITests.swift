@@ -228,6 +228,7 @@ func eachCommandGetsTheClientOfItsCallerKind(
   (.notPending(status: .unknown(.string("with\u{1B}drawn"))), 1, #"unknown: "with\u001bdrawn""#),
   (.unavailable, 5, "extension is not running"),
   (.storeUnavailable, 1, "cannot save changes"),
+  (.agentAccessOff, 3, "a person turned it off"),
   (
     .rateLimited(retryAt: Date(timeIntervalSince1970: 1_790_000_061), retryAfter: 51), 6,
     "try again at 2026-09-21T14:14:21Z, in 51 seconds"

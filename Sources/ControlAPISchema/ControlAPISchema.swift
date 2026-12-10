@@ -28,7 +28,8 @@ var controlAPIDefinitions: [any JSONSchemaDescribing.Type] {
     RequestEnvelope.self, ControlRequest.self, ControlCall.self, RuleQuery.self, CallerRole.self,
     ResponseEnvelope.self, ControlResponse.self, ControlError.self, FirewallStatus.self,
     FilterState.self,
-    OperationMode.self, ExtensionHealth.self, StoreIssue.self, ServiceVersion.self,
+    OperationMode.self, AgentAccess.self, ExtensionHealth.self, StoreIssue.self,
+    ServiceVersion.self,
     ServiceCapabilities.self,
     Rule.self, RuleDefinition.self, ProcessMatch.self, OwnerMatch.self, RemoteMatch.self,
     PortMatch.self,
@@ -158,6 +159,14 @@ extension ControlRequest: JSONSchemaDescribing {
     case .resumeFilter:
       return (
         ["rationale": .string(atMost: Proposal.maximumRationaleLength), "dryRun": .boolean], []
+      )
+    case .setAgentAccess:
+      return (
+        [
+          "agentAccess": .ref(AgentAccess.self),
+          "rationale": .string(atMost: Proposal.maximumRationaleLength), "dryRun": .boolean,
+        ],
+        ["agentAccess"]
       )
     case .explainVerdict:
       return (["connection": .ref(DescribedConnection.self)], ["connection"])
@@ -293,6 +302,12 @@ extension ControlError: JSONSchemaDescribing {
               ["call": .string],
               "The request names a call this service does not know, cut to 64 characters."
             )
+          case .agentAccessOff:
+            (
+              [:],
+              "A person turned agent access off, so the service answers no call from the MCP "
+                + "server until a person turns it on."
+            )
           case .rateLimited:
             (
               ["retryAt": .dateTime, "retryAfter": .integer],
@@ -325,6 +340,7 @@ extension FirewallStatus: JSONSchemaDescribing {
         "activeProfile": .string,
         "extensionHealth": .openEnumeration(ExtensionHealth.self),
         "storeIssue": .openEnumeration(StoreIssue.self),
+        "agentAccess": .openEnumeration(AgentAccess.self),
         "apiVersion": .integer,
         "productVersion": .string,
       ],
@@ -349,6 +365,15 @@ extension OperationMode: JSONSchemaDescribing {
 
   static var jsonSchema: JSONSchema {
     .enumeration(of: OperationMode.self).described("What happens to a connection no rule covers.")
+  }
+}
+
+extension AgentAccess: JSONSchemaDescribing {
+  static let definitionName = "AgentAccess"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: AgentAccess.self).described(
+      "Whether the MCP server may use the Control API. Changes no verdict.")
   }
 }
 
@@ -656,6 +681,8 @@ extension PolicyChange: JSONSchemaDescribing {
           properties["minutes"] = .integer(from: 1, to: PolicyChange.maximumPauseMinutes)
         case .resumeFilter:
           break
+        case .setAgentAccess:
+          properties["agentAccess"] = .ref(AgentAccess.self)
         }
         return .closedObject(properties, required: properties.keys.sorted())
       }
@@ -698,14 +725,15 @@ extension ChangeOutcome: JSONSchemaDescribing {
         "rule": .ref(Rule.self),
         "mode": .openEnumeration(OperationMode.self),
         "filter": .openUnion(FilterState.self),
+        "agentAccess": .openEnumeration(AgentAccess.self),
         "proposal": .ref(Proposal.self),
         "auditID": .uuid,
       ],
       required: ["status"]
     ).described(
       "What the service did with a requested change: the rule, the mode for a change of the "
-        + "mode, or the filter state for a pause or a resume, when applied; the proposal when "
-        + "proposed; the effect for a dry run.")
+        + "mode, the filter state for a pause or a resume, or agent access, when applied; the "
+        + "proposal when proposed; the effect for a dry run.")
   }
 }
 
@@ -836,6 +864,8 @@ extension AuditEntry: JSONSchemaDescribing {
         "afterMode": .openEnumeration(OperationMode.self),
         "beforeFilter": .openUnion(FilterState.self),
         "afterFilter": .openUnion(FilterState.self),
+        "beforeAgentAccess": .openEnumeration(AgentAccess.self),
+        "afterAgentAccess": .openEnumeration(AgentAccess.self),
         "added": .integer,
         "skipped": .integer,
       ],
@@ -843,8 +873,9 @@ extension AuditEntry: JSONSchemaDescribing {
     ).described(
       "One write the service recorded: who did what and what came of it, with the rule before "
         + "and after where a rule changed, the mode before and after where the mode changed, or "
-        + "the filter state before and after where a pause began or ended; for an import, how "
-        + "many rules it added and how many entries it skipped.")
+        + "the filter state before and after where a pause began or ended, agent access before "
+        + "and after where it was turned on or off; for an import, how many rules it added and "
+        + "how many entries it skipped.")
   }
 }
 

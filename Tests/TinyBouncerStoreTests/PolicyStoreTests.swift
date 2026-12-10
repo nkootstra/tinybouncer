@@ -98,8 +98,16 @@ private let firstCommit = PolicyCommit(
       id: id(26), at: start, actor: AuditActor(identity: person.identity, role: .editor),
       action: .pauseFilter, result: .applied, beforeFilter: .running,
       afterFilter: .paused(until: start + 600)),
+    {
+      var entry = AuditEntry(
+        id: id(29), at: start, actor: AuditActor(identity: person.identity, role: .editor),
+        action: .setAgentAccess, result: .applied)
+      entry.beforeAgentAccess = .known(.on)
+      entry.afterAgentAccess = .known(.off)
+      return entry
+    }(),
   ],
-  mode: .silentDeny, filter: .paused(until: start + 600))
+  mode: .silentDeny, filter: .paused(until: start + 600), agentAccess: .off)
 
 private func secondCommit() -> PolicyCommit {
   var updated = rule(2, .allow)
@@ -124,7 +132,7 @@ private func secondCommit() -> PolicyCommit {
         id: id(27), at: start + 600, actor: .service(session: id(502)), action: .expirePause,
         result: .expired, beforeFilter: .paused(until: start + 600), afterFilter: .running),
     ],
-    mode: .silentAllow, filter: .running)
+    mode: .silentAllow, filter: .running, agentAccess: .on)
 }
 
 extension ProposalRecord {
@@ -142,7 +150,7 @@ private func expectedAfterBothCommits() -> StoredPolicy {
   return StoredPolicy(
     rules: [rule(3, .allow, createdAt: start - 60), second.updatedRules[0], second.addedRules[0]],
     proposals: [second.updatedProposals[0]] + firstCommit.addedProposals.dropFirst(),
-    mode: .silentAllow, filter: .running)
+    mode: .silentAllow, filter: .running, agentAccess: .on)
 }
 
 /// The audit log the two commits leave, in the order of recording.
@@ -273,6 +281,10 @@ private let tamperings: [(String, String, UUID)] = [
       + "'\"beforeFilter\":\"stopping\"') WHERE id = '\(id(26).uuidString)'", "audit", id(26)
   ),
   (
+    "UPDATE audit SET entry = replace(entry, '\"afterAgentAccess\":\"off\"', "
+      + "'\"afterAgentAccess\":\"readOnly\"') WHERE id = '\(id(29).uuidString)'", "audit", id(29)
+  ),
+  (
     "UPDATE proposals SET record = replace(record, '\"minutes\":30', '\"minutes\":0') "
       + "WHERE id = '\(id(15).uuidString)'", "proposals", id(15)
   ),
@@ -293,14 +305,15 @@ func anUnreadableRowFailsTheWholeLoad(sql: String, table: String, row: UUID) thr
   }
 }
 
-/// A setting the file holds that this release cannot read, a mode or filter state it does not
-/// know or a name it does not know, fails the whole load: guessing either could let traffic
-/// through.
+/// A setting the file holds that this release cannot read, a mode, filter state or agent access it
+/// does not know or a name it does not know, fails the whole load: guessing either could let
+/// traffic or an agent through.
 @Test(arguments: [
   ("UPDATE settings SET value = '\"lockdown\"' WHERE name = 'mode'", "mode"),
   ("UPDATE settings SET value = 'alert' WHERE name = 'mode'", "mode"),
   ("UPDATE settings SET value = '\"stopping\"' WHERE name = 'filter'", "filter"),
   ("UPDATE settings SET value = '{\"pausedUntil\":\"soon\"}' WHERE name = 'filter'", "filter"),
+  ("UPDATE settings SET value = '\"readOnly\"' WHERE name = 'agentAccess'", "agentAccess"),
   ("INSERT INTO settings (name, value) VALUES ('theme', '\"dark\"')", "theme"),
 ])
 func anUnreadableSettingFailsTheWholeLoad(sql: String, name: String) throws {
@@ -588,7 +601,8 @@ private func service(on file: String) -> PolicyService {
     store: SQLitePolicyStore(at: file), now: { start + Proposal.lifetime })
 }
 
-/// That `service` says `issue`, serves nothing in `alert` mode, and refuses every write.
+/// That `service` says `issue`, serves nothing in `alert` mode with agent access off, and refuses
+/// every write.
 private func expectDegraded(_ service: PolicyService, _ issue: StoreIssue) async throws {
   #expect(
     try await send(.getStatus, as: person, to: service)
@@ -596,7 +610,7 @@ private func expectDegraded(_ service: PolicyService, _ issue: StoreIssue) async
         .status(
           FirewallStatus(
             filter: .running, mode: .alert, extensionHealth: .degraded, storeIssue: issue,
-            productVersion: "0.1.0"))))
+            agentAccess: .off, productVersion: "0.1.0"))))
   #expect(
     try await listings(of: service) == [
       .success(.rules([])), .success(.proposals([])), .success(.audit([])),

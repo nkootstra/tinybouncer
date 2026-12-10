@@ -17,7 +17,7 @@ enum ExitStatus {
 
   static func of(_ error: ControlError) -> Int32 {
     switch error {
-    case .notPermitted: 3
+    case .notPermitted, .agentAccessOff: 3
     case .unavailable: 5
     case .rateLimited: rateLimited
     case .notFound, .alreadyExists, .revisionConflict, .tooManyProposals, .notPending,

@@ -44,6 +44,12 @@ package func effect(of change: PolicyChange, on state: PolicyState) -> ChangeEff
     // not classified; the request path refuses resuming it.
     guard case .paused = state.filter else { return .widening }
     return .tightening
+  case .setAgentAccess(let access):
+    // Changes no verdict at all: the filter decides from the rules, the mode and the filter state,
+    // none of which it touches. Gated all the same, because it decides who may change them.
+    // Turning it off only takes the MCP server's calls away; turning it on, the same value
+    // included, gives them back, which only a person may do.
+    return access == .off ? .tightening : .widening
   }
 }
 

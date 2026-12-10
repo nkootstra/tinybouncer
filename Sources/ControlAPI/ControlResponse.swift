@@ -101,6 +101,9 @@ public struct FirewallStatus: Hashable, Sendable, Codable {
   /// Why the service could not read its saved policy and runs degraded, with no rules, in `alert`
   /// mode and refusing every change; left out when it could.
   public var storeIssue: Open<StoreIssue>?
+  /// Whether the MCP server may use the Control API; `off` while `storeIssue` is set. Left out by
+  /// a service older than the switch.
+  public var agentAccess: Open<AgentAccess>?
   /// The Control API version the service speaks.
   public let apiVersion: Int
   /// The Tiny Bouncer release, such as `0.1.0`.
@@ -112,6 +115,7 @@ public struct FirewallStatus: Hashable, Sendable, Codable {
     activeProfile: String? = nil,
     extensionHealth: ExtensionHealth,
     storeIssue: StoreIssue? = nil,
+    agentAccess: AgentAccess? = nil,
     productVersion: String
   ) {
     self.filter = .known(filter)
@@ -119,6 +123,7 @@ public struct FirewallStatus: Hashable, Sendable, Codable {
     self.activeProfile = activeProfile
     self.extensionHealth = .known(extensionHealth)
     self.storeIssue = storeIssue.map(Open.known)
+    self.agentAccess = agentAccess.map(Open.known)
     self.apiVersion = ControlAPI.apiVersion
     self.productVersion = productVersion
   }
@@ -135,11 +140,12 @@ public enum ExtensionHealth: String, Hashable, Sendable, Codable, CaseIterable {
 
 extension FirewallStatus {
   private enum CodingKeys: String, CodingKey {
-    case filter, mode, activeProfile, extensionHealth, storeIssue, apiVersion, productVersion
+    case filter, mode, activeProfile, extensionHealth, storeIssue, agentAccess, apiVersion
+    case productVersion
   }
 
-  /// Ignores keys it does not know; refuses `null` for `storeIssue`, as the schema does, where a
-  /// service with nothing to report leaves the key out.
+  /// Ignores keys it does not know; refuses `null` for `storeIssue` and `agentAccess`, as the
+  /// schema does, where a service with nothing to report leaves the key out.
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     filter = try container.decode(Open<FilterState>.self, forKey: .filter)
@@ -147,6 +153,7 @@ extension FirewallStatus {
     activeProfile = try container.decodeIfPresent(String.self, forKey: .activeProfile)
     extensionHealth = try container.decode(Open<ExtensionHealth>.self, forKey: .extensionHealth)
     storeIssue = try container.decodeUnlessAbsent(Open<StoreIssue>.self, forKey: .storeIssue)
+    agentAccess = try container.decodeUnlessAbsent(Open<AgentAccess>.self, forKey: .agentAccess)
     apiVersion = try container.decode(Int.self, forKey: .apiVersion)
     productVersion = try container.decode(String.self, forKey: .productVersion)
   }

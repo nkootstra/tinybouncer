@@ -11,7 +11,8 @@ import TinyBouncerCore
 // where a newer service may send a new value, the place that uses it is open.
 private let closedDefinitions: Set<String> = [
   "RequestEnvelope", "Request", "Call", "RuleQuery", "Role", "FilterState", "OperationMode",
-  "ExtensionHealth", "StoreIssue", "RuleDefinition", "ProcessMatch", "OwnerMatch", "RemoteMatch",
+  "AgentAccess", "ExtensionHealth", "StoreIssue", "RuleDefinition", "ProcessMatch", "OwnerMatch",
+  "RemoteMatch",
   "PortMatch",
   "ProtocolMatch", "DirectionMatch", "RuleAction", "RulePriority", "RuleLifetime", "RuleOrigin",
   // A change is closed like a rule definition; where a proposal holds one, any value is kept.
@@ -254,10 +255,11 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
   switch envelope.result {
   case .success(.status(let status)):
     status.filter.isUnknown || status.mode.isUnknown || status.extensionHealth.isUnknown
-      || status.storeIssue?.isUnknown == true
+      || status.storeIssue?.isUnknown == true || status.agentAccess?.isUnknown == true
   case .success(.change(let outcome)):
     outcome.status.isUnknown || outcome.effect?.isUnknown == true
       || outcome.mode?.isUnknown == true || outcome.filter?.isUnknown == true
+      || outcome.agentAccess?.isUnknown == true
       || outcome.proposal?.carriesUnknown == true
   case .success(.imported(let outcome)):
     outcome.status.isUnknown || outcome.effect?.isUnknown == true
@@ -270,7 +272,8 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
       $0.action.isUnknown || $0.result.isUnknown || $0.actor.role?.isUnknown == true
         || $0.actor.identity.kind.isUnknown || $0.beforeMode?.isUnknown == true
         || $0.afterMode?.isUnknown == true || $0.beforeFilter?.isUnknown == true
-        || $0.afterFilter?.isUnknown == true
+        || $0.afterFilter?.isUnknown == true || $0.beforeAgentAccess?.isUnknown == true
+        || $0.afterAgentAccess?.isUnknown == true
     }
   case .success(.explanation(let explanation)):
     explanation.verdict.isUnknown || explanation.decidedBy.isUnknown

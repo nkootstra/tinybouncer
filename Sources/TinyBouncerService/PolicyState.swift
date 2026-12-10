@@ -27,6 +27,8 @@ public struct PolicyState: Hashable, Sendable {
   public private(set) var audit: [AuditEntry] = []
   public private(set) var filter: FilterState
   public private(set) var mode: OperationMode
+  /// Whether the MCP server may use the Control API. Changes no verdict; see `AgentAccess`.
+  public private(set) var agentAccess: AgentAccess
   /// The profile whose rules apply next to the rules for every profile; nil when none is active.
   public var activeProfile: String?
   public var extensionHealth: ExtensionHealth
@@ -38,6 +40,7 @@ public struct PolicyState: Hashable, Sendable {
     proposals: [ProposalRecord] = [],
     filter: FilterState,
     mode: OperationMode,
+    agentAccess: AgentAccess = .on,
     activeProfile: String? = nil,
     extensionHealth: ExtensionHealth,
     productVersion: String
@@ -46,6 +49,7 @@ public struct PolicyState: Hashable, Sendable {
     self.proposals = proposals
     self.filter = filter
     self.mode = mode
+    self.agentAccess = agentAccess
     self.activeProfile = activeProfile
     self.extensionHealth = extensionHealth
     self.productVersion = productVersion
@@ -63,7 +67,8 @@ public struct PolicyState: Hashable, Sendable {
   /// `invalidRequest` for an update that sets nothing, or changes nothing; `alreadyExists` for an
   /// update that would give a rule a new definition another rule has; `invalidRequest` for the
   /// mode the firewall has already, for a pause outside 1 to `PolicyChange.maximumPauseMinutes`
-  /// minutes or of a filter that is off, and for resuming a filter that is not paused at `now`.
+  /// minutes or of a filter that is off, for resuming a filter that is not paused at `now`, and
+  /// for the agent access in force already.
   /// The request path and `apply` both ask, so a dry run, a request and an approval fail alike.
   func check(_ change: PolicyChange, at now: Date) throws(ControlError) {
     switch change {
@@ -104,6 +109,10 @@ public struct PolicyState: Hashable, Sendable {
       guard case .paused = filter.asOf(now) else {
         throw .invalidRequest(reason: "the filter is not paused")
       }
+    case .setAgentAccess(let new):
+      guard new != agentAccess else {
+        throw .invalidRequest(reason: "agent access is \(agentAccess.rawValue) already")
+      }
     }
   }
 
@@ -142,6 +151,7 @@ public struct PolicyState: Hashable, Sendable {
     rules = next.state.rules
     mode = next.state.mode
     filter = next.state.filter
+    agentAccess = next.state.agentAccess
     let auditIDs = next.touched.map { change, touched in
       var entry = AuditEntry(
         id: newID(), at: now, actor: actor,
@@ -164,6 +174,9 @@ public struct PolicyState: Hashable, Sendable {
       case .filter(let before, let after):
         entry.beforeFilter = .known(before)
         entry.afterFilter = .known(after)
+      case .agentAccess(let before, let after):
+        entry.beforeAgentAccess = .known(before)
+        entry.afterAgentAccess = .known(after)
       }
       return record(entry)
     }
@@ -177,12 +190,14 @@ public struct PolicyState: Hashable, Sendable {
     case updated(before: Rule, after: Rule)
     case mode(before: OperationMode, after: OperationMode)
     case filter(before: FilterState, after: FilterState)
+    case agentAccess(before: AgentAccess, after: AgentAccess)
 
     var applied: AppliedChange {
       switch self {
       case .added(let rule), .removed(let rule), .updated(_, let rule): .rule(rule)
       case .mode(_, let after): .mode(after)
       case .filter(_, let after): .filter(after)
+      case .agentAccess(_, let after): .agentAccess(after)
       }
     }
   }
@@ -226,6 +241,9 @@ public struct PolicyState: Hashable, Sendable {
       case .resumeFilter:
         touched.append((authorized.change, .filter(before: next.filter, after: .running)))
         next.filter = .running
+      case .setAgentAccess(let access):
+        touched.append((authorized.change, .agentAccess(before: next.agentAccess, after: access)))
+        next.agentAccess = access
       }
     }
     return (next, touched)
@@ -435,13 +453,16 @@ public struct PolicyState: Hashable, Sendable {
     proposals = stored.proposals
     if let stored = stored.mode { mode = stored }
     if let stored = stored.filter { filter = stored }
+    if let stored = stored.agentAccess { agentAccess = stored }
   }
 
-  /// What a service that cannot load its store answers from: no rules, no proposals, `alert` mode
-  /// and `degraded` health. Recorded nowhere: a degraded service saves nothing.
+  /// What a service that cannot load its store answers from: no rules, no proposals, `alert` mode,
+  /// agent access off and `degraded` health. Recorded nowhere: a degraded service saves nothing.
+  /// Agent access fails closed: the store may hold it off, and nothing here can tell.
   mutating func degrade() {
     adopt(StoredPolicy())
     mode = .alert
+    agentAccess = .off
     extensionHealth = .degraded
   }
 
@@ -461,7 +482,8 @@ public struct PolicyState: Hashable, Sendable {
         earlierProposals[proposal.id].map { $0 != proposal } ?? false
       },
       appendedAudit: Array(audit.dropFirst(earlier.audit.count)),
-      mode: mode == earlier.mode ? nil : mode, filter: filter == earlier.filter ? nil : filter)
+      mode: mode == earlier.mode ? nil : mode, filter: filter == earlier.filter ? nil : filter,
+      agentAccess: agentAccess == earlier.agentAccess ? nil : agentAccess)
   }
 
   /// Drops the entries recorded since the last commit, once the store kept or refused them.
@@ -480,16 +502,18 @@ extension PolicyChange {
     case .setMode: .setMode
     case .pauseFilter: .pauseFilter
     case .resumeFilter: .resumeFilter
+    case .setAgentAccess: .setAgentAccess
     }
   }
 }
 
 /// What one applied change acted on: the rule it added or updated, or the rule as it was removed;
-/// the mode it set; or the filter state it left.
+/// the mode it set; the filter state it left; or the agent access it set.
 package enum AppliedChange: Hashable, Sendable {
   case rule(Rule)
   case mode(OperationMode)
   case filter(FilterState)
+  case agentAccess(AgentAccess)
 }
 
 /// A proposal as the service keeps it: the wire `Proposal` and who asked, whose role decides the

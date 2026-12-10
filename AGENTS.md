@@ -99,6 +99,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `TinyBouncerServiceTests/ExplainVerdictTests.swift`
 - Write limit per caller below `editor`: `TinyBouncerService/WriteLimit.swift` →
   `TinyBouncerServiceTests/WriteLimitTests.swift`
+- Agent access switch: `ControlAPI/AgentAccess.swift`, `PolicyService.swift` →
+  `TinyBouncerServiceTests/AgentAccessTests.swift`
 - Proposals, expiry, approval: `TinyBouncerService/PolicyState.swift`, `PolicyService.swift` →
   `TinyBouncerServiceTests/ProposalReadTests.swift`, `ProposalResolveTests.swift`
 - Audit log, caller identity, claims: `ControlAPI/Audit.swift`, `CallerIdentity.swift`,
@@ -134,6 +136,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - Every change to rules goes through the single write gate in `PolicyGate.swift`: `effect` counts
   a change as widening unless shown otherwise, and only an `AuthorizedChange` reaches
   `PolicyState.apply`. Approving a proposal goes through the gate again.
+- While agent access is off, every MCP call gets `agentAccessOff`; only a person turns it on.
 - The MCP server has no tool that approves or rejects a proposal; that is a person's decision
   (`noToolApprovesOrRejectsAProposal`).
 - Requests are strict, answers tolerant; rule definitions and rules files are strict both ways.

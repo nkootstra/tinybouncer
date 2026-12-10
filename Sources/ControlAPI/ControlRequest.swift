@@ -23,6 +23,7 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
   case explainVerdict
   case exportRules
   case importRules
+  case setAgentAccess
 
   /// The least powerful role allowed to make this call.
   public var minimumRole: CallerRole {
@@ -31,7 +32,8 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
       .getProposal, .listAudit, .explainVerdict, .exportRules:
       .reader
     // Whether the change is made or filed as a proposal is the write gate's decision.
-    case .addRule, .removeRule, .updateRule, .setMode, .pauseFilter, .resumeFilter, .importRules:
+    case .addRule, .removeRule, .updateRule, .setMode, .pauseFilter, .resumeFilter, .importRules,
+      .setAgentAccess:
       .agent
     // A person's decision: only roles that may make any change on their own may make it.
     case .approveProposal, .rejectProposal: .editor
@@ -117,6 +119,10 @@ public enum ControlRequest: Hashable, Sendable {
   /// origin `import`. `rationale` and `dryRun` may be left out, as in `addRule`; the request,
   /// file included, must fit in the service's request size.
   case importRules(RulesFile, rationale: String = "", dryRun: Bool = false)
+  /// Turns agent access off, at once for any caller from `agent` up, or on, which a person makes
+  /// and anyone else files as a proposal. Setting the value in force is `invalidRequest`.
+  /// `rationale` and `dryRun` may be left out, as in `addRule`. See `AgentAccess`.
+  case setAgentAccess(AgentAccess, rationale: String = "", dryRun: Bool = false)
 
   public var call: ControlCall {
     switch self {
@@ -139,6 +145,7 @@ public enum ControlRequest: Hashable, Sendable {
     case .explainVerdict: .explainVerdict
     case .exportRules: .exportRules
     case .importRules: .importRules
+    case .setAgentAccess: .setAgentAccess
     }
   }
 
@@ -153,7 +160,7 @@ public enum ControlRequest: Hashable, Sendable {
 extension ControlRequest: Codable {
   private enum CodingKeys: String, CodingKey {
     case call, query, id, definition, lifetime, enabled, notes, rationale, dryRun, ifRevision, set
-    case mode, minutes, connection, file
+    case mode, minutes, connection, file, agentAccess
   }
 
   private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
@@ -261,6 +268,12 @@ extension ControlRequest: Codable {
         try container.decode(RulesFile.self, forKey: .file),
         rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
         dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
+    case .setAgentAccess:
+      try decoder.refuseKeys(except: [CodingKeys.call, .agentAccess, .rationale, .dryRun])
+      self = .setAgentAccess(
+        try container.decode(AgentAccess.self, forKey: .agentAccess),
+        rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
+        dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
     }
   }
 
@@ -310,6 +323,10 @@ extension ControlRequest: Codable {
       try container.encode(connection, forKey: .connection)
     case .importRules(let file, let rationale, let dryRun):
       try container.encode(file, forKey: .file)
+      try container.encode(rationale, forKey: .rationale)
+      try container.encode(dryRun, forKey: .dryRun)
+    case .setAgentAccess(let access, let rationale, let dryRun):
+      try container.encode(access, forKey: .agentAccess)
       try container.encode(rationale, forKey: .rationale)
       try container.encode(dryRun, forKey: .dryRun)
     }

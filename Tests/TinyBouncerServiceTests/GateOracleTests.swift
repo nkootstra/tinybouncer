@@ -419,3 +419,35 @@ private let wideningSettingCases = [
   }
   #expect(Set(counts.keys) == Set(tighteningSettingCases + wideningSettingCases))
 }
+
+/// The oracle for agent access, under random rules, modes and filter states, either way round.
+/// Turning it off is called tightening and turning it on widening, and neither moves any verdict
+/// either way: the snapshot that decides connections is made from the rules, the mode and the
+/// filter alone, so the switch is gated for whom it lets change those, not for what it lets
+/// through. A generator of its own, so the trials above keep theirs. Checked by hand to fail when
+/// `effect` calls turning it on tightening, or turning it off widening.
+@Test func agentAccessChangesNoVerdictAndOnlyOffTightens() throws {
+  var generator = SeededGenerator(state: 0x6167_656E_7473_6F6E)
+  var counts: [String: Counts] = [:]
+  for trial in 0..<2000 {
+    let access = generator.pick(AgentAccess.allCases)
+    let target: AgentAccess = access == .on ? .off : .on
+    let state = PolicyState(
+      rules: (0..<Int.random(in: 0...8, using: &generator)).map { _ in randomRule(&generator) },
+      filter: generator.pick([FilterState.running, .off, .paused(until: start + 3600)]),
+      mode: generator.pick(OperationMode.allCases), agentAccess: access,
+      activeProfile: generator.pick([nil, "Work"]), extensionHealth: .healthy,
+      productVersion: "0.1.0")
+    try judge(
+      Trial(name: "agent access \(target)", change: .setAgentAccess(target)), on: state,
+      generation: trial, generator: &generator, counts: &counts)
+  }
+  let off = counts["agent access off", default: Counts()]
+  let on = counts["agent access on", default: Counts()]
+  #expect(off.tried > 500 && on.tried > 500)
+  #expect(off.calledTightening == off.tried)
+  #expect(on.calledTightening == 0)
+  for count in [off, on] {
+    #expect(count.raised == 0 && count.lowered == 0)
+  }
+}
