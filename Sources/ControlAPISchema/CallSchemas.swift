@@ -53,6 +53,7 @@ package func answerSchema(of call: ControlCall) -> Data {
     case .getProposal: Proposal.jsonSchema
     case .approveProposal, .rejectProposal: ProposalResolution.jsonSchema
     case .exportRules: RulesExport.jsonSchema
+    case .importRules: ImportOutcome.jsonSchema
     case .listAudit:
       list(
         of: AuditEntry.self, under: .audit, "The audit entries that passed the query, newest first."

@@ -193,6 +193,33 @@ func fakeServesAReproducibleDemo(caller: CallerKind) async throws {
   await #expect(throws: ControlError.unavailable) { try await client.pauseFilter(minutes: 5) }
   await #expect(throws: ControlError.unavailable) { try await client.resumeFilter() }
   await #expect(throws: ControlError.unavailable) { try await client.exportRules() }
+  await #expect(throws: ControlError.unavailable) {
+    try await client.importRules(RulesFile(rules: []))
+  }
+}
+
+/// The fake imports through the gate: what the demo has already is skipped, an agent's import
+/// that may widen is proposed whole, and one that only tightens is made at once.
+@Test(arguments: CallerKind.allCases)
+func fakeServesImports(kind: CallerKind) async throws {
+  let client = ControlClient.fake(kind)
+  let export = try await client.exportRules()
+  let deny = RuleDefinition(
+    process: .any, owner: .anyone, remote: .domain("ads.example"), ports: .any,
+    protocol: .any, direction: .both, action: .deny, priority: .normal)
+  var allow = deny
+  allow.action = .allow
+  allow.remote = .domain("cdn.example")
+  let widening = RulesFile(
+    rules: export.file.rules + [
+      RulesFile.Entry(definition: deny), RulesFile.Entry(definition: allow),
+    ])
+  let proposed = try await client.importRules(widening, rationale: "Shared")
+  #expect(proposed.status == .known(.proposed))
+  #expect(proposed.added == 2 && proposed.skipped == export.file.rules.count)
+  #expect(proposed.proposal?.changes.count == 2)
+  let applied = try await client.importRules(RulesFile(rules: [RulesFile.Entry(definition: deny)]))
+  #expect(applied.rules?.map(\.origin) == [.import])
 }
 
 /// The fake exports the demo rules: every rule a file can hold, and the one of the Work profile

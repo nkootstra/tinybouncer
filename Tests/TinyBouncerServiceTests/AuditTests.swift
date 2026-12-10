@@ -25,6 +25,11 @@ private func newRule(_ action: RuleAction, number: Int) -> NewRule {
   NewRule(definition: rule(action, number: number).definition)
 }
 
+/// A rules file of the rules `numbers` name, each with `action`.
+private func file(_ action: RuleAction, _ numbers: [Int]) -> RulesFile {
+  RulesFile(rules: numbers.map { RulesFile.Entry(definition: rule(action, number: $0).definition) })
+}
+
 private func entries(of service: ServiceUnderTest, limit: Int = AuditQuery.maximumLimit)
   async throws -> [AuditEntry]
 {
@@ -158,6 +163,24 @@ func everyWriteOutcomeIsRecordedOnce(claim: ClaimedClient?) async throws {
     Step(
       description: "resumeFilter while running", request: .resumeFilter(), caller: agent,
       added: 0),
+    // An import: one entry for all of its rules, made or filed, and none when stopped short.
+    Step(
+      description: "importRules applied", request: .importRules(file(.deny, [10, 11])),
+      caller: agent, added: 1),
+    Step(
+      description: "importRules proposed",
+      request: .importRules(
+        RulesFile(rules: file(.deny, [12]).rules + file(.allow, [13]).rules)),
+      caller: agent, added: 1, result: .proposed),
+    Step(
+      description: "importRules dry run", request: .importRules(file(.allow, [14]), dryRun: true),
+      caller: agent, added: 0),
+    Step(
+      description: "importRules with nothing new", request: .importRules(file(.deny, [10, 11])),
+      caller: agent, added: 0),
+    Step(
+      description: "importRules by a reader", request: .importRules(file(.deny, [15])),
+      caller: Caller(role: .reader, name: "reader"), added: 0),
     // Refused before the gate for the caller's role.
     Step(
       description: "addRule by a reader", request: .addRule(newRule(.deny, number: 5)),
@@ -195,6 +218,10 @@ func everyWriteOutcomeIsRecordedOnce(claim: ClaimedClient?) async throws {
       #expect(newest.at == TestClock.start.wholeSeconds, "\(step)")
       switch result {
       case .success(.change(let outcome)): #expect(outcome.auditID == newest.id, "\(step)")
+      case .success(.imported(let outcome)):
+        #expect(outcome.auditID == newest.id, "\(step)")
+        #expect(newest.action == .known(.importRules), "\(step)")
+        #expect(newest.added == outcome.added && newest.skipped == outcome.skipped, "\(step)")
       case .success(.resolution(let resolution)):
         // An approval names the entry of its first change; the second follows it.
         #expect(resolution.auditID == after[step.added - 1].id, "\(step)")

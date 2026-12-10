@@ -126,6 +126,15 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
     .success(.explanation(newerExplanation)),
     .success(.export(RulesExport(exporting: sampleRules))),
     .success(.export(RulesExport(file: RulesFile(rules: [])))),
+    .success(.imported(.applied([sampleRules[1], sampleRules[2]], skipped: 1, auditID: UUID()))),
+    .success(.imported(.proposed(sampleProposal, skipped: 0, auditID: UUID()))),
+    .success(.imported(.wouldApply(.tightening, added: 2, skipped: 0))),
+    .success(.imported(.wouldPropose(.widening, added: 1, skipped: 4))),
+    .success(
+      .imported(
+        ImportOutcome(
+          status: .unknown(.string("queued")), effect: .unknown(.string("neutral")), added: 1,
+          skipped: 0))),
     .failure(.notPermitted(requiredRole: .known(.admin))),
     .failure(.notPermitted(requiredRole: .unknown(.string("auditor")))),
     .failure(.notFound),
@@ -228,11 +237,19 @@ let sampleAuditEntries: [AuditEntry] = [
     action: .rejectProposal, result: .rejected, proposalID: sampleProposal.id),
   {
     var entry = AuditEntry(
+      id: UUID(), at: createdAt, actor: sampleActor, action: .importRules, result: .proposed,
+      proposalID: sampleProposal.id)
+    entry.added = 3
+    entry.skipped = 1
+    return entry
+  }(),
+  {
+    var entry = AuditEntry(
       id: UUID(), at: createdAt, actor: plainActor("example-agent", role: .agent),
       action: .addRule, result: .refused)
     entry.actor.role = .unknown(.string("auditor"))
     entry.actor.identity.kind = .unknown(.string("daemon"))
-    entry.action = .unknown(.string("importRules"))
+    entry.action = .unknown(.string("exportAudit"))
     entry.result = .unknown(.string("deferred"))
     return entry
   }(),

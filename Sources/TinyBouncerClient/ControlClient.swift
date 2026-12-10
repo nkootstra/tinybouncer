@@ -223,6 +223,25 @@ public struct ControlClient: Sendable {
     return export
   }
 
+  /// Adds the rules of `file` that are not there yet, all at once, or files them all as one
+  /// proposal for a person when one would widen access and this caller may not do that on its
+  /// own; the outcome's `status` says which, and how many rules were added and skipped. It never
+  /// removes or changes a rule. With `dryRun` nothing changes.
+  ///
+  /// Throws `ControlError.alreadyExists` when a rule has the definition of an entry with another
+  /// lifetime or enabled state, `ControlError.invalidRequest` when nothing in the file is new, two
+  /// entries clash, notes are too long or the rules would be too many, and
+  /// `ControlError.tooManyProposals` as `addRule` does.
+  public func importRules(_ file: RulesFile, rationale: String = "", dryRun: Bool = false)
+    async throws(ControlError) -> ImportOutcome
+  {
+    guard
+      case .imported(let outcome) = try await send(
+        .importRules(file, rationale: rationale, dryRun: dryRun))
+    else { throw .undecodableAnswer }
+    return outcome
+  }
+
   /// Each call reads its own answer, so an answer one call cannot read, such as a rule with a
   /// criterion from a later release, fails that call and leaves the others working. The client
   /// cannot trust the service more than the service trusts it: an answer that is not an envelope,

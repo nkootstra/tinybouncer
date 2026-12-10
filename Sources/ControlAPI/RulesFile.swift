@@ -253,6 +253,16 @@ extension RulesFile.Entry: Codable {
   }
 }
 
+extension RulesFile.Lifetime {
+  /// The lifetime of a rule made from an entry.
+  public var ruleLifetime: RuleLifetime {
+    switch self {
+    case .forever: .forever
+    case .until(let date): .until(date)
+    }
+  }
+}
+
 extension RulesFile.Lifetime: Codable {
   /// Read as a rule's lifetime, which is as strict, and refused unless it is one a file may hold.
   public init(from decoder: any Decoder) throws {

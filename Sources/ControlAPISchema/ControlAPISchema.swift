@@ -44,6 +44,7 @@ var controlAPIDefinitions: [any JSONSchemaDescribing.Type] {
     VerdictExplanation.self, ExplainedRule.self, Evaluation.Verdict.self, VerdictSource.self,
     PrecedenceStep.self, PolicySnapshot.InactiveReason.self,
     RulesExport.self, RulesFile.self, RulesFile.Entry.self, RulesFile.Lifetime.self,
+    ImportOutcome.self,
   ]
 }
 
@@ -160,6 +161,14 @@ extension ControlRequest: JSONSchemaDescribing {
       )
     case .explainVerdict:
       return (["connection": .ref(DescribedConnection.self)], ["connection"])
+    case .importRules:
+      return (
+        [
+          "file": .ref(RulesFile.self),
+          "rationale": .string(atMost: Proposal.maximumRationaleLength), "dryRun": .boolean,
+        ],
+        ["file"]
+      )
     }
   }
 }
@@ -231,6 +240,7 @@ extension ControlResponse: JSONSchemaDescribing {
           case .audit: .array(of: .ref(AuditEntry.self))
           case .explanation: .ref(VerdictExplanation.self)
           case .export: .ref(RulesExport.self)
+          case .imported: .ref(ImportOutcome.self)
           }
         return .openObject([key.rawValue: value], required: [key.rawValue])
       }
@@ -681,6 +691,28 @@ extension ChangeOutcome: JSONSchemaDescribing {
   }
 }
 
+extension ImportOutcome: JSONSchemaDescribing {
+  static let definitionName = "ImportOutcome"
+
+  static var jsonSchema: JSONSchema {
+    .openObject(
+      [
+        "status": .openEnumeration(ChangeStatus.self),
+        "effect": .openEnumeration(ChangeEffect.self),
+        "rules": .array(of: .ref(Rule.self)),
+        "proposal": .ref(Proposal.self),
+        "added": .integer,
+        "skipped": .integer,
+        "auditID": .uuid,
+      ],
+      required: ["status", "added", "skipped"]
+    ).described(
+      "What the service did with an import: the rules made when applied, the one proposal "
+        + "holding them all when proposed, the effect for a dry run; how many rules it adds and "
+        + "how many entries it skipped as there already.")
+  }
+}
+
 extension ChangeStatus: JSONSchemaDescribing {
   static let definitionName = "ChangeStatus"
 
@@ -786,12 +818,15 @@ extension AuditEntry: JSONSchemaDescribing {
         "afterMode": .openEnumeration(OperationMode.self),
         "beforeFilter": .openUnion(FilterState.self),
         "afterFilter": .openUnion(FilterState.self),
+        "added": .integer,
+        "skipped": .integer,
       ],
       required: ["id", "at", "actor", "action", "result"]
     ).described(
       "One write the service recorded: who did what and what came of it, with the rule before "
         + "and after where a rule changed, the mode before and after where the mode changed, or "
-        + "the filter state before and after where a pause began or ended.")
+        + "the filter state before and after where a pause began or ended; for an import, how "
+        + "many rules it added and how many entries it skipped.")
   }
 }
 

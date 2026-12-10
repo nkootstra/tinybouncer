@@ -12,7 +12,8 @@
         "expirePause",
         "approveProposal",
         "rejectProposal",
-        "expireProposal"
+        "expireProposal",
+        "importRules"
       ],
       "type": "string"
     },
@@ -55,7 +56,7 @@
       "type": "object"
     },
     "AuditEntry": {
-      "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed, the mode before and after where the mode changed, or the filter state before and after where a pause began or ended.",
+      "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed, the mode before and after where the mode changed, or the filter state before and after where a pause began or ended; for an import, how many rules it added and how many entries it skipped.",
       "properties": {
         "action": {
           "anyOf": [
@@ -69,6 +70,9 @@
         },
         "actor": {
           "$ref": "#/$defs/AuditActor"
+        },
+        "added": {
+          "type": "integer"
         },
         "after": {
           "$ref": "#/$defs/Rule"
@@ -137,6 +141,9 @@
         "ruleID": {
           "format": "uuid",
           "type": "string"
+        },
+        "skipped": {
+          "type": "integer"
         }
       },
       "required": [
@@ -202,7 +209,8 @@
         "pauseFilter",
         "resumeFilter",
         "explainVerdict",
-        "exportRules"
+        "exportRules",
+        "importRules"
       ],
       "type": "string"
     },
@@ -770,6 +778,56 @@
           "type": "object"
         }
       ]
+    },
+    "ImportOutcome": {
+      "description": "What the service did with an import: the rules made when applied, the one proposal holding them all when proposed, the effect for a dry run; how many rules it adds and how many entries it skipped as there already.",
+      "properties": {
+        "added": {
+          "type": "integer"
+        },
+        "auditID": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "effect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangeEffect"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "proposal": {
+          "$ref": "#/$defs/Proposal"
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/Rule"
+          },
+          "type": "array"
+        },
+        "skipped": {
+          "type": "integer"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangeStatus"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "added",
+        "skipped"
+      ],
+      "type": "object"
     },
     "InactiveReason": {
       "description": "Why a rule takes no part in deciding: disabled, another profile or expired.",
@@ -1513,6 +1571,29 @@
             "call"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "importRules"
+            },
+            "dryRun": {
+              "type": "boolean"
+            },
+            "file": {
+              "$ref": "#/$defs/RulesFile"
+            },
+            "rationale": {
+              "maxLength": 500,
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "file"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1677,6 +1758,17 @@
           },
           "required": [
             "export"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "import": {
+              "$ref": "#/$defs/ImportOutcome"
+            }
+          },
+          "required": [
+            "import"
           ],
           "type": "object"
         }

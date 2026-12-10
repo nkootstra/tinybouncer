@@ -49,6 +49,10 @@ func listAuditRefusesWhatItDoesNotKnow(json: String) {
   #expect(try spelling(.getVersion) == #"{"call":"getVersion"}"#)
   #expect(try spelling(.getCapabilities) == #"{"call":"getCapabilities"}"#)
   #expect(try spelling(.exportRules) == #"{"call":"exportRules"}"#)
+  #expect(
+    try spelling(.importRules(RulesFile(rules: []), rationale: "Shared", dryRun: true))
+      == #"{"call":"importRules","dryRun":true,"file":{"$schema":"\#(RulesFile.schemaURL)","#
+      + #""format":"tinybouncer-rules","formatVersion":1,"rules":[]},"rationale":"Shared"}"#)
   #expect(try spelling(.listRules(RuleQuery())) == #"{"call":"listRules","query":{}}"#)
   #expect(
     try spelling(
@@ -297,6 +301,26 @@ func explainVerdictRefusesWhatACallerMayNotSay(json: String) {
 ])
 func exportRulesTakesNothing(json: String) {
   #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
+  }
+}
+
+private let emptyFile = #"{"format":"tinybouncer-rules","formatVersion":1,"rules":[]}"#
+
+/// An import names a rules file, read as strictly as one on disk, and only what every write takes
+/// besides: no profile, origin or other say over what the service decides.
+@Test(arguments: [
+  #"{"call":"importRules"}"#, #"{"call":"importRules","file":null}"#,
+  #"{"call":"importRules","file":\#(emptyFile),"profile":"Work"}"#,
+  #"{"call":"importRules","file":\#(emptyFile),"origin":"user"}"#,
+  #"{"call":"importRules","file":\#(emptyFile),"rationale":null}"#,
+  #"{"call":"importRules","file":{"format":"tinybouncer-rules","formatVersion":2,"rules":[]}}"#,
+  #"{"call":"importRules","file":{"format":"tinybouncer-rules","formatVersion":1,"rules":[],"x":1}}"#,
+  #"{"call":"importRules","file":{"format":"tinybouncer-rules","formatVersion":1,"rules":[{}]}}"#,
+  #"{"call":"importRules","rules":[]}"#,
+])
+func importRulesRefusesWhatACallerMayNotSay(json: String) {
+  #expect(throws: (any Error).self) {
     try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
   }
 }
