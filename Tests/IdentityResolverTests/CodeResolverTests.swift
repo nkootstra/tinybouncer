@@ -198,4 +198,50 @@
     #expect(AuditToken(Data()) == nil)
   }
 
+  /// A lookup that gives an identity times each step it took, in order, and stops at none.
+  @Test(arguments: depths)
+  func tracedLookupTimesEachStep(_ depth: Resolution.Verification) throws {
+    let child = try Child("/bin/sleep", "60")
+    let (resolution, trace) = CodeResolver.lookUpTraced(try child.token(), verifying: depth)
+    _ = try identity(resolution, verified: depth)
+    let expected: [LookupStep] =
+      [.guest, .validity, .info, .anchor] + (depth == .validatedOnDisk ? [.onDisk] : [])
+    #expect(trace.timings.map(\.step) == expected)
+    #expect(trace.stop == nil)
+  }
+
+  /// Finding the guest already opens the executable: one that is gone from disk fails there.
+  @Test(.enabled(if: compilerIsAvailable))
+  func unreadableExecutableStopsAtTheGuestStep() throws {
+    let directory = try TemporaryDirectory()
+    let program = try directory.compile("waiter", waitingProgram(exitStatus: 0))
+    let child = try Child(program.path)
+    try child.waitUntilStarted()
+    let token = try child.token()
+    try FileManager.default.removeItem(at: program)
+    let (resolution, trace) = CodeResolver.lookUpTraced(token)
+    #expect(resolution == .failed(.executableUnreadable))
+    #expect(trace.stop?.step == .guest)
+    #expect(trace.stop?.status == 100_000 + ENOENT)
+    #expect(trace.timings.map(\.step) == [.guest])
+  }
+
+  @Test func resolverTracesOnlyTheLookupsItMakes() throws {
+    let resolver = CodeResolver()
+    let token = try ownAuditToken()
+    let first = resolver.resolveTraced(token)
+    #expect(first.trace?.timings.first?.step == .guest)
+    let second = resolver.resolveTraced(token)
+    #expect(second.resolution == first.resolution)
+    #expect(second.trace == nil)
+  }
+
+  @Test func executablePathComesFromTheToken() throws {
+    let child = try Child("/bin/sleep", "60")
+    let token = try child.token()
+    #expect(try token.executablePath().get() == "/bin/sleep")
+    child.stop()
+    #expect(throws: ExecutablePathError(code: ESRCH)) { try token.executablePath().get() }
+  }
+
 #endif

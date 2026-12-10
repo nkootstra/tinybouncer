@@ -29,6 +29,20 @@
       withUnsafeBytes(of: rawValue) { Data($0) }
     }
 
+    /// The path of the executable the process image runs, as the kernel reports it, or the `errno`
+    /// it failed with: `ESRCH` once the image is gone, since the token's pid version is checked.
+    /// For the log only: a path can be renamed, replaced or reused, and whoever wrote the file
+    /// chose it. A sandbox that denies `process-info-pidinfo` refuses it with `EPERM`.
+    public func executablePath() -> Result<String, ExecutablePathError> {
+      var token = rawValue
+      var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+      guard proc_pidpath_audittoken(&token, &buffer, UInt32(buffer.count)) > 0 else {
+        return .failure(ExecutablePathError(code: errno))
+      }
+      let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+      return .success(String(decoding: bytes, as: UTF8.self))
+    }
+
     /// The values the token carries, read with libbsm's accessors rather than by offset: the
     /// token's layout is not public.
     public var fields: AuditTokenFields {
