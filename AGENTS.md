@@ -33,7 +33,7 @@ are planned.
 - Identity: code identity and the Core `CodeID` it gives, pure (no Security or libproc), builds on
   Linux; IdentityResolver looks it up from an audit token on macOS (empty elsewhere), and the
   development extension logs it per flow. The public types of both go on the `NameClashTests` list
-  too.
+  too. `identity-probe` (not a product) runs the resolver under `sandbox-exec` for its tests.
 
 - ExtensionLogic, AppLogic: the pure decisions of the development extension and app in `Apps/`
   (Xcode project, thin shells; `make app` builds it unsigned on macOS, in CI too). Build on Linux.
@@ -120,7 +120,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   shared, locked form, which lookup path settles (`LookupPath`): `Identity` → `IdentityTests`
 - Audit token to code identity, from the kernel's copy of the signature or else the file's, its
   checks and their depth, each step's time and failure (`LookupTrace`): `IdentityResolver` →
-  `IdentityResolverTests` (macOS only)
+  `IdentityResolverTests` (macOS only; `SandboxTests` under `sandbox-exec`)
 - Development filter, its countdown, the app's errors (`StepErrors`), first-run steps
   (`SetupProgress`), when it activates and saves by itself (`InstallFlow`), uninstall
   (`UninstallFlow`), where it runs from (`AppLocation`), the network check after a save

@@ -118,6 +118,12 @@ let package = Package(
       dependencies: ["FakeExtension", "TinyBouncerClient", "TinyBouncerCLI", "TinyBouncerMCP"],
       swiftSettings: settings
     ),
+    // Not a product: IdentityResolverTests run it under `sandbox-exec`. Empty except on macOS.
+    .executableTarget(
+      name: "identity-probe",
+      dependencies: ["Identity", "IdentityResolver"],
+      swiftSettings: settings
+    ),
     // The JSON Schema validator the tests check the Control API schema and the MCP tools' schemas
     // with. Tests only.
     .target(name: "SchemaValidation", path: "Tests/SchemaValidation", swiftSettings: settings),
@@ -172,7 +178,8 @@ let package = Package(
     ),
     .testTarget(
       name: "IdentityResolverTests",
-      dependencies: ["IdentityResolver", "Identity", "TinyBouncerCore"], swiftSettings: settings),
+      dependencies: ["IdentityResolver", "Identity", "TinyBouncerCore", "identity-probe"],
+      swiftSettings: settings),
     .testTarget(
       name: "ExtensionLogicTests", dependencies: ["ExtensionLogic", "Identity", "TinyBouncerCore"],
       swiftSettings: settings),

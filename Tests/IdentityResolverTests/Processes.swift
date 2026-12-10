@@ -233,6 +233,48 @@
     }
   }
 
+  /// Runs `path` with `arguments` to its end and gives its wait status and standard output, or
+  /// records an issue and throws when it takes longer than `limit`, after killing it.
+  func run(_ path: String, _ arguments: [String], within limit: Duration = startLimit) throws
+    -> (status: Int32, output: String)
+  {
+    let stdout = try pipeEnds()
+    let pid: pid_t
+    do {
+      pid = try spawn(path, arguments, stdin: nil, stdout: stdout.write, stderr: nil)
+    } catch {
+      close(stdout.read)
+      close(stdout.write)
+      throw error
+    }
+    close(stdout.write)
+    defer { close(stdout.read) }
+
+    let clock = ContinuousClock()
+    let deadline = clock.now + limit
+    var output: [UInt8] = []
+    var buffer = [UInt8](repeating: 0, count: 4096)
+    var reader = pollfd(fd: stdout.read, events: Int16(POLLIN), revents: 0)
+    while clock.now < deadline {
+      let left = Int32(max(1, (deadline - clock.now).components.seconds * 1000))
+      let ready = poll(&reader, 1, left)
+      if ready == -1 && errno == EINTR { continue }
+      guard ready == 1 else { break }
+      let count = read(stdout.read, &buffer, buffer.count)
+      if count == -1 && errno == EINTR { continue }
+      guard count > 0 else {
+        // End of output: the program closed it, and exits.
+        guard let status = reap(pid, within: exitLimit) else { throw RecordedFailure() }
+        return (status, String(decoding: output, as: UTF8.self))
+      }
+      output += buffer[..<count]
+    }
+    Issue.record("\(path) did not finish within \(limit)")
+    kill(pid, SIGKILL)
+    reap(pid, within: exitLimit)
+    throw RecordedFailure()
+  }
+
   /// Ends a test whose failure is already recorded as an issue.
   private struct RecordedFailure: Error {}
 
