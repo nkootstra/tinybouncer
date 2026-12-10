@@ -21,6 +21,16 @@ package enum TerminalText {
     return result
   }
 
+  /// `text` sanitized line by line, whole: its line feeds are kept, everything else `sanitized`
+  /// spells out is spelled out, and nothing is cut off. For text a program composed in lines,
+  /// such as a parser's error, that may repeat a value it was given; a line feed inside that value
+  /// is kept too, so sanitize the value itself where it can hold one.
+  package static func sanitizedLines(_ text: String) -> String {
+    text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false)
+      .map { sanitized(String(Substring($0)), limit: .max) }
+      .joined(separator: "\n")
+  }
+
   /// Encoded JSON with the characters `sanitized` spells out written as `\uXXXX` escapes, which
   /// decode to the same value. The encoder already escapes C0 controls but passes DEL, C1
   /// controls such as CSI, and bidi and line separators through raw; below DEL, only the JSON's

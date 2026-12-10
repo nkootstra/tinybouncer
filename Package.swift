@@ -178,6 +178,8 @@ let package = Package(
       swiftSettings: settings),
     .testTarget(name: "AppLogicTests", dependencies: ["AppLogic"], swiftSettings: settings),
     .testTarget(
+      name: "UntrustedTextTests", dependencies: ["UntrustedText"], swiftSettings: settings),
+    .testTarget(
       name: "NameClashTests",
       dependencies: [
         "AppLogic", "ControlAPI", "ExtensionLogic", "Identity", "IdentityResolver",
