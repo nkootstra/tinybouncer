@@ -13,6 +13,7 @@ let package = Package(
     .library(name: "ControlAPI", targets: ["ControlAPI"]),
     .library(name: "TinyBouncerService", targets: ["TinyBouncerService"]),
     .library(name: "TinyBouncerClient", targets: ["TinyBouncerClient"]),
+    .library(name: "TinyBouncerStore", targets: ["TinyBouncerStore"]),
     // Linked statically by the Xcode targets in Apps/; a system extension cannot load frameworks
     // from its container app.
     .library(name: "ExtensionLogic", targets: ["ExtensionLogic"]),
@@ -83,6 +84,7 @@ let package = Package(
       name: "TinyBouncerStore",
       dependencies: [
         "CSQLite", "CSQLiteShim", "ControlAPI", "TinyBouncerCore", "TinyBouncerService",
+        "UntrustedText",
       ],
       swiftSettings: settings
     ),
