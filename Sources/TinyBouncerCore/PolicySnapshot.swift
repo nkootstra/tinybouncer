@@ -30,6 +30,10 @@ public struct PolicySnapshot: Sendable {
   private let setAside: [(entry: Entry, reason: InactiveReason)]
   private let mode: OperationMode
   private let filter: FilterState
+  /// Whether a rule taking part names the process or the helper behind a connection, by code ID or
+  /// path: when none does, a verdict needs no code identity, and the filter need not wait for a
+  /// lookup.
+  public let namesProcesses: Bool
 
   /// Keeps the rules that are enabled and belong to every profile or to `activeProfile`.
   public init(
@@ -51,6 +55,7 @@ public struct PolicySnapshot: Sendable {
     }
     self.entries = entries
     self.setAside = setAside
+    namesProcesses = entries.contains { $0.definition.process != .any || $0.definition.via != nil }
     self.mode = mode
     self.filter = filter
     self.generation = generation
