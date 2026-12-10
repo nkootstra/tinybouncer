@@ -418,7 +418,9 @@ final class FlowMonitor: Sendable {
         "The policy service cannot read its store: every flow is allowed until it can (reason=storeUnavailable)"
       )
     }
-    let line = FlowLine.text(record) + (details.map { " " + $0.text } ?? "")
+    let line =
+      FlowLine.text(record) + (details.map { " " + $0.text } ?? "")
+      + (FlowLine.policy(record).map { " " + $0 } ?? "")
     if let path = details?.path {
       logger.log(
         level: level,

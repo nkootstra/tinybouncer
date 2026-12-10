@@ -209,7 +209,7 @@ A connection whose code was found looks like this (`lookup=cached` when an earli
 the same process answered it; those lines are at debug level, so use `--level debug` to see them):
 
 ```text
-verdict=allow proto=tcp dir=out port=443 hostname=yes code=apple/com.apple.Safari anchor=platform lookup=1.204ms path=dynamic dynamic=guest:0.410ms,validity:0.598ms,info:0.151ms,anchor:0.045ms pid=812 place=system exe=Safari host=<private> remote=<private>
+verdict=allow proto=tcp dir=out port=443 hostname=yes code=apple/com.apple.Safari anchor=platform lookup=1.204ms path=dynamic dynamic=guest:0.410ms,validity:0.598ms,info:0.151ms,anchor:0.045ms pid=812 place=system exe=Safari policy=none rule=none reason=noPolicy stage=shadow host=<private> remote=<private>
 ```
 
 The lookup first reads the signature the kernel loaded with the code (`dynamic`), which needs no
@@ -231,7 +231,7 @@ returned it and the executable's whole path as private (`file=`):
 
 ```text
 Identity lookup failed: lookupFailed(100001) path=disk dynamic=guest:0.310ms,validity:0.902ms fallbackStep=validity fallbackStatus=-67065 disk=guest:1.210ms step=guest status=100001 pid=4242 place=home exe=tool; later ones are logged at info level
-verdict=allow proto=tcp dir=out port=443 hostname=yes identity=lookupFailed(100001) lookup=2.520ms path=disk dynamic=guest:0.310ms,validity:0.902ms fallbackStep=validity fallbackStatus=-67065 disk=guest:1.210ms step=guest status=100001 pid=4242 place=home exe=tool host=<private> remote=<private> file=<private>
+verdict=allow proto=tcp dir=out port=443 hostname=yes identity=lookupFailed(100001) lookup=2.520ms path=disk dynamic=guest:0.310ms,validity:0.902ms fallbackStep=validity fallbackStatus=-67065 disk=guest:1.210ms step=guest status=100001 pid=4242 place=home exe=tool policy=none rule=none reason=noPolicy stage=shadow host=<private> remote=<private> file=<private>
 ```
 
 `pathError=` instead of `place=` means the path could not be read either, with its `errno`.
@@ -243,9 +243,9 @@ logged as private, so the log shows `<private>` unless private data logging is t
 
 ### What the rules decide
 
-Each line also says what the rules decided for the connection: `policy=` (`allow`, `deny`, `ask`,
-or `none` when they were not asked), `rule=` (the id of the rule that decided, or `none`),
-`reason=` and `stage=`. By default the stage is `shadow`: the development filter decides as
+Each line ends, before the private fields, with what the rules decided: `policy=` (`allow`,
+`deny`, `ask`, or `none` when they were not asked), `rule=` (the id of the rule that decided, or
+`none`), `reason=` and `stage=`. By default the stage is `shadow`: the development filter decides as
 described above, and the rules' verdict is only logged. With `TINYBOUNCER_ENFORCE_POLICY = YES`
 in `Apps/Config/Extension.xcconfig` the stage is `enforce`: the development filter no longer drops
 `example.com`, and a connection a deny rule matches is dropped instead.

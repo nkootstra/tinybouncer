@@ -60,21 +60,6 @@ private let flowLines: [(FlowRecord, String)] = [
   ),
   (flow(1), "verdict=allow proto=tcp dir=out port=443 hostname=yes identity=pending"),
   (
-    flow(
-      1, verdict: .drop, identity: resolvedApp,
-      policy: PolicyOutcome(
-        verdict: .deny, ruleID: UUID(uuidString: "00000000-0000-4000-8000-000000000009")!,
-        reason: .denyRule, stage: .enforce, drops: true)),
-    "verdict=drop proto=tcp dir=out port=443 hostname=yes code=ABCDE12345/com.example.app"
-      + " anchor=developerID lookup=cached policy=deny"
-      + " rule=00000000-0000-4000-8000-000000000009 reason=denyRule stage=enforce"
-  ),
-  (
-    flow(1, identity: .noToken, policy: .allowed(.noPolicy, stage: .shadow)),
-    "verdict=allow proto=tcp dir=out port=443 hostname=yes identity=noToken policy=none"
-      + " rule=none reason=noPolicy stage=shadow"
-  ),
-  (
     flow(1, identity: .skipped),
     "verdict=allow proto=tcp dir=out port=443 hostname=yes identity=skipped"
   ),
@@ -88,6 +73,24 @@ private let flowLines: [(FlowRecord, String)] = [
 @Test(arguments: flowLines)
 func flowLine(record: FlowRecord, line: String) {
   #expect(FlowLine.text(record) == line)
+}
+
+/// What the rules decided ends the line, apart from the record's own fields; nothing before they
+/// were asked.
+@Test func policyLine() {
+  let denied = flow(
+    1, verdict: .drop, identity: resolvedApp,
+    policy: PolicyOutcome(
+      verdict: .deny, ruleID: UUID(uuidString: "00000000-0000-4000-8000-000000000009")!,
+      reason: .denyRule, stage: .enforce, drops: true))
+  #expect(
+    FlowLine.policy(denied)
+      == "policy=deny rule=00000000-0000-4000-8000-000000000009 reason=denyRule stage=enforce")
+  #expect(FlowLine.text(denied).hasSuffix("lookup=cached"))
+  #expect(
+    FlowLine.policy(flow(1, policy: .allowed(.noPolicy, stage: .shadow)))
+      == "policy=none rule=none reason=noPolicy stage=shadow")
+  #expect(FlowLine.policy(flow(1)) == nil)
 }
 
 @Test func flowLineShowsOtherFieldsPlainly() {
