@@ -6,12 +6,13 @@ import TinyBouncerCore
 
 func flow(
   _ second: Int, verdict: FlowVerdict = .allow, hasHostname: Bool = true,
-  identity: FlowIdentity = .pending, lookupMicroseconds: Int64? = nil
+  identity: FlowIdentity = .pending, lookupMicroseconds: Int64? = nil,
+  policy: PolicyOutcome? = nil
 ) -> FlowRecord {
   FlowRecord(
     time: Date(timeIntervalSince1970: TimeInterval(second)), direction: .outbound,
     socketProtocol: 6, remotePort: 443, hasHostname: hasHostname, verdict: verdict,
-    identity: identity, lookupMicroseconds: lookupMicroseconds)
+    identity: identity, lookupMicroseconds: lookupMicroseconds, policy: policy)
 }
 
 let resolvedApp = FlowIdentity.code(codeID: "ABCDE12345/com.example.app", anchor: "developerID")
@@ -72,62 +73,46 @@ let resolvedApp = FlowIdentity.code(codeID: "ABCDE12345/com.example.app", anchor
   #expect(flows.records.map(\.identity) == [.pending, .pending], "a sequence never handed out")
 }
 
-@Test func failuresAreCountedByKind() {
-  var flows = RecentFlows()
-  let refusals = (0..<3).map { flows.add(flow($0)) }
-  for sequence in refusals {
-    flows.complete(sequence, identity: .issue("lookupFailed(100001)"), lookupMicroseconds: 20)
-  }
-  flows.add(flow(4, identity: .noToken))
-  flows.add(flow(5, identity: .skipped))
-  flows.complete(flows.add(flow(6)), identity: .gone, lookupMicroseconds: 5)
-  #expect(flows.counters.failures == ["lookupFailed(100001)": 3, "noToken": 1, "gone": 1])
-  #expect(flows.counters.lookupsSkipped == 1)
-  #expect(flows.counters.lookups == 4, "no token and skipped are not lookups")
+private let denyRuleID = UUID(uuidString: "00000000-0000-4000-8000-000000000009")!
+
+private func denied(_ stage: EnforcementStage) -> PolicyOutcome {
+  PolicyOutcome(
+    verdict: .deny, ruleID: denyRuleID, reason: .denyRule, stage: stage, drops: stage == .enforce)
 }
 
-@Test func failureKindsAreBounded() {
+/// A deny rule counts as would-drop while shadowing and as dropped while enforcing, whether the
+/// rules decided as the flow was added or once its lookup answered.
+@Test func policyVerdictsAreCountedOnce() {
+  var flows = RecentFlows(capacity: 4)
+  flows.add(flow(1, policy: denied(.shadow)))
+  let later = flows.add(flow(2))
+  flows.settle(later, verdict: .drop, policy: denied(.enforce))
+  flows.add(flow(3, policy: .allowed(.noPolicy, stage: .shadow)))
+  #expect(flows.counters.policyWouldDrop == 1)
+  #expect(flows.counters.policyDropped == 1)
+  #expect(flows.counters.flowsDropped == 1)
+  #expect(flows.records.map(\.verdict) == [.allow, .drop, .allow])
+  #expect(flows.records[1].policy == denied(.enforce))
+}
+
+/// Settling a record already evicted still counts, and changes no other record.
+@Test func aSettlementAfterEvictionOnlyCounts() {
   var flows = RecentFlows(capacity: 1)
-  let kinds = FlowCounters.maximumFailureKeys + 5
-  for status in 0..<kinds {
-    flows.add(flow(status, identity: .issue("lookupFailed(\(status))"), lookupMicroseconds: 1))
-  }
-  #expect(flows.counters.failures.count == FlowCounters.maximumFailureKeys + 1)
-  #expect(flows.counters.failures[FlowCounters.otherFailures] == 5)
+  let evicted = flows.add(flow(1))
+  flows.add(flow(2))
+  flows.settle(evicted, verdict: .drop, policy: denied(.enforce))
+  #expect(flows.counters.flowsDropped == 1 && flows.counters.policyDropped == 1)
+  #expect(flows.records.map(\.verdict) == [.allow])
+  #expect(flows.records[0].policy == nil)
 }
 
-@Test(arguments: [
-  (Resolution.gone, FlowIdentity.gone),
-  (.failed(.processGone), .gone),
-  (.failed(.tokenMissing), .noToken),
-  (.failed(.lookupFailed(status: 100_001)), .issue("lookupFailed(100001)")),
-  (.failed(.signatureInvalid), .issue("signatureInvalid")),
-  (
-    .resolved(
-      CodeIdentity(
-        anchor: .developerID, signingID: "com.example.app", teamID: "ABCDE12345", cdhash: nil),
-      .kernelOnly),
-    .code(codeID: "ABCDE12345/com.example.app", anchor: "developerID")
-  ),
-  (
-    .resolved(
-      CodeIdentity(anchor: .unsigned, signingID: nil, teamID: nil, cdhash: nil), .kernelOnly),
-    .code(codeID: nil, anchor: "unsigned")
-  ),
-])
-func identityFromAResolution(resolution: Resolution, identity: FlowIdentity) {
-  #expect(FlowIdentity(resolution) == identity)
-}
-
-@Test func dropOldestQueueDropsTheOldestWhenFull() {
-  var queue = DropOldestQueue<Int>(capacity: 2)
-  #expect(queue.push(1) == nil)
-  #expect(queue.push(2) == nil)
-  #expect(queue.push(3) == 1)
-  #expect(queue.count == 2)
-  #expect(queue.pop() == 2)
-  #expect(queue.pop() == 3)
-  #expect(queue.pop() == nil)
-  #expect(queue.isEmpty)
-  #expect(DropOldestQueue<Int>(capacity: 0).capacity == 1)
+@Test func heldFlowsAreCounted() {
+  var flows = RecentFlows()
+  flows.countHeld()
+  flows.countHeld()
+  flows.countResumedWithoutAnswer(byTimeout: true)
+  flows.countResumedWithoutAnswer(byTimeout: false)
+  #expect(flows.counters.flowsHeld == 2)
+  #expect(flows.counters.resumedByTimeout == 1)
+  #expect(flows.counters.resumedUnanswered == 1)
 }

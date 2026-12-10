@@ -5,6 +5,7 @@ import Testing
 @Test func snapshotRoundTrips() throws {
   var flows = RecentFlows(capacity: 4)
   flows.complete(flows.add(flow(1)), identity: resolvedApp, lookupMicroseconds: 1200)
+  flows.add(flow(3, policy: .allowed(.filterPaused, stage: .shadow)))
   flows.add(flow(2, verdict: .drop, hasHostname: false, identity: .issue("lookupFailed(1)")))
   let snapshot = flows.snapshot
   #expect(snapshot.version == FlowSnapshot.currentVersion)
@@ -19,7 +20,7 @@ import Testing
   }
 }
 
-@Test(arguments: ["", "{}", "[]", #"{"version":1}"#, #"{"version":1,"records":5}"#])
+@Test(arguments: ["", "{}", "[]", #"{"version":2}"#, #"{"version":2,"records":5}"#])
 func unreadableSnapshotIsRefused(json: String) {
   #expect(throws: FlowSnapshotError.unreadable) {
     try FlowSnapshot.decoded(from: Data(json.utf8))
@@ -58,6 +59,21 @@ private let flowLines: [(FlowRecord, String)] = [
       + " lookup=0.040ms"
   ),
   (flow(1), "verdict=allow proto=tcp dir=out port=443 hostname=yes identity=pending"),
+  (
+    flow(
+      1, verdict: .drop, identity: resolvedApp,
+      policy: PolicyOutcome(
+        verdict: .deny, ruleID: UUID(uuidString: "00000000-0000-4000-8000-000000000009")!,
+        reason: .denyRule, stage: .enforce, drops: true)),
+    "verdict=drop proto=tcp dir=out port=443 hostname=yes code=ABCDE12345/com.example.app"
+      + " anchor=developerID lookup=cached policy=deny"
+      + " rule=00000000-0000-4000-8000-000000000009 reason=denyRule stage=enforce"
+  ),
+  (
+    flow(1, identity: .noToken, policy: .allowed(.noPolicy, stage: .shadow)),
+    "verdict=allow proto=tcp dir=out port=443 hostname=yes identity=noToken policy=none"
+      + " rule=none reason=noPolicy stage=shadow"
+  ),
   (
     flow(1, identity: .skipped),
     "verdict=allow proto=tcp dir=out port=443 hostname=yes identity=skipped"
@@ -107,15 +123,21 @@ func flowLine(record: FlowRecord, line: String) {
   counters.lookups = 3
   counters.lookupMicrosecondsTotal = 3000
   counters.lookupMicrosecondsMax = 2500
+  counters.policyWouldDrop = 2
+  counters.policyDropped = 1
+  counters.flowsHeld = 5
+  counters.resumedByTimeout = 1
   counters.failures = ["gone": 1, "lookupFailed(100001)": 2, "bad\nkey": 1]
   #expect(
     FlowLine.counters(counters) == [
       "flows=10 dropped=1 hostnameMissing=4",
       "lookups=3 cached=6 skipped=0 average=1.000ms longest=2.500ms",
+      "wouldDrop=2 ruleDropped=1 held=5 timedOut=1 unanswered=0",
       #"failures: lookupFailed(100001)=2 bad\u{A}key=1 gone=1"#,
     ])
   #expect(
     FlowLine.counters(FlowCounters()) == [
       "flows=0 dropped=0 hostnameMissing=0", "lookups=0 cached=0 skipped=0",
+      "wouldDrop=0 ruleDropped=0 held=0 timedOut=0 unanswered=0",
     ])
 }
