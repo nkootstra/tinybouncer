@@ -63,8 +63,8 @@ let package = Package(
       swiftSettings: settings,
       linkerSettings: [.linkedLibrary("bsm", .when(platforms: [.macOS]))]
     ),
-    // The system extension's decisions and the record of recent flows it keeps, kept out of the
-    // Xcode target so they build and are tested on Linux too.
+    // The system extension's decisions and the record of recent flows it keeps, which the app
+    // links to read them; kept out of the Xcode targets so they build and are tested on Linux too.
     .target(
       name: "ExtensionLogic",
       dependencies: ["Identity", "TinyBouncerCore", "UntrustedText"],

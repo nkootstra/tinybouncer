@@ -35,6 +35,27 @@ public enum FlowLine {
     return parts.joined(separator: " ")
   }
 
+  /// The counters as lines of text: flows, lookups with their average and longest time, and the
+  /// failures by kind, most frequent first, with their keys escaped.
+  public static func counters(_ counters: FlowCounters) -> [String] {
+    var lines = [
+      "flows=\(counters.flowsSeen) dropped=\(counters.flowsDropped)"
+        + " hostnameMissing=\(counters.hostnameMissing)",
+      "lookups=\(counters.lookups) cached=\(counters.cacheHits) skipped=\(counters.lookupsSkipped)",
+    ]
+    if counters.lookups > 0 {
+      let average = counters.lookupMicrosecondsTotal / Int64(counters.lookups)
+      lines[1] +=
+        " average=\(milliseconds(average)) longest=\(milliseconds(counters.lookupMicrosecondsMax))"
+    }
+    let failures = counters.failures.sorted { ($1.value, $0.key) < ($0.value, $1.key) }
+    if !failures.isEmpty {
+      lines.append(
+        "failures: " + failures.map { "\(escaped($0.key))=\($0.value)" }.joined(separator: " "))
+    }
+    return lines
+  }
+
   /// Microseconds as milliseconds with three decimals, such as `2.310ms`.
   public static func milliseconds(_ microseconds: Int64) -> String {
     let value = max(microseconds, 0)
