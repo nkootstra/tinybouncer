@@ -3,10 +3,10 @@
 Open-source macOS application firewall. People, scripts and AI agents control it through one
 Control API; the `tinybouncer` CLI and the `tinybouncer-mcp` server, and later the menu-bar app,
 are thin clients of it. It enforces no rules yet: `Apps/` holds only a development app and system
-extension that drop one test hostname and log which code opens each flow and what published rules
+extension that drop one test hostname and log which code opens each flow and what the saved rules
 would decide (shadow; enforcing is a build setting); the extension serves the whole Control API
-over XPC from a `PolicyService` over its store (`Apps/Extension/ServiceHost.swift`), which does not
-publish to the flow path yet. The real extension, the installer and menu-bar apps and the store's
+over XPC from a `PolicyService` over its store (`Apps/Extension/ServiceHost.swift`), which publishes
+the policy to the flow path. The real extension, the installer and menu-bar apps and the store's
 history tables are planned.
 
 ## Modules (`Package.swift`)

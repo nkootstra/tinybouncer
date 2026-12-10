@@ -41,9 +41,8 @@ final class FlowMonitor: Sendable {
   /// What flows are decided from. Empty until the policy service publishes, which allows every
   /// flow and logs `reason=noPolicy`.
   ///
-  /// Integration point: nothing in the extension runs a `PolicyService` yet. The host that does
-  /// passes `publish: { FlowMonitor.shared.policy.publish(FlowPolicy(snapshot: $0.snapshot,
-  /// storeUnavailable: $0.storeIssue != nil)) }` to the service's initializer; nothing else.
+  /// Integration point: the extension's one `PolicyService` (`ServiceHost.makeService`) is given
+  /// `publish: ServiceHost.publishToFilter`, which publishes here; nothing else does.
   let policy = PolicySnapshotHolder()
 
   /// What to give a new flow now.
