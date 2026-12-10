@@ -179,25 +179,34 @@ A connection whose code was found looks like this (`lookup=cached` when an earli
 the same process answered it; those lines are at debug level, so use `--level debug` to see them):
 
 ```text
-verdict=allow proto=tcp dir=out port=443 hostname=yes code=apple/com.apple.Safari anchor=platform lookup=1.204ms host=<private> remote=<private>
+verdict=allow proto=tcp dir=out port=443 hostname=yes code=apple/com.apple.Safari anchor=platform lookup=1.204ms steps=guest:0.410ms,validity:0.598ms,info:0.151ms,anchor:0.045ms pid=812 place=system exe=Safari host=<private> remote=<private>
 ```
+
+`steps=` is the time each step of the lookup took: finding the process and opening its executable
+(`guest`), checking its signature (`validity`), reading the signing information (`info`) and the
+requirements that decide the anchor (`anchor`). `place=` is the kind of folder the executable is
+in (such as `system`, `applications`, `bin`, `home`, `opt` or `usrLocal`) and `exe=` its file
+name.
 
 If the sandbox refuses the lookup, the first refusal is logged as an error and each connection
-shows the status code signing returned; 100001 is `EPERM`:
+shows the status code signing returned, 100001 being `EPERM`, the step that returned it and the
+executable's whole path as private:
 
 ```text
-Identity lookup failed: lookupFailed(100001); later ones are logged at info level
-verdict=allow proto=tcp dir=out port=443 hostname=yes identity=lookupFailed(100001) lookup=0.310ms host=<private> remote=<private>
+Identity lookup failed: lookupFailed(100001) steps=guest:1.210ms step=guest status=100001 pid=4242 place=home exe=tool; later ones are logged at info level
+verdict=allow proto=tcp dir=out port=443 hostname=yes identity=lookupFailed(100001) lookup=1.310ms steps=guest:1.210ms step=guest status=100001 pid=4242 place=home exe=tool host=<private> remote=<private> path=<private>
 ```
+
+`pathError=` instead of `place=` means the path could not be read either, with its `errno`.
 
 `identity=gone` means the process exited before it was looked up, `identity=noToken` that the
 system gave no audit token, and `identity=skipped` that more than 64 lookups were waiting.
 `onBehalf=yes` marks a connection another process opened for the app. Hostnames and addresses are
 logged as private, so the log shows `<private>` unless private data logging is turned on.
 
-The app shows the same under **Recent flows**: click **Refresh** for the counters (connections
-seen, dropped and without a hostname; lookups with their average and longest time; failures by
-kind) and the last 200 connections, newest first. It asks the extension only when you click, and
+The app shows the same lines, without the lookup's steps and executable, under **Recent flows**:
+click **Refresh** for the counters (connections seen, dropped and without a hostname; lookups with
+their average and longest time; failures by kind) and the last 200 connections, newest first. It asks the extension only when you click, and
 the extension answers only an app signed by the same team with the app's identifier. If the app
 cannot reach the extension it says so under Recent flows; installing, keeping and removing the
 filter work the same either way.
