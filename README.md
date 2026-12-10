@@ -66,7 +66,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `IdentityResolver` | Looks up that identity on macOS from a process's audit token with the Security framework; the development extension logs it for each new connection |
 | `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log the development extension serves the Control API from |
 | `ExtensionLogic` | What the development system extension decides for each new connection, the record of recent connections it keeps, and who it serves the Control API to with which role |
-| `AppLogic` | The development app's decisions: the setup steps and the next action, when it activates and saves by itself, the network check and the countdown that removes a new filter unless it is kept, uninstalling, where it runs from, which errors a later success clears, and the rows of its flows table |
+| `AppLogic` | The development app's decisions: the setup steps and the next action, when it activates and saves by itself, the network check and the countdown that removes a new filter unless it is kept, uninstalling, where it runs from, which errors a later success clears, the rows of its flows table, and its connection to the Control API |
 
 The Xcode project in [`Apps/`](Apps) holds the development app (Tiny Bouncer, target `TinyBouncer`) and its system
 extension, thin shells over `AppLogic` and `ExtensionLogic`. It also builds `tinybouncer` and
@@ -282,8 +282,8 @@ allows, never more:
 
 `operator` reads everything, makes changes that only tighten, and files every other change as a
 proposal, turning agent access on included; it cannot approve or reject a proposal, which needs
-`editor`. Whether the command line gets more is not decided yet. The app does not call the Control
-API yet, so a proposal filed on a real install waits until it does. The MCP server, in either
+`editor`. Whether the command line gets more is not decided yet. The app connects as `admin`
+(see [The app as a client](#the-app-as-a-client)). The MCP server, in either
 executable, is of kind `mcp`, so agent access off shuts it out.
 
 The app embeds both tools, signed by its team, and they find the service from their own
@@ -333,6 +333,19 @@ To watch these lines:
 ```text
 log stream --predicate 'subsystem == "com.tinybouncer" AND category IN {"service", "xpc", "client", "store"}'
 ```
+
+### The app as a client
+
+The app is a thin client of the same Control API: it keeps one connection for as long as it runs,
+asks the door for the `app` access, and is served as `admin` because the extension's table gives
+that to the app's signature, never because of anything the app sends. Each thing it does is one
+call, and it decides no policy. Under its name the window says whether it reaches the extension:
+**Connected to the extension**; **Extension not running**, when there is no connection, because the
+extension is not running or the system did not let the app through its requirement (the
+extension's `xpc` log says which); **The extension refused this app**, when the door has no
+endpoint for it; **The extension is from another release**, when it cannot read the answers; or
+**This copy cannot reach the extension**, for a build not signed by a team, such as `make app`,
+which never connects.
 
 To remove it:
 

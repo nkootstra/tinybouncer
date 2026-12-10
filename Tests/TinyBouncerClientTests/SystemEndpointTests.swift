@@ -40,6 +40,47 @@ func onlyAnEmbeddedTeamSignedToolConnects(
       teamID: teamID, signingIdentifier: identifier, executablePath: path) == name)
 }
 
+/// The app connects only with its own identifier, and only as the app: a tool's identifier is not
+/// let through the app's route, nor the app's through the tools'.
+@Test(
+  arguments: [
+    ("com.tinybouncer.app", inAppBundle, ["com.tinybouncer.app"], true),
+    ("com.tinybouncer.cli", inAppBundle, ["com.tinybouncer.app"], false),
+    ("com.tinybouncer.mcp", inAppBundle, ["com.tinybouncer.app"], false),
+    ("com.tinybouncer.app", inAppBundle, nil, false),
+    ("com.tinybouncer.app", "/repo/DerivedData/Tiny Bouncer", ["com.tinybouncer.app"], false),
+  ] as [(String, String, Set<String>?, Bool)])
+func onlyTheTeamSignedAppConnectsAsTheApp(
+  identifier: String, path: String, allowed: Set<String>?, connects: Bool
+) {
+  let name = SystemEndpoint.machServiceName(
+    teamID: "ABCDE12345", signingIdentifier: identifier, executablePath: path,
+    allowed: allowed ?? SystemEndpoint.signingIdentifiers)
+  #expect((name == "ABCDE12345.com.tinybouncer.extension") == connects)
+  #expect(connects || name == nil)
+}
+
+private let inAppBundle = "/Applications/Tiny Bouncer.app/Contents/MacOS/Tiny Bouncer"
+
+/// What the app asks for is served only to the app's identifier, as `admin` of kind `app`: the
+/// role comes from the extension's table, and a tool naming the app's access gets nothing.
+@Test func theAppAsksForTheAppsAccess() throws {
+  let grant = try #require(
+    ControlGrant(
+      signingIdentifier: SystemEndpoint.appIdentifier, access: SystemEndpoint.appAccess))
+  #expect(grant.role == .admin)
+  #expect(grant.kind == .app)
+  for tool in SystemEndpoint.signingIdentifiers {
+    #expect(ControlGrant(signingIdentifier: tool, access: SystemEndpoint.appAccess) == nil)
+  }
+}
+
+/// The test runner is not the app, so it gets no app client and sends nothing to an extension
+/// running on this Mac.
+@Test func theTestRunnerGetsNoAppClient() {
+  #expect(ControlClient.app() == nil)
+}
+
 @Test func theToolRequiresTheExtensionOfItsOwnTeam() {
   #expect(
     SystemEndpoint.extensionRequirement(teamID: "ABCDE12345")
@@ -54,6 +95,8 @@ func onlyAnEmbeddedTeamSignedToolConnects(
   #expect(
     SystemEndpoint.signingIdentifiers
       == Set(ControlPeer.allCases.filter { $0 != .app }.map(\.rawValue)))
+  #expect(SystemEndpoint.appIdentifier == ControlPeer.app.rawValue)
+  #expect(SystemEndpoint.appAccess == ControlAccess.app.rawValue)
 }
 
 /// Each tool asks for the access of what it runs as, and the extension serves exactly that: a

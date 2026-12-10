@@ -78,9 +78,14 @@ let package = Package(
       swiftSettings: settings
     ),
     // The container app's decisions, such as the countdown that removes an unconfirmed filter,
-    // and the rows it shows of ExtensionLogic's flow records, escaped with UntrustedText.
+    // and the rows it shows of ExtensionLogic's flow records, escaped with UntrustedText; and what
+    // it shows and asks of the Control API, through TinyBouncerClient like every other client.
     .target(
-      name: "AppLogic", dependencies: ["ExtensionLogic", "UntrustedText"], swiftSettings: settings),
+      name: "AppLogic",
+      dependencies: [
+        "ControlAPI", "ExtensionLogic", "TinyBouncerClient", "TinyBouncerCore", "UntrustedText",
+      ],
+      swiftSettings: settings),
     // The operating system's SQLite, never vendored. Linux needs libsqlite3-dev.
     .systemLibrary(name: "CSQLite", providers: [.apt(["libsqlite3-dev"])]),
     // sqlite3_db_config is variadic, which Swift cannot call.
@@ -191,7 +196,12 @@ let package = Package(
       ],
       swiftSettings: settings),
     .testTarget(
-      name: "AppLogicTests", dependencies: ["AppLogic", "ExtensionLogic"], swiftSettings: settings),
+      name: "AppLogicTests",
+      dependencies: [
+        "AppLogic", "ControlAPI", "ExtensionLogic", "FakeExtension", "TinyBouncerClient",
+        "TinyBouncerCore", "TinyBouncerService",
+      ],
+      swiftSettings: settings),
     .testTarget(
       name: "UntrustedTextTests", dependencies: ["UntrustedText"], swiftSettings: settings),
     .testTarget(

@@ -15,6 +15,8 @@
     /// Why a request got no answer, for the log.
     package enum Failure: Error, Hashable, Sendable {
       case noConnection(String)
+      /// The door answered, with no endpoint for this code as the access it asked for.
+      case refused
       case connection(Int)
       case ended
       case emptyAnswer
@@ -23,6 +25,7 @@
       package var text: String {
         switch self {
         case .noConnection(let reason): "no connection: \(reason)"
+        case .refused: "refused: the door has no endpoint for this code as the access it asked"
         case .connection(let code): "the connection failed, code \(code)"
         case .ended: "the connection ended; the extension may not run or a requirement failed"
         case .emptyAnswer: "the answer was empty"

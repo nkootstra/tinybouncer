@@ -18,10 +18,11 @@ store's history tables are planned.
   and the per-call schemas the MCP tools use. Only the CLI, the MCP server and the tests link it.
 - TinyBouncerService: `PolicyService`, request bytes to response bytes over in-memory state, with
   the write gate. Clock, ids and session are arguments. No OS networking or XPC; builds on Linux.
-- TinyBouncerClient: `ControlClient` shared by the CLI and MCP server. `ControlClient.system(_:)`
-  reaches the extension over XPC, on one kept connection, only from the team-signed tools the app
-  embeds (`SystemEndpoint`, `KeptXPCTransport`); any other build gets `unavailable`, so tests
-  never connect. Does not depend on TinyBouncerService.
+- TinyBouncerClient: `ControlClient` shared by the CLI, the MCP server and the app.
+  `ControlClient.system(_:)` reaches the extension over XPC, on one kept connection, only from the
+  team-signed tools the app embeds (`SystemEndpoint`, `KeptXPCTransport`); any other build gets
+  `unavailable`, so tests never connect. `ControlClient.app(reachFailed:)` is nil except in the
+  team-signed app. Does not depend on TinyBouncerService.
 - FakeExtension: a `PolicyService` in-process with the fictional `PolicyState.demo`. Only the tests
   and `tinybouncer-demo` use it.
 - UntrustedText: `TerminalText`, which escapes and caps attacker-controlled text. Stdlib only.
@@ -135,6 +136,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   (`NetworkCheck`), the window's headline, next action and flows table (`FlowColumns`):
   `ExtensionLogic`, `AppLogic` → `ExtensionLogicTests`, `AppLogicTests`; the shells in `Apps/` have
   no tests
+- The app as a Control API client, its one session and connection state (`ControlSession`,
+  `ConnectionState`): `AppLogic` → `AppLogicTests` (in-process fakes only, never the system)
 - Development extension's verdict, recent flows, counters, flow line and its lookup trace with
   the executable's place (`ExecutablePlace`), snapshot, who may read them
   over XPC (`PeerRequirement`): `ExtensionLogic` → `ExtensionLogicTests`
@@ -149,9 +152,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 
 ## Rules that must hold
 
-- One Control API. The CLI, the MCP server and later the app are thin clients: each command or
-  tool maps onto one call (except `tinybouncer mcp` and `proposals approve`, which reads the
-  proposal first), and none decides policy.
+- One Control API. The CLI, the MCP server and the app are thin clients: each command, tool or
+  app action maps onto one call (except `tinybouncer mcp`, and approving in the CLI or the app,
+  which reads the proposal first), and none decides policy.
 - The caller's role and identity come from the host, never from a request. What a client claims
   about itself (the envelope's `client`) is recorded and never decides anything. The MCP server
   always runs as `agent` and never gets the CLI's role.

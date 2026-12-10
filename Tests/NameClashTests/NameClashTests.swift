@@ -87,5 +87,5 @@ private typealias UnqualifiedExtensionNames = (
 private typealias UnqualifiedAppNames = (
   KeepFilterCountdown<ContinuousClock.Instant>, StatusText, StepErrors, FilterSaveFailure,
   SetupProgress, InstallFlow, UninstallFlow, ExtensionRequestFailure, AppLocation, NetworkCheck,
-  FlowColumns
+  FlowColumns, ConnectionState, ControlSession
 )

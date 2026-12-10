@@ -226,7 +226,8 @@
   }
 
   /// A door with nothing for what the tool asked, or that the tool's requirement refuses, gets the
-  /// tool nothing: `unavailable`, and no request reaches the endpoint.
+  /// tool nothing: `unavailable`, and no request reaches the endpoint. Only the first is a refusal
+  /// the door answered; the second is no connection.
   @Test(arguments: [("command", true), ("mcp", false)])
   func aDoorThatLeadsNowhereIsUnavailable(access: String, satisfiable: Bool) async throws {
     let endpoint = Endpoint(service: service())
@@ -245,9 +246,9 @@
         ).connect))
     await #expect(throws: ControlError.unavailable) { try await client.version() }
     #expect(endpoint.handled.withLock { $0 } == 0)
-    guard case .noConnection = failures.withLock({ $0.first }) else {
-      Issue.record("failed with \(failures.withLock { $0 })")
-      return
+    switch (satisfiable, failures.withLock { $0.first }) {
+    case (true, .refused?), (false, .noConnection?): break
+    default: Issue.record("failed with \(failures.withLock { $0 })")
     }
   }
 
@@ -291,5 +292,22 @@
       ))
     await #expect(throws: ControlError.unavailable) { try await client.status() }
     #expect(failures.withLock { $0 } == [.noConnection("the door has no endpoint for this tool")])
+  }
+
+  /// The app is told only whether the extension refused it or was not reached: a door with no
+  /// endpoint for it is a refusal, every other failure is not reaching it.
+  @Test(
+    arguments: [
+      (KeptXPCTransport.Failure.refused, SystemReachFailure.refused),
+      (.noConnection("the door ended"), .notReached),
+      (.connection(4099), .notReached),
+      (.ended, .notReached),
+      (.emptyAnswer, .notReached),
+      (.timedOut, .notReached),
+    ])
+  func theAppIsToldWhetherItWasRefused(
+    failure: KeptXPCTransport.Failure, reach: SystemReachFailure
+  ) {
+    #expect(SystemReachFailure(failure) == reach)
   }
 #endif

@@ -11,25 +11,42 @@
     static let logger = Logger(subsystem: "com.tinybouncer", category: "client")
 
     /// The transport to the extension for this process, or nil when it is not a tool the app
-    /// embeds: see `machServiceName(teamID:signingIdentifier:executablePath:)`. It asks to be
-    /// served as `kind` (`access(for:)`) and keeps one connection for every call
+    /// embeds: see `machServiceName(teamID:signingIdentifier:executablePath:allowed:)`. It asks
+    /// to be served as `kind` (`access(for:)`) and keeps one connection for every call
     /// (`KeptXPCTransport`).
     static func transportForThisProcess(_ kind: CallerKind) -> (any ControlTransport)? {
+      transport(allowed: signingIdentifiers, access: access(for: kind), what: "an embedded tool")
+    }
+
+    /// The transport to the extension for the app, or nil when this process is not the app
+    /// signed by a team, in an app bundle. It asks to be served as `appAccess`, and tells
+    /// `reachFailed` why a request got no answer.
+    static func transportForTheApp(
+      reachFailed: @escaping @Sendable (SystemReachFailure) -> Void
+    ) -> (any ControlTransport)? {
+      transport(allowed: [appIdentifier], access: appAccess, what: "the app") { failure in
+        reachFailed(SystemReachFailure(failure))
+      }
+    }
+
+    private static func transport(
+      allowed: Set<String>, access: String, what: String,
+      failed: @escaping @Sendable (KeptXPCTransport.Failure) -> Void = { _ in }
+    ) -> (any ControlTransport)? {
       let signature = ownSignature()
       let executable = Bundle.main.executablePath.flatMap(resolved)
       guard
         let name = machServiceName(
           teamID: signature?.teamID, signingIdentifier: signature?.identifier,
-          executablePath: executable),
+          executablePath: executable, allowed: allowed),
         let teamID = signature?.teamID, let identifier = signature?.identifier,
         let requirement = extensionRequirement(teamID: teamID)
       else {
         logger.debug(
-          "Not an embedded tool: team=\(signature?.teamID != nil ? "set" : "none", privacy: .public) identifier=\(signature?.identifier ?? "none", privacy: .public) inAppBundle=\(executable.map(isInAppBundle) ?? false, privacy: .public)"
+          "Not \(what, privacy: .public): team=\(signature?.teamID != nil ? "set" : "none", privacy: .public) identifier=\(signature?.identifier ?? "none", privacy: .public) inAppBundle=\(executable.map(isInAppBundle) ?? false, privacy: .public)"
         )
         return nil
       }
-      let access = access(for: kind)
       logger.log(
         "Connecting as \(identifier, privacy: .public) access=\(access, privacy: .public) to \(name, privacy: .public)"
       )
@@ -37,7 +54,10 @@
         NSXPCConnection(machServiceName: name, options: [])
       }
       return KeptXPCTransport(
-        failed: { failure in logger.error("No answer: \(failure.text, privacy: .public)") },
+        failed: { failure in
+          logger.error("No answer: \(failure.text, privacy: .public)")
+          failed(failure)
+        },
         connect: door.connect)
     }
 
@@ -111,9 +131,7 @@
       }
       service.controlEndpoint(forIdentifier: identifier, access: access) {
         [requirement] endpoint in
-        guard let endpoint else {
-          return once.finish(.failure(.noConnection("the door has no endpoint for this tool")))
-        }
+        guard let endpoint else { return once.finish(.failure(.refused)) }
         let connection = NSXPCConnection(listenerEndpoint: endpoint)
         connection.remoteObjectInterface = NSXPCInterface(with: ControlXPCService.self)
         connection.setCodeSigningRequirement(requirement)
