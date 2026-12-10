@@ -233,7 +233,9 @@ left behind. The system extension runs as root, so its copy of the group contain
 user's home folder.
 To install a newer build over an older one, raise `CURRENT_PROJECT_VERSION` in
 `Apps/Config/Shared.xcconfig`: macOS replaces an active system extension only when its version
-changes.
+changes. Copy the new build over the old one, open it and click **Install filter**; the app shows
+"Updating the filter…" while macOS replaces the extension, and says "Restart the Mac to finish
+updating the filter." when the replacement finishes only after a restart.
 
 ## Try the command-line tool
 
