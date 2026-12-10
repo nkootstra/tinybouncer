@@ -292,6 +292,7 @@ Exit codes, defined in
 | 3 | Not permitted |
 | 4 | Filed as a proposal that needs a person's approval; nothing changed yet. The answer goes to standard output, as for 0 |
 | 5 | Extension not running |
+| 6 | Too many changes in a minute; nothing changed. Standard error says when to try again |
 
 ### Explaining a verdict
 
@@ -328,6 +329,10 @@ that may let more traffic through is filed as a proposal that a person must appr
 exits with 4. `--why <text>` says why, for the person who reads the proposal; `--dry-run` says
 whether the change would be made or proposed, and changes nothing. `rules update` and `rules remove`
 take the revision `rules show` reports, and change nothing if the rule has changed since.
+
+A caller below `editor`, such as an agent or this tool running as one, may make at most 30 changes,
+dry runs included, in any minute. The next is refused with exit code 6 and when to try again, and
+the audit log records once a minute that the caller reached the limit. A person is never limited.
 
 `rules add` reads one JSON object: `definition`, the rule's criteria as in the Control API's schema,
 and optionally `lifetime`, `enabled` and `notes`: the keys of the `addRule` call without `call`,
@@ -617,6 +622,9 @@ answer's key, such as `{"rules": […]}`; for a write tool it is the change's ou
 that only read text it also has a short table or sentence, showing at most 50 items of a list and
 saying how many there are. Arguments the call does not take are refused with an `invalidRequest`
 error naming the argument.
+
+An agent may make at most 30 write calls, dry runs included, in any minute; the next is refused
+with a `rateLimited` error that tells it to stop until the time it names.
 
 A Control API error comes back as a tool result marked as an error, with the error code and what to
 do about it, for example:

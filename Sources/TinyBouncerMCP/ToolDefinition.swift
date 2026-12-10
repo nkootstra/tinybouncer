@@ -224,6 +224,14 @@ struct ToolResult: Hashable, Sendable {
         "Tiny Bouncer is running but cannot save changes, so nothing was changed; reads still "
           + "work. A person must fix Tiny Bouncer's storage."
       )
+    case .rateLimited(let retryAt, let retryAfter):
+      (
+        "rateLimited",
+        "this agent made as many changes as Tiny Bouncer allows in a minute, so nothing was "
+          + "changed. Stop calling tools that change or dry-run the policy until "
+          + "\(retryAt.formatted(.iso8601)), \(retryAfter) seconds from now; retrying sooner "
+          + "is refused too."
+      )
     case .unsupportedVersion:
       (
         "unsupportedVersion",
