@@ -121,11 +121,16 @@ public struct StoreProbe: Hashable, Sendable {
   /// How long opening, loading and counting took, in milliseconds; nil when the store was not
   /// opened.
   public var milliseconds: Int64?
+  /// Where the policy database is: in the resolved directory when it could be resolved, so the
+  /// service opens the store after the probe on the very file the probe looked at. When the
+  /// directory could not be made, the file under it as given, which the store cannot open. Never
+  /// in `lines`, as a path can name a person.
+  public var storePath: String
 
   public init(
     place: Place, home: Home, resolution: Resolution, createdDirectory: Bool,
     effectiveUser: UInt32, directory: Facts?, file: Facts?, outcome: Outcome,
-    milliseconds: Int64?
+    milliseconds: Int64?, storePath: String
   ) {
     self.place = place
     self.home = home
@@ -136,6 +141,7 @@ public struct StoreProbe: Hashable, Sendable {
     self.file = file
     self.outcome = outcome
     self.milliseconds = milliseconds
+    self.storePath = storePath
   }
 
   /// The name of the policy database file in its directory.
@@ -148,7 +154,8 @@ public struct StoreProbe: Hashable, Sendable {
     var probe = StoreProbe(
       place: place(of: directory), home: home(of: directory), resolution: .same,
       createdDirectory: false, effectiveUser: UInt32(geteuid()), directory: nil, file: nil,
-      outcome: .noDirectory(operation: "mkdir", errno: 0), milliseconds: nil)
+      outcome: .noDirectory(operation: "mkdir", errno: 0), milliseconds: nil,
+      storePath: directory + "/" + fileName)
     switch makeDirectory(directory) {
     case .success(let created): probe.createdDirectory = created
     case .failure(let failure):
@@ -167,6 +174,7 @@ public struct StoreProbe: Hashable, Sendable {
     probe.home = home(of: resolved)
     probe.directory = Facts.read(resolved)
     let path = resolved + "/" + fileName
+    probe.storePath = path
 
     let clock = ContinuousClock()
     let start = clock.now
