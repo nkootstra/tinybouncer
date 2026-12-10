@@ -48,13 +48,12 @@ func onlyAnEmbeddedTeamSignedToolConnects(
   #expect(SystemEndpoint.extensionRequirement(teamID: "ABCDE1234\"") == nil)
 }
 
-/// The client and the extension agree on the service name, the tools and the calls served.
+/// The client and the extension agree on the service name and the tools.
 @Test func theClientAndTheExtensionAgree() {
   #expect(SystemEndpoint.machServiceSuffix == PeerRequirement.machServiceSuffix)
   #expect(
     SystemEndpoint.signingIdentifiers
       == Set(ControlPeer.allCases.filter { $0 != .app }.map(\.rawValue)))
-  #expect(SystemEndpoint.servedCalls == ControlEndpoint.servedCalls)
 }
 
 /// Each tool asks for the access of what it runs as, and the extension serves exactly that: a

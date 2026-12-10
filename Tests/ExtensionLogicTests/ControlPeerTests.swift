@@ -136,51 +136,6 @@ func anAccessAPeerMayNotHaveGetsNothing(identifier: String, access: String) {
   #expect(ControlPeer.cli.requirement(teamID: "ABCDE1234\"") == nil)
 }
 
-@Test func theEndpointReadsNoMoreThanTheServiceDoes() {
-  #expect(ControlEndpoint.maximumRequestSize == PolicyService.maximumRequestSize)
-}
-
-private func encoded(_ request: ControlRequest) throws -> Data {
-  try JSONEncoder().encode(RequestEnvelope(request))
-}
-
-@Test func getVersionGoesToTheService() throws {
-  #expect(ControlEndpoint.refusal(for: try encoded(.getVersion)) == nil)
-}
-
-/// Every other call is answered here and never reaches the service, reads included.
-@Test(arguments: [
-  ControlRequest.getStatus, .getCapabilities, .listRules(RuleQuery()), .setMode(.silentAllow),
-])
-func everyOtherCallIsUnsupported(request: ControlRequest) throws {
-  let refusal = try #require(ControlEndpoint.refusal(for: try encoded(request)))
-  let answer = try JSONDecoder().decode(ResponseEnvelope.self, from: refusal)
-  #expect(answer.result == .failure(.unsupportedCall(call: request.call.rawValue)))
-}
-
-/// What does not decode goes to the service, which refuses it the way it refuses every such
-/// request; it can never be answered as a served call.
-@Test(arguments: [
-  Data("not json".utf8),
-  Data(#"{"apiVersion": 2, "request": {"getVersion": {}}}"#.utf8),
-  Data(count: PolicyService.maximumRequestSize + 1),
-])
-func whatDoesNotDecodeIsLeftToTheService(request: Data) async throws {
-  #expect(ControlEndpoint.refusal(for: request) == nil)
-  let service = PolicyService(
-    state: PolicyState(
-      rules: [], filter: .running, mode: .alert, extensionHealth: .healthy,
-      productVersion: "0.1.0"))
-  let caller = Caller(
-    role: .reader, identity: CallerIdentity(kind: .cli, name: "tinybouncer", session: UUID()))
-  let answer = try JSONDecoder().decode(
-    ResponseEnvelope.self, from: await service.handle(request, caller: caller))
-  guard case .failure = answer.result else {
-    Issue.record("answered \(answer.result)")
-    return
-  }
-}
-
 /// The recent flows go to the app alone; the Control API to an identifier and an access in the
 /// table.
 @Test(

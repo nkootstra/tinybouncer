@@ -7,8 +7,8 @@ import os
 
 /// Serves the extension's XPC endpoints on the Mach service the system registers for it under
 /// `NEMachServiceName`: a door (`PeerDoor`) that admits the app and the embedded tools of the
-/// same team and hands each the endpoint for the identifier it names, `FlowLogService` for the
-/// app and `ControlXPCService` for the tools (`ControlListener`).
+/// same team and hands each the endpoint for what it names: `FlowLogService` for the app, and
+/// `ControlXPCService` for the app and the tools, as the access each asks for (`ControlListener`).
 ///
 /// Every listener sets a code-signing requirement on its connections, which the system checks
 /// against the peer's audit token on every message, invalidating the connection when it fails;
@@ -36,8 +36,8 @@ final class FlowLogListener: NSObject, NSXPCListenerDelegate {
   }
 
   /// Starts the listeners; keep the result for as long as they should serve, as each listener
-  /// holds its delegate weakly.
-  static func start() -> FlowLogListener? {
+  /// holds its delegate weakly. The Control API endpoints answer from `host`'s service.
+  static func start(host: ServiceHost) -> FlowLogListener? {
     guard let name = machServiceName() else {
       logger.error("Not serving: NEMachServiceName is missing from Info.plist")
       return nil
@@ -51,10 +51,7 @@ final class FlowLogListener: NSObject, NSXPCListenerDelegate {
     }
     // A malformed requirement would stop the process in setCodeSigningRequirement.
     guard compiles(doorRequirement), compiles(flowsRequirement) else { return nil }
-    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-    guard
-      let control = ControlListener(teamID: teamID, productVersion: version ?? "unknown")
-    else { return nil }
+    guard let control = ControlListener(teamID: teamID, host: host) else { return nil }
     let flows = EndpointListener(
       name: "flows", requirement: flowsRequirement,
       interface: NSXPCInterface(with: FlowLogService.self)

@@ -5,20 +5,21 @@ import TinyBouncerClient
 import TinyBouncerService
 import os
 
-/// Serves the Control API's `ControlEndpoint.servedCalls`, `getVersion` only, to the app and the
-/// `tinybouncer` tool and MCP server it embeds: one endpoint per `ControlGrant`, whose requirement
-/// names exactly that grant's peer, so the caller each request is answered as, role included, is
-/// the one the system checked the connection against and the access the peer asked for.
+/// Serves the whole Control API from the extension's one `PolicyService` (`ServiceHost`) to the
+/// app and the `tinybouncer` tool and MCP server it embeds: one endpoint per `ControlGrant`, whose
+/// requirement names exactly that grant's peer, so the caller each request is answered as, role
+/// included, is the one the system checked the connection against, as the access the peer asked
+/// for. Every request goes to the service as bytes (`ControlConnection`), which checks its size,
+/// version and the role before anything else.
+///
+/// Logs, category `service`: each connection with the kind and role it is given, and each call
+/// served by name and result code, refusals as errors. No request content and nothing a peer
+/// chose is logged.
 final class ControlListener: Sendable {
   private let listeners: [ControlGrant: EndpointListener]
 
-  /// Only `getVersion` reaches the service, which answers it from `productVersion`; nothing else
-  /// of this state is ever read. Nil when a requirement does not compile.
-  init?(teamID: String, productVersion: String) {
-    let service = PolicyService(
-      state: PolicyState(
-        rules: [], filter: .running, mode: .alert, extensionHealth: .healthy,
-        productVersion: productVersion))
+  /// Nil when a requirement does not compile.
+  init?(teamID: String, host: ServiceHost) {
     var listeners: [ControlGrant: EndpointListener] = [:]
     for grant in ControlGrant.all {
       guard let requirement = PeerDoor.requirement(for: .control(grant), teamID: teamID),
@@ -33,10 +34,12 @@ final class ControlListener: Sendable {
           identity: grant.identity(
             session: delivery.session, teamID: teamID, user: Self.user(delivery.userID),
             pid: Int(delivery.pid)))
-        FlowLogListener.logger.log(
-          "Control caller \(grant.label, privacy: .public) kind=\(grant.kind.rawValue, privacy: .public) role=\(grant.role.rawValue, privacy: .public) session=\(delivery.session.uuidString, privacy: .public)"
+        ServiceHost.logger.log(
+          "\(ServiceLog.connected(grant, session: delivery.session, pid: delivery.pid), privacy: .public)"
         )
-        return ControlExporter(service: service, caller: caller, delivery: delivery)
+        return ControlExporter(
+          connection: ControlConnection(caller: caller) { await host.service() }, grant: grant,
+          delivery: delivery)
       }
     }
     self.listeners = listeners
@@ -59,27 +62,31 @@ final class ControlListener: Sendable {
   }
 }
 
-/// Hands each request to the service as `caller`, but for the calls `ControlEndpoint` answers
-/// itself.
+/// Hands each request to its connection and returns at once; the answer comes later.
 private final class ControlExporter: NSObject, ControlXPCService, Sendable {
-  private let service: PolicyService
-  private let caller: Caller
+  private let connection: ControlConnection
+  private let grant: ControlGrant
   private let delivery: Delivery
 
-  init(service: PolicyService, caller: Caller, delivery: Delivery) {
-    self.service = service
-    self.caller = caller
+  init(connection: ControlConnection, grant: ControlGrant, delivery: Delivery) {
+    self.connection = connection
+    self.grant = grant
     self.delivery = delivery
   }
 
   func handle(_ request: Data, reply: @escaping @Sendable (Data) -> Void) {
     delivery.message()
-    if let refusal = ControlEndpoint.refusal(for: request) {
-      reply(refusal)
-      return
-    }
-    let service = service
-    let caller = caller
-    Task { reply(await service.handle(request, caller: caller)) }
+    let grant = grant
+    let session = delivery.session
+    connection.handle(
+      request,
+      served: { served in
+        let line = ServiceLog.served(served, grant, session: session)
+        if ServiceLog.isRefusal(served) {
+          ServiceHost.logger.error("\(line, privacy: .public)")
+        } else {
+          ServiceHost.logger.log("\(line, privacy: .public)")
+        }
+      }, reply: reply)
   }
 }
