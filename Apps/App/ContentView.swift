@@ -63,6 +63,14 @@ private struct HeaderView: View {
           .font(.callout)
           .foregroundStyle(.tertiary)
         ConnectionLine(state: policy.connection)
+        if policy.status.map(StatusSummary.init)?.isDegraded == true {
+          Label(
+            "The extension could not read its saved policy and refuses every change; see Status.",
+            systemImage: "exclamationmark.triangle.fill"
+          )
+          .symbolRenderingMode(.multicolor)
+          .font(.callout)
+        }
       }
       .accessibilityElement(children: .combine)
       Spacer(minLength: 12)

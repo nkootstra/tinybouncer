@@ -375,7 +375,16 @@ same team. A build of the app signed by that team without this check, or code th
 some other way, is not stopped by it. That the prompt appears from the sandboxed app has not been
 tried on a Mac yet; if it cannot appear, nothing is approved.
 
-The **Status** tab has the **Agent access** switch, which shows what the extension last reported,
+The **Status** tab shows the filter and the mode in plain words, and anything wrong with what the
+extension serves. When it could not read its saved policy (see [The policy store at
+start](#the-policy-store-at-start)), the tab, the header and the Proposals tab say what that means:
+no saved rules or proposals, alert mode, agent access off, and every change refused, approving and
+turning agent access on included, until the extension starts with a policy it can read; and what
+the person can do for the reason it gives, such as installing the newer release that wrote the
+file. Nothing in the app can repair the file, since the extension refuses every change then. Audit
+log entries that cannot be read are reported as such: the rules still apply.
+
+It also has the **Agent access** switch, which shows what the extension last reported,
 never what was clicked. Turning it off is sent at once; turning it on, after `tinybouncer agents off`
 for example, asks for Touch ID or the password first, as approving does, and a cancel leaves it off.
 An extension that does not report agent access, or reports a value this release does not know, is

@@ -26,6 +26,12 @@ struct ProposalsView: View {
         }
         .disabled(policy.isReadingProposals)
       }
+      // Approving is refused while the saved policy is not read; say so before anyone tries.
+      if let summary = policy.status.map(StatusSummary.init), summary.isDegraded,
+        let problem = summary.problems.first
+      {
+        ProblemView(problem: problem)
+      }
       if let decision = policy.lastDecision {
         Label(
           decision.message,
@@ -38,6 +44,7 @@ struct ProposalsView: View {
     .padding(.top, 8)
     .task {
       while !Task.isCancelled {
+        await policy.refresh()
         await policy.refreshProposals()
         try? await Task.sleep(for: Self.interval)
       }
