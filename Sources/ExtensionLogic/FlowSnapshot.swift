@@ -4,7 +4,7 @@ import Foundation
 /// version, so an app and an extension from different builds can tell they do not match.
 public struct FlowSnapshot: Hashable, Sendable, Codable {
   /// Raise it whenever a change to the records or counters would decode wrongly in the other.
-  public static let currentVersion = 1
+  public static let currentVersion = 2
   /// The largest encoded snapshot either side accepts. A full one is far below it.
   public static let maximumEncodedSize = 1 << 20
   /// The most records a snapshot may hold.

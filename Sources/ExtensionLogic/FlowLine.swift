@@ -1,3 +1,4 @@
+import Foundation
 import Identity
 import UntrustedText
 
@@ -81,6 +82,10 @@ public enum FlowLine {
     return result
   }
 
+  /// `verdict=` is what the filter did with the flow. Once the rules were asked, the line ends
+  /// with what they decided: `policy=` (allow, deny, ask, or none when they were not asked),
+  /// `rule=` (the deciding rule's id, or none), `reason=` (a `PolicyReason`) and `stage=` (shadow,
+  /// where only the development filter drops, or enforce, where a deny rule does).
   public static func text(_ record: FlowRecord) -> String {
     var parts = [
       "verdict=\(record.verdict.rawValue)",
@@ -105,6 +110,12 @@ public enum FlowLine {
     default: parts.append("lookup=\(record.lookupMicroseconds.map(milliseconds) ?? "cached")")
     }
     if record.onBehalfOfApp { parts.append("onBehalf=yes") }
+    if let policy = record.policy {
+      parts.append("policy=\(policy.verdict?.rawValue ?? "none")")
+      parts.append("rule=\(policy.ruleID?.uuidString ?? "none")")
+      parts.append("reason=\(policy.reason.rawValue)")
+      parts.append("stage=\(policy.stage.rawValue)")
+    }
     return parts.joined(separator: " ")
   }
 
@@ -115,6 +126,9 @@ public enum FlowLine {
       "flows=\(counters.flowsSeen) dropped=\(counters.flowsDropped)"
         + " hostnameMissing=\(counters.hostnameMissing)",
       "lookups=\(counters.lookups) cached=\(counters.cacheHits) skipped=\(counters.lookupsSkipped)",
+      "wouldDrop=\(counters.policyWouldDrop) ruleDropped=\(counters.policyDropped)"
+        + " held=\(counters.flowsHeld) timedOut=\(counters.resumedByTimeout)"
+        + " unanswered=\(counters.resumedUnanswered)",
     ]
     if counters.lookups > 0 {
       let average = counters.lookupMicrosecondsTotal / Int64(counters.lookups)

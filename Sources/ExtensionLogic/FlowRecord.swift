@@ -24,11 +24,14 @@ public struct FlowRecord: Hashable, Sendable, Codable {
   /// Whether another process, such as a system daemon, created the flow on the source app's
   /// behalf: the flow's process audit token differs from its app audit token.
   public var onBehalfOfApp: Bool
+  /// What the rules decided, and whether the filter enforced it; nil until they were asked, as
+  /// while the code's identity is looked up for a flow that was not held for it.
+  public var policy: PolicyOutcome?
 
   public init(
     time: Date, direction: FlowDirection, socketProtocol: Int32, remotePort: UInt16?,
     hasHostname: Bool, verdict: FlowVerdict, identity: FlowIdentity,
-    lookupMicroseconds: Int64? = nil, onBehalfOfApp: Bool = false
+    lookupMicroseconds: Int64? = nil, onBehalfOfApp: Bool = false, policy: PolicyOutcome? = nil
   ) {
     self.time = time
     self.direction = direction
@@ -39,6 +42,7 @@ public struct FlowRecord: Hashable, Sendable, Codable {
     self.identity = identity
     self.lookupMicroseconds = lookupMicroseconds
     self.onBehalfOfApp = onBehalfOfApp
+    self.policy = policy
   }
 }
 

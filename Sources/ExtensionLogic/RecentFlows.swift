@@ -16,6 +16,17 @@ public struct FlowCounters: Hashable, Sendable, Codable {
   public var lookupMicrosecondsMax: Int64 = 0
   /// Lookups dropped because too many were pending.
   public var lookupsSkipped = 0
+  /// Flows a deny rule matched while shadowing, which enforcing would have dropped.
+  public var policyWouldDrop = 0
+  /// Flows a deny rule dropped while enforcing; also counted in `flowsDropped`.
+  public var policyDropped = 0
+  /// Flows held while their code's identity was looked up.
+  public var flowsHeld = 0
+  /// Held flows allowed because the lookup did not answer within `FlowPause.timeout`.
+  public var resumedByTimeout = 0
+  /// Held flows allowed with no answer before the timeout: their lookup was dropped from a full
+  /// queue, or the filter stopped.
+  public var resumedUnanswered = 0
   /// Finished lookups that gave no identity, by `FlowIdentity` failure: an issue label such as
   /// `lookupFailed(100001)`, `gone` or `noToken`.
   public var failures: [String: Int] = [:]
@@ -70,7 +81,48 @@ public struct RecentFlows: Sendable {
     if record.verdict == .drop { counters.flowsDropped += 1 }
     if !record.hasHostname { counters.hostnameMissing += 1 }
     count(record.identity, lookupMicroseconds: record.lookupMicroseconds)
+    if let policy = record.policy { count(policy) }
     return sequence
+  }
+
+  /// The rules decided record `sequence`, added without `policy`, and the filter gave it
+  /// `verdict`. Call it at most once per record, and only for one added without a policy.
+  public mutating func settle(_ sequence: UInt64, verdict: FlowVerdict, policy: PolicyOutcome) {
+    if verdict == .drop { counters.flowsDropped += 1 }
+    count(policy)
+    guard let index = index(of: sequence) else { return }
+    slots[index].verdict = verdict
+    slots[index].policy = policy
+  }
+
+  /// A flow was held for its code's identity.
+  public mutating func countHeld() {
+    counters.flowsHeld += 1
+  }
+
+  /// A held flow was let go without the lookup's answer: at the timeout, or not.
+  public mutating func countResumedWithoutAnswer(byTimeout: Bool) {
+    if byTimeout {
+      counters.resumedByTimeout += 1
+    } else {
+      counters.resumedUnanswered += 1
+    }
+  }
+
+  private mutating func count(_ policy: PolicyOutcome) {
+    if policy.drops {
+      counters.policyDropped += 1
+    } else if policy.reason == .denyRule {
+      counters.policyWouldDrop += 1
+    }
+  }
+
+  /// Where record `sequence` is, while it is still held.
+  private func index(of sequence: UInt64) -> Int? {
+    guard sequence < nextSequence, nextSequence - sequence <= UInt64(slots.count) else {
+      return nil
+    }
+    return Int(sequence % UInt64(capacity))
   }
 
   /// The lookup for record `sequence` finished with `identity`; `lookupMicroseconds` is nil when
@@ -79,9 +131,7 @@ public struct RecentFlows: Sendable {
     _ sequence: UInt64, identity: FlowIdentity, lookupMicroseconds: Int64?
   ) {
     count(identity, lookupMicroseconds: lookupMicroseconds)
-    guard sequence < nextSequence, nextSequence - sequence <= UInt64(slots.count) else { return }
-    let index = Int(sequence % UInt64(capacity))
-    guard slots[index].identity == .pending else { return }
+    guard let index = index(of: sequence), slots[index].identity == .pending else { return }
     slots[index].identity = identity
     slots[index].lookupMicroseconds = lookupMicroseconds
   }
