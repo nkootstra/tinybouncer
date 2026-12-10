@@ -163,7 +163,7 @@ public enum CommandLineTool: Hashable, Sendable {
 }
 
 private let commands: [any ParsableCommand.Type] = [
-  StatusCommand.self, RulesCommand.self, ModeCommand.self, FilterCommand.self,
+  StatusCommand.self, VersionCommand.self, RulesCommand.self, ModeCommand.self, FilterCommand.self,
   AgentsCommand.self, ProposalsCommand.self, AuditCommand.self,
   SchemaCommand.self,
 ]

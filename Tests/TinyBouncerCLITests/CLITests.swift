@@ -31,6 +31,7 @@ private let demoRules = """
 /// What people see on a terminal: golden text for the demo policy.
 @Test(arguments: [
   (["status"] as [String], demoStatus),
+  (["version"], "Product version  0.0.0-fake\nAPI version      1\n"),
   (["rules", "list"], demoRules),
   (["rules", "list", "--origin", "user", "--disabled"], "No rules.\n"),
 ])
@@ -161,7 +162,7 @@ func mcpHelpNamesTheToolBeingRun(tool: CommandLineTool, configuration: String) a
   #expect(words.contains(configuration))
 }
 
-@Test(arguments: [["status"], ["rules", "list"]])
+@Test(arguments: [["status"], ["version"], ["rules", "list"]])
 func withoutTheExtensionNothingReachesStdout(arguments: [String]) async throws {
   let human = await invoke(arguments, client: noExtension)
   #expect(human.exitCode == 5)
