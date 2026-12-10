@@ -3,8 +3,9 @@
 Open-source macOS application firewall. People, scripts and AI agents control it through one
 Control API; the `tinybouncer` CLI and the `tinybouncer-mcp` server, and later the menu-bar app,
 are thin clients of it. It enforces no rules yet: `Apps/` holds only a development app and system
-extension that drop one test hostname, unwired to the rules or the Control API; the real extension,
-the installer and menu-bar apps and the store's history tables are planned.
+extension that drop one test hostname and log which code opens each flow, unwired to the rules or
+the Control API; the real extension, the installer and menu-bar apps and the store's history tables
+are planned.
 
 ## Modules (`Package.swift`)
 
@@ -30,8 +31,9 @@ the installer and menu-bar apps and the store's history tables are planned.
   migrations, and `SQLitePolicyStore`, the policy service's store; nothing running uses it yet.
   Builds on Linux with `libsqlite3-dev`.
 - Identity: code identity and the Core `CodeID` it gives, pure (no Security or libproc), builds on
-  Linux; IdentityResolver looks it up from an audit token on macOS (empty elsewhere), and nothing
-  calls it yet. The public types of both go on the `NameClashTests` list too.
+  Linux; IdentityResolver looks it up from an audit token on macOS (empty elsewhere), and the
+  development extension logs it per flow. The public types of both go on the `NameClashTests` list
+  too.
 
 - ExtensionLogic, AppLogic: the pure decisions of the development extension and app in `Apps/`
   (Xcode project, thin shells; `make app` builds it unsigned on macOS, in CI too). Build on Linux.
