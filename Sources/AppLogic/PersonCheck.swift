@@ -16,13 +16,17 @@ public enum PersonAction: Hashable, Sendable, CaseIterable {
   case approve
   /// Close a proposal without changing anything.
   case reject
+  /// Let AI agents use the Control API again.
+  case turnAgentAccessOn
+  /// Shut every AI agent out at once.
+  case turnAgentAccessOff
 
   /// Whether the app asks the system to confirm the owner is present before sending it: only for
-  /// what can widen access. Rejecting can only leave the policy as it was.
+  /// what can widen access. Rejecting and turning agent access off can only take power away.
   public var requiresPresence: Bool {
     switch self {
-    case .approve: true
-    case .reject: false
+    case .approve, .turnAgentAccessOn: true
+    case .reject, .turnAgentAccessOff: false
     }
   }
 }
@@ -42,6 +46,84 @@ public enum PresenceReason {
       }
     let count = proposal.changes.count == 1 ? "1 change" : "\(proposal.changes.count) changes"
     return "approve a proposal with \(count): \(list)"
+  }
+
+  /// What turning agent access on does.
+  public static let agentAccessOn =
+    "turn agent access on, so AI agents may use Tiny Bouncer through its MCP server again"
+}
+
+/// Agent access as the switch shows it, from what the service reported: on only when the service
+/// says on; an older service that does not report it, or a value this app does not know, is never
+/// shown as on, and the switch is not offered for it.
+public struct AgentAccessState: Hashable, Sendable {
+  public let isOn: Bool
+  /// Whether the switch may be used: the service reported on or off and accepts changes.
+  public let canSwitch: Bool
+  /// What it means now, in the app's words.
+  public let sentence: String
+
+  public init(_ status: FirewallStatus) {
+    let degraded = status.storeIssue != nil
+    switch status.agentAccess {
+    case .known(.on):
+      isOn = true
+      canSwitch = !degraded
+      sentence = "On: AI agents may use Tiny Bouncer through its MCP server."
+    case .known(.off):
+      isOn = false
+      canSwitch = !degraded
+      sentence =
+        degraded
+        ? "Off, because the extension could not read its saved policy. It cannot be turned on"
+          + " until it can."
+        : "Off: Tiny Bouncer answers no call from its MCP server, reads included."
+    case .unknown:
+      isOn = false
+      canSwitch = false
+      sentence = "The extension reported a state this app does not know."
+    case nil:
+      isOn = false
+      canSwitch = false
+      sentence = "The extension does not report it; it is from an older release."
+    }
+  }
+}
+
+extension ControlSession {
+  /// Turns agent access on or off: one call, `setAgentAccess`. Turning it on lets agents back in,
+  /// so it is sent only once `confirm` returns true for `PresenceReason.agentAccessOn`; turning it
+  /// off is sent at once, without asking.
+  public func setAgentAccess(
+    _ access: AgentAccess, confirm: @Sendable (_ reason: String) async -> Bool
+  ) async -> DecisionOutcome {
+    let action: PersonAction = access == .on ? .turnAgentAccessOn : .turnAgentAccessOff
+    if action.requiresPresence, await !confirm(PresenceReason.agentAccessOn) {
+      return DecisionOutcome(
+        succeeded: false,
+        message: "Agent access stays off: the system did not confirm it is you, so nothing was"
+          + " sent.")
+    }
+    switch await call({ client in try await client.setAgentAccess(access) }) {
+    case .success(let outcome):
+      return switch (outcome.status, outcome.agentAccess) {
+      case (.known(.applied), .known(.on)?):
+        DecisionOutcome(succeeded: true, message: "Agent access is on.")
+      case (.known(.applied), .known(.off)?):
+        DecisionOutcome(succeeded: true, message: "Agent access is off.")
+      case (.known(.proposed), _):
+        DecisionOutcome(
+          succeeded: false, message: "The extension filed it as a proposal for a person instead.")
+      default:
+        DecisionOutcome(
+          succeeded: false,
+          message: "The extension answered in a way this app does not know; the status shows"
+            + " where agent access stands.")
+      }
+    case .failure(let error):
+      return DecisionOutcome(
+        succeeded: false, message: "Agent access not changed. " + ControlErrorText.sentence(error))
+    }
   }
 }
 
