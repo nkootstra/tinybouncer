@@ -1,0 +1,149 @@
+/// Totals since the extension started, kept for every flow, including those `RecentFlows` no
+/// longer holds.
+public struct FlowCounters: Hashable, Sendable, Codable {
+  /// Most distinct failure keys counted apart; later ones are counted under `otherFailures`.
+  public static let maximumFailureKeys = 32
+  public static let otherFailures = "other"
+
+  public var flowsSeen = 0
+  public var flowsDropped = 0
+  public var hostnameMissing = 0
+  /// Lookups the identity cache answered.
+  public var cacheHits = 0
+  /// Lookups that asked the system, and the time they took in microseconds.
+  public var lookups = 0
+  public var lookupMicrosecondsTotal: Int64 = 0
+  public var lookupMicrosecondsMax: Int64 = 0
+  /// Lookups dropped because too many were pending.
+  public var lookupsSkipped = 0
+  /// Finished lookups that gave no identity, by `FlowIdentity` failure: an issue label such as
+  /// `lookupFailed(100001)`, `gone` or `noToken`.
+  public var failures: [String: Int] = [:]
+
+  public init() {}
+
+  mutating func countFailure(_ key: String) {
+    if failures[key] == nil, failures.count >= Self.maximumFailureKeys {
+      failures[Self.otherFailures, default: 0] += 1
+    } else {
+      failures[key, default: 0] += 1
+    }
+  }
+}
+
+/// The most recent flows, oldest evicted first, and the counters over every flow since the
+/// extension started.
+///
+/// A value with no locks; the extension holds it behind one. Memory is bounded: at most
+/// `capacity` records and `FlowCounters.maximumFailureKeys` + 1 failure keys.
+///
+/// A flow is added as it is decided, usually with a `.pending` identity, and its lookup completed
+/// later by the sequence number `add` returned. A lookup that completes after its record was
+/// evicted still counts.
+public struct RecentFlows: Sendable {
+  public static let defaultCapacity = 200
+
+  public let capacity: Int
+  public private(set) var counters = FlowCounters()
+  private var slots: [FlowRecord] = []
+  /// The sequence number the next record gets; record `n` is at `slots[n % capacity]`.
+  private var nextSequence: UInt64 = 0
+
+  /// `capacity` below one keeps one record.
+  public init(capacity: Int = defaultCapacity) {
+    self.capacity = max(capacity, 1)
+    slots.reserveCapacity(self.capacity)
+  }
+
+  /// Adds a decided flow, evicting the oldest record when full, and counts it. Returns the number
+  /// to complete its lookup with.
+  @discardableResult
+  public mutating func add(_ record: FlowRecord) -> UInt64 {
+    let sequence = nextSequence
+    nextSequence += 1
+    if slots.count < capacity {
+      slots.append(record)
+    } else {
+      slots[Int(sequence % UInt64(capacity))] = record
+    }
+    counters.flowsSeen += 1
+    if record.verdict == .drop { counters.flowsDropped += 1 }
+    if !record.hasHostname { counters.hostnameMissing += 1 }
+    count(record.identity, lookupMicroseconds: record.lookupMicroseconds)
+    return sequence
+  }
+
+  /// The lookup for record `sequence` finished with `identity`; `lookupMicroseconds` is nil when
+  /// the cache answered. Call it once per pending record.
+  public mutating func complete(
+    _ sequence: UInt64, identity: FlowIdentity, lookupMicroseconds: Int64?
+  ) {
+    count(identity, lookupMicroseconds: lookupMicroseconds)
+    guard sequence < nextSequence, nextSequence - sequence <= UInt64(slots.count) else { return }
+    let index = Int(sequence % UInt64(capacity))
+    guard slots[index].identity == .pending else { return }
+    slots[index].identity = identity
+    slots[index].lookupMicroseconds = lookupMicroseconds
+  }
+
+  /// The records held, newest first.
+  public var records: [FlowRecord] {
+    let count = UInt64(slots.count)
+    guard count > 0 else { return [] }
+    return (1...count).map { back in slots[Int((nextSequence - back) % UInt64(capacity))] }
+  }
+
+  /// The records and counters, to send to the app.
+  public var snapshot: FlowSnapshot {
+    FlowSnapshot(records: records, counters: counters)
+  }
+
+  private mutating func count(_ identity: FlowIdentity, lookupMicroseconds: Int64?) {
+    switch identity {
+    case .pending: return
+    case .skipped:
+      counters.lookupsSkipped += 1
+      return
+    default: break
+    }
+    if let failure = identity.failureKey { counters.countFailure(failure) }
+    if identity == .noToken { return }
+    if let microseconds = lookupMicroseconds {
+      counters.lookups += 1
+      counters.lookupMicrosecondsTotal += max(microseconds, 0)
+      counters.lookupMicrosecondsMax = max(counters.lookupMicrosecondsMax, microseconds)
+    } else {
+      counters.cacheHits += 1
+    }
+  }
+}
+
+/// A first-in, first-out queue of at most `capacity` elements that drops its oldest element to
+/// make room, so a burst cannot grow memory.
+public struct DropOldestQueue<Element> {
+  public let capacity: Int
+  private var elements: [Element] = []
+
+  /// `capacity` below one keeps one element.
+  public init(capacity: Int) {
+    self.capacity = max(capacity, 1)
+    elements.reserveCapacity(self.capacity)
+  }
+
+  public var count: Int { elements.count }
+  public var isEmpty: Bool { elements.isEmpty }
+
+  /// Appends `element`; returns the oldest element when it had to be dropped to make room.
+  public mutating func push(_ element: Element) -> Element? {
+    let dropped = elements.count >= capacity ? elements.removeFirst() : nil
+    elements.append(element)
+    return dropped
+  }
+
+  /// Removes and returns the oldest element.
+  public mutating func pop() -> Element? {
+    elements.isEmpty ? nil : elements.removeFirst()
+  }
+}
+
+extension DropOldestQueue: Sendable where Element: Sendable {}

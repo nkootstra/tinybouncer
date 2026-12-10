@@ -115,6 +115,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `IdentityResolverTests` (macOS only)
 - Development filter and its countdown: `ExtensionLogic`, `AppLogic` → `ExtensionLogicTests`,
   `AppLogicTests`; the shells in `Apps/` have no tests
+- Development extension's verdict, recent flows, counters, flow line, snapshot: `ExtensionLogic` →
+  `ExtensionLogicTests`
 - Public type names: `NameClashTests`, which does not compile on a clash
 
 ## Rules that must hold
