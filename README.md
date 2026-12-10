@@ -138,7 +138,8 @@ make app-signed
 
 Edit `DEVELOPMENT_TEAM` in `Apps/Config/Local.xcconfig` between the two commands. The first build
 registers the app's identifiers with your team. macOS activates system extensions only from an app
-in `/Applications`, so copy it there and open it:
+in `/Applications` (`~/Applications` does not count), so copy it there and open it. Opened from
+anywhere else, the app says so, turns off **Install filter** and offers **Show in Finder**:
 
 ```sh
 ditto "DerivedData/Build/Products/Debug/Tiny Bouncer.app" "/Applications/Tiny Bouncer.app"

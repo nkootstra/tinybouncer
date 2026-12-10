@@ -13,8 +13,20 @@ struct ContentView: View {
       )
       .fixedSize(horizontal: false, vertical: true)
 
+      if !controller.location.canActivate {
+        GroupBox {
+          VStack(alignment: .leading, spacing: 8) {
+            Text(AppLocation.elsewhereSentence)
+              .fixedSize(horizontal: false, vertical: true)
+            Button("Show in Finder") { controller.showInFinder() }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+        }
+      }
+
       HStack {
         Button("Install filter") { controller.install() }
+          .disabled(!controller.location.canActivate)
         Button("Remove filter") { controller.removeFilter() }
         Button("Uninstall Tiny Bouncer…") { confirmsUninstall = true }
           .disabled(controller.uninstalling.isRunning)

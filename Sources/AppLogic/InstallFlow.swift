@@ -37,11 +37,18 @@ public struct InstallFlow: Equatable, Sendable {
   /// Whether macOS was told not to let the app filter network content at the last save, so Try
   /// again may save once.
   public private(set) var saveDenied = false
+  public let canActivate: Bool
 
   /// The app has started. `installPendingFromLastRun` is the saved `installPending`. When the
   /// app is removing a filter nobody kept in the last run, that install is over: the person did
   /// not keep it, so it is not saved again.
-  public init(installPendingFromLastRun: Bool, removingUnconfirmedFilter: Bool = false) {
+  /// `canActivate` is false when the app runs from outside /Applications (`AppLocation`): it
+  /// then asks for no activation at all.
+  public init(
+    installPendingFromLastRun: Bool, removingUnconfirmedFilter: Bool = false,
+    canActivate: Bool = true
+  ) {
+    self.canActivate = canActivate
     let pending = installPendingFromLastRun && !removingUnconfirmedFilter
     installPending = pending
     mayAutoSave = pending
@@ -129,7 +136,7 @@ public struct InstallFlow: Equatable, Sendable {
   }
 
   private mutating func requestActivation() -> Command? {
-    guard !activationInFlight, !latched else { return nil }
+    guard canActivate, !activationInFlight, !latched else { return nil }
     activationInFlight = true
     return .activate
   }

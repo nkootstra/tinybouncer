@@ -1,3 +1,4 @@
+import AppKit
 import AppLogic
 import Foundation
 import NetworkExtension
@@ -24,6 +25,9 @@ final class FilterController {
   private(set) var confirmation = SetupProgress.Confirmation.none
   /// Uninstall Tiny Bouncer, and what to say about it.
   private(set) var uninstalling = UninstallFlow()
+  /// Where the app runs from; outside /Applications macOS activates no system extension.
+  let location = AppLocation(
+    bundlePath: Bundle.main.bundleURL.resolvingSymlinksInPath().standardizedFileURL.path)
 
   /// The first-run steps for the window's list.
   var progress: SetupProgress {
@@ -80,7 +84,7 @@ final class FilterController {
     let removing = countdown.launched(unconfirmedFromLastRun: unconfirmed) == .removeFilter
     flow = InstallFlow(
       installPendingFromLastRun: UserDefaults.standard.bool(forKey: Self.installPendingKey),
-      removingUnconfirmedFilter: removing)
+      removingUnconfirmedFilter: removing, canActivate: location.canActivate)
     run(nil)
     if removing {
       lastResult = "The filter was not kept last time; removing it."
@@ -113,6 +117,11 @@ final class FilterController {
   /// Saves the filter once more after macOS was told not to allow filtering.
   func tryAgain() {
     run(flow.tryAgainClicked())
+  }
+
+  /// Shows the app in the Finder, to move it to /Applications.
+  func showInFinder() {
+    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
   }
 
   func removeFilter() {
@@ -275,7 +284,10 @@ final class FilterController {
       }
       errors.failed(
         Self.step(kind),
-        StatusText.capped("The request to \(Self.verb(kind)) the extension failed: \(message)"))
+        failure == .unsupportedLocation
+          ? AppLocation.elsewhereSentence
+          : StatusText.capped(
+            "The request to \(Self.verb(kind)) the extension failed: \(message)"))
       if kind != .properties { submit(.properties) }
     }
   }
