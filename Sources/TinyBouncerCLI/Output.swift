@@ -93,6 +93,9 @@ struct Output {
       "The Tiny Bouncer extension is not running: start Tiny Bouncer."
     case .storeUnavailable:
       "Tiny Bouncer is running but cannot save changes, so nothing was changed: reads still work."
+    case .rateLimited(let retryAt, let retryAfter):
+      "Too many changes in a minute: Tiny Bouncer refused this one and changed nothing, so wait "
+        + "and try again at \(retryAt.formatted(.iso8601)), in \(retryAfter) seconds."
     case .unsupportedVersion:
       "This tool and the Tiny Bouncer extension speak different Control API versions: "
         + "install matching releases."

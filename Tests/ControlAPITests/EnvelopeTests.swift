@@ -64,6 +64,10 @@ func malformedRequestEnvelopesAreRefused(json: String) {
   (.unavailable, #"{"code":"unavailable"}"#),
   (.storeUnavailable, #"{"code":"storeUnavailable"}"#),
   (
+    .rateLimited(retryAt: Date(timeIntervalSince1970: 1_790_000_061), retryAfter: 51),
+    #"{"code":"rateLimited","retryAfter":51,"retryAt":"2026-09-21T14:14:21Z"}"#
+  ),
+  (
     .unsupportedVersion(requested: 2, supported: [1]),
     #"{"code":"unsupportedVersion","requested":2,"supported":[1]}"#
   ),

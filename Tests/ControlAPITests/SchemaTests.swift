@@ -147,6 +147,7 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
     .failure(.invalidRequest(reason: "Unknown field")),
     .failure(.unavailable),
     .failure(.storeUnavailable),
+    .failure(.rateLimited(retryAt: Date(timeIntervalSince1970: 1_790_000_061), retryAfter: 51)),
     .failure(.unsupportedVersion(requested: 2, supported: [1])),
     .failure(.unsupportedCall(call: "listConnections")),
     .failure(.unrecognized(code: "quotaExceeded")),

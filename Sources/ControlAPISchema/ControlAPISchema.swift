@@ -293,6 +293,12 @@ extension ControlError: JSONSchemaDescribing {
               ["call": .string],
               "The request names a call this service does not know, cut to 64 characters."
             )
+          case .rateLimited:
+            (
+              ["retryAt": .dateTime, "retryAfter": .integer],
+              "The caller made as many writes as it may in a while and changed nothing; it may "
+                + "write again at retryAt, retryAfter seconds from now."
+            )
           }
         var properties = details
         properties["code"] = .constant(code.rawValue)

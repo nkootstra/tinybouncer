@@ -302,7 +302,8 @@ func everyWriteOutcomeIsRecordedOnce(claim: ClaimedClient?) async throws {
   let service = ServiceUnderTest()
   var ids: [UUID] = []
   for number in 1...150 {
-    if number == 101 { service.clock.advance(by: 60) }
+    // A minute apart, so the agent's 75 writes stay within its limit of 30 a minute.
+    if [61, 101].contains(number) { service.clock.advance(by: 60) }
     let caller = number.isMultiple(of: 2) ? agent : person
     guard
       case .success(.change(let outcome)) = try await service.send(
@@ -335,7 +336,7 @@ func everyWriteOutcomeIsRecordedOnce(claim: ClaimedClient?) async throws {
       == .success([]))
   #expect(try await list(AuditQuery(session: TestIDs.id(9999))) == .success([]))
   #expect(
-    try await list(AuditQuery(since: TestClock.start + 60))
+    try await list(AuditQuery(since: TestClock.start + 120))
       == .success(Array(newestFirst.prefix(50))))
   #expect(try await list(AuditQuery(actor: "nobody")) == .success([]))
   for limit in [0, -1, 1001] {
