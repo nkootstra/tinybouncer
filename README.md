@@ -145,7 +145,8 @@ ditto "DerivedData/Build/Products/Debug/Tiny Bouncer.app" "/Applications/Tiny Bo
 open "/Applications/Tiny Bouncer.app"
 ```
 
-Click **Install filter**. macOS asks twice. First, allow the system extension in System Settings >
+Click **Install filter**. The app lists the steps, Extension approved, Filtering allowed, Filter on
+and Filter kept, and marks each as it is done or fails. macOS asks twice. First, allow the system extension in System Settings >
 General > Login Items & Extensions. On macOS 27 the switch is not in the list at the top of that
 page: scroll to Extensions at the bottom, click the info button next to Network Extensions and
 turn on Tiny Bouncer. While the app waits, **Open Login Items & Extensions** opens that page.
