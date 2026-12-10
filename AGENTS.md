@@ -140,6 +140,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `ConnectionState`): `AppLogic` → `AppLogicTests` (in-process fakes only, never the system)
 - The app's Proposals tab: wording, escaping, verified versus claimed requester, rejecting
   (`ProposalCard`, `ProposalBoard`, `RuleWords`): `AppLogic` → `ProposalCardTests.swift`
+- What waits for the owner's Touch ID or password, its reason, approving only after it
+  (`PersonAction`, `PresenceReason`, `ControlSession.approve`): `PersonCheck.swift` →
+  `ApproveTests.swift`; the LocalAuthentication call: `Apps/App/OwnerCheck.swift`
 - Development extension's verdict, recent flows, counters, flow line and its lookup trace with
   the executable's place (`ExecutablePlace`), snapshot, who may read them
   over XPC (`PeerRequirement`): `ExtensionLogic` → `ExtensionLogicTests`
