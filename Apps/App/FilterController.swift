@@ -2,6 +2,7 @@ import AppLogic
 import Foundation
 import NetworkExtension
 import Observation
+import ServiceManagement
 
 /// Installs, confirms and removes the development filter, and keeps the status line current.
 ///
@@ -12,6 +13,8 @@ import Observation
 final class FilterController {
   private(set) var extensionState = "Unknown"
   private(set) var filterState = "Unknown"
+  /// Whether the extension waits for the person to turn it on in System Settings.
+  private(set) var awaitsApproval = false
   private(set) var lastResult: String?
   /// The errors to show; a later success clears the ones it makes stale.
   private(set) var errors = StepErrors()
@@ -66,6 +69,12 @@ final class FilterController {
     Task { await remove() }
   }
 
+  /// Opens System Settings at Login Items & Extensions with the one documented call that does,
+  /// `SMAppService.openSystemSettingsLoginItems()`; it cannot open the Network Extensions sheet.
+  func openApprovalSettings() {
+    SMAppService.openSystemSettingsLoginItems()
+  }
+
   func uninstall() {
     lastResult = "Asked the system to deactivate the extension."
     submit(.deactivate)
@@ -108,12 +117,13 @@ final class FilterController {
   ) {
     switch event {
     case .needsUserApproval:
-      extensionState =
-        "Waiting for your approval in System Settings > General > Login Items & Extensions"
+      extensionState = Self.awaitingApproval
+      awaitsApproval = true
     case .replacing(let old, let new):
       lastResult = StatusText.capped("Replacing extension \(old) with \(new).")
     case .found(let found):
       extensionState = Self.describe(found)
+      awaitsApproval = extensionState == Self.awaitingApproval
       errors.succeeded(.lookUpExtension)
     case .finished(let afterReboot):
       finished(kind, completesAfterReboot: afterReboot)
@@ -129,6 +139,7 @@ final class FilterController {
   private func finished(_ kind: SystemExtensionRequester.Kind, completesAfterReboot: Bool) {
     finishedRequest(kind)
     errors.succeeded(Self.step(kind))
+    if kind != .properties { awaitsApproval = false }
     switch kind {
     case .properties:
       return
@@ -157,13 +168,20 @@ final class FilterController {
       return StatusText.capped("Activated, version \(active.version)")
     }
     if found.contains(where: \.isAwaitingUserApproval) {
-      return "Waiting for your approval in System Settings > General > Login Items & Extensions"
+      return awaitingApproval
     }
     if found.contains(where: \.isUninstalling) {
       return "Being uninstalled"
     }
     return found.isEmpty ? "Not installed" : "Installed, not enabled"
   }
+
+  /// Where macOS 27 puts the switch: not in the list at the top of the page, but in the sheet
+  /// behind the info button next to Network Extensions, under Extensions at the bottom.
+  static let awaitingApproval =
+    "Waiting for your approval. In System Settings > General > Login Items & Extensions, scroll"
+    + " to Extensions at the bottom, click the info button next to Network Extensions and turn on"
+    + " Tiny Bouncer."
 
   private static func step(_ kind: SystemExtensionRequester.Kind) -> StepErrors.Step {
     switch kind {
