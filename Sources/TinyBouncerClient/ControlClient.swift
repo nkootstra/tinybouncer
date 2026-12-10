@@ -2,7 +2,7 @@ import ControlAPI
 import Foundation
 import TinyBouncerCore
 
-/// The Control API as the CLI, the MCP server and the menu-bar app call it: one typed method per
+/// The Control API as the CLI, the MCP server and the app call it: one typed method per
 /// call, each sending a request envelope through a `ControlTransport` and throwing the service's
 /// `ControlError`.
 public struct ControlClient: Sendable {
