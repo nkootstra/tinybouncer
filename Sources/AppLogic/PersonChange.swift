@@ -9,6 +9,12 @@ import TinyBouncerCore
 /// service calls tightening is sent without the owner's confirmation.
 public enum PersonChange: Hashable, Sendable {
   case setMode(OperationMode)
+  /// Allow every connection for `minutes`, from 1 to `PolicyChange.maximumPauseMinutes`.
+  case pause(minutes: Int)
+  case resume
+
+  /// The pauses the menu-bar item offers, in minutes.
+  public static let pauseChoices = [5, 15, 30, 60]
 
   /// What the system shows when it asks the owner to confirm, in the app's own words; macOS shows
   /// it as the end of "“Tiny Bouncer” is trying to …".
@@ -16,6 +22,10 @@ public enum PersonChange: Hashable, Sendable {
     switch self {
     case .setMode(let mode):
       "change the mode to \(ModeWords.title(mode).lowercased()), which may let more traffic through"
+    case .pause(let minutes):
+      "pause the filter for \(FilterWords.minutes(minutes)), allowing every connection"
+    case .resume:
+      "resume the filter"
     }
   }
 
@@ -23,6 +33,8 @@ public enum PersonChange: Hashable, Sendable {
   var doneSentence: String {
     switch self {
     case .setMode(let mode): "The mode is \(ModeWords.title(mode).lowercased()) now."
+    case .pause(let minutes): "The filter is paused for \(FilterWords.minutes(minutes))."
+    case .resume: "The filter runs again."
     }
   }
 
@@ -31,6 +43,8 @@ public enum PersonChange: Hashable, Sendable {
   {
     switch self {
     case .setMode(let mode): try await client.setMode(mode, dryRun: dryRun)
+    case .pause(let minutes): try await client.pauseFilter(minutes: minutes, dryRun: dryRun)
+    case .resume: try await client.resumeFilter(dryRun: dryRun)
     }
   }
 }
@@ -61,6 +75,40 @@ public enum ModeWords {
     return does
       + " Not enforced by this build yet: its filter drops only example.com and its subdomains."
   }
+}
+
+/// The filter's state as the menu-bar item shows it, from what the extension reported.
+public enum FilterWords {
+  /// "1 minute" or "30 minutes".
+  public static func minutes(_ minutes: Int) -> String {
+    minutes == 1 ? "1 minute" : "\(minutes) minutes"
+  }
+
+  /// When the pause ends; nil when it is not paused, or that is not known.
+  public static func pausedUntil(_ filter: Open<FilterState>?) -> Date? {
+    if case .known(.paused(let until)) = filter { until } else { nil }
+  }
+
+  /// Whether a pause may be offered: only while it runs.
+  public static func canPause(_ filter: Open<FilterState>?) -> Bool {
+    filter == .known(.running)
+  }
+
+  /// A few words for the row; the view adds a pause's end.
+  public static func state(_ filter: Open<FilterState>?) -> String {
+    switch filter {
+    case .known(.running): "Running"
+    case .known(.paused): "Paused"
+    case .known(.off): "Off"
+    case .unknown, nil: "Not known"
+    }
+  }
+
+  /// What a pause means for this build: the extension records it, and its filter does not follow
+  /// it yet.
+  public static let notEnforced =
+    "Pausing allows every connection once rules are enforced; this build's filter does not follow"
+    + " it yet."
 }
 
 extension ControlSession {
