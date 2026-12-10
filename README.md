@@ -63,7 +63,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `TinyBouncerMCP` | The MCP server and its tools |
 | `Identity` | A process's code identity and the code ID it gives, for the system extension |
 | `IdentityResolver` | Looks up that identity on macOS from a process's audit token with the Security framework; the development extension logs it for each new connection |
-| `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log, which nothing running uses yet |
+| `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log, which the development extension only opens at start to log what it finds |
 | `ExtensionLogic` | What the development system extension decides for each new connection, and the record of recent connections it keeps |
 | `AppLogic` | The development app's decisions: the setup steps and the next action, when it activates and saves by itself, the network check and the countdown that removes a new filter unless it is kept, uninstalling, where it runs from, which errors a later success clears, and the rows of its flows table |
 
@@ -122,8 +122,9 @@ macOS (kept in `.build/test-hang/`); override the limit in seconds with `TEST_TI
 > install.
 
 The development build is the app Tiny Bouncer with an embedded system extension, a content filter
-that drops connections to `example.com` and its subdomains and allows everything else. It reads
-no rules and does not serve the Control API. It exists to prove signing, activation, filtering and
+that drops connections to `example.com` and its subdomains and allows everything else. It
+enforces no rules and does not serve the Control API; at start it opens the policy store once and
+logs what it found (see [The policy store at start](#the-policy-store-at-start)). It exists to prove signing, activation, filtering and
 removal on a real Mac, and to show whether the extension can tell which code opens each connection
 (see [Watch the log](#watch-the-log)); that never changes what it allows or drops.
 
@@ -232,6 +233,29 @@ verdict. It asks the extension only when you click, and the extension answers on
 the same team with the app's identifier. If the app cannot reach the extension it says so in that
 tab; installing, keeping and removing the filter work the same either way.
 
+### The policy store at start
+
+Once at start, off the path connections take, the extension opens the policy database in its own
+sandbox container, loads it and logs four lines, category `store`; nothing is enforced from it
+yet. They show whether a root, sandboxed process can keep the store there:
+
+```text
+Policy store place=container home=root resolved=yes created=yes euid=0
+Policy store files: directory owner=0 mode=700 kind=directory; file owner=0 mode=600 kind=regular
+Policy store loaded: schema=3 rules=0 proposals=0 audit=0 unreadableAudit=0 ms=14
+App group container place=groupContainer home=root
+```
+
+`place=` and `home=` name the kind of directory, never its path: `container` under `root` is the
+extension's own container in root's home folder. `resolved=no` means the path had a symbolic link
+in it, which the store refuses, so it was given the resolved one, and `resolved=failed(errno N)`
+that it could not be resolved, so the store was given it as it is. The second line is each one's
+owner, mode and kind. Instead of `loaded`, `Policy store refused:` is logged as an error with
+`notOurs`, `newer` or `unreadable` and the store's reason, which names the check that refused,
+such as `file(operation: "create", errno: 1)` when the sandbox refused creating the file, and
+`Policy store not opened:` with the `errno` when the directory could not be made. The last line
+says where the app group container is for the extension; it is not used.
+
 To remove it:
 
 - **Remove Filter** (in the **Actions** menu) removes the filter configuration; the network is unfiltered again at once.
@@ -246,7 +270,9 @@ The app keeps a group container under `~/Library/Group Containers`, named after 
 identifier and `com.tinybouncer`, and its sandbox container in
 `~/Library/Containers/com.tinybouncer.app`; delete both after uninstalling if you want nothing
 left behind. The system extension runs as root, so its copy of the group container is in the root
-user's home folder.
+user's home folder, and so is its own container,
+`/private/var/root/Library/Containers/com.tinybouncer.app.extension`, which holds the policy
+database under `Data/Library/Application Support/Tiny Bouncer`.
 To install a newer build over an older one, raise `CURRENT_PROJECT_VERSION` in
 `Apps/Config/Shared.xcconfig`: macOS replaces an active system extension only when its version
 changes. Copy the new build over the old one, open it and click **Install Filter**; the app shows
