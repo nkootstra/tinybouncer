@@ -15,7 +15,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "7B1D00000000000000000300"
-               BuildableName = "TinyBouncer.app"
+               BuildableName = "Tiny Bouncer.app"
                BlueprintName = "TinyBouncer"
                ReferencedContainer = "container:TinyBouncer.xcodeproj">
             </BuildableReference>
@@ -37,7 +37,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "7B1D00000000000000000300"
-            BuildableName = "TinyBouncer.app"
+            BuildableName = "Tiny Bouncer.app"
             BlueprintName = "TinyBouncer"
             ReferencedContainer = "container:TinyBouncer.xcodeproj">
          </BuildableReference>

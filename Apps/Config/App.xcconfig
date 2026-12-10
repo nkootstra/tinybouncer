@@ -1,4 +1,7 @@
-PRODUCT_NAME = TinyBouncer
+// The product name is the app bundle's file name, its executable and its CFBundleName: what a
+// person sees as the app's name. A module name cannot contain a space, so it is set apart.
+PRODUCT_NAME = Tiny Bouncer
+PRODUCT_MODULE_NAME = TinyBouncer
 PRODUCT_BUNDLE_IDENTIFIER = com.tinybouncer.app
 INFOPLIST_FILE = App/Info.plist
 CODE_SIGN_ENTITLEMENTS = App/App.entitlements
