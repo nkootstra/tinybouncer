@@ -48,6 +48,7 @@ func listAuditRefusesWhatItDoesNotKnow(json: String) {
   #expect(try spelling(.getStatus) == #"{"call":"getStatus"}"#)
   #expect(try spelling(.getVersion) == #"{"call":"getVersion"}"#)
   #expect(try spelling(.getCapabilities) == #"{"call":"getCapabilities"}"#)
+  #expect(try spelling(.exportRules) == #"{"call":"exportRules"}"#)
   #expect(try spelling(.listRules(RuleQuery())) == #"{"call":"listRules","query":{}}"#)
   #expect(
     try spelling(
@@ -284,6 +285,17 @@ func pauseAndResumeRefuseWhatACallerMayNotSay(json: String) {
   #"{"call":"explainVerdict","connection":{"hostname":"example.com","port":1,"owner":"anyone"}}"#,
 ])
 func explainVerdictRefusesWhatACallerMayNotSay(json: String) {
+  #expect(throws: DecodingError.self) {
+    try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
+  }
+}
+
+/// An export takes everything there is: no query, profile or format to choose.
+@Test(arguments: [
+  #"{"call":"exportRules","query":{}}"#, #"{"call":"exportRules","profile":"Work"}"#,
+  #"{"call":"exportRules","formatVersion":1}"#,
+])
+func exportRulesTakesNothing(json: String) {
   #expect(throws: DecodingError.self) {
     try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
   }

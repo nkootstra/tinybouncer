@@ -201,7 +201,8 @@
         "setMode",
         "pauseFilter",
         "resumeFilter",
-        "explainVerdict"
+        "explainVerdict",
+        "exportRules"
       ],
       "type": "string"
     },
@@ -1500,6 +1501,18 @@
             "connection"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "exportRules"
+            }
+          },
+          "required": [
+            "call"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1653,6 +1666,17 @@
           },
           "required": [
             "explanation"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "export": {
+              "$ref": "#/$defs/RulesExport"
+            }
+          },
+          "required": [
+            "export"
           ],
           "type": "object"
         }
@@ -1886,6 +1910,101 @@
         }
       },
       "type": "object"
+    },
+    "RulesExport": {
+      "description": "Every rule a rules file can hold, sorted by the JSON of each entry, and the ids of the rules it cannot hold, oldest first: rules of one profile and rules that last until an app quits or the user logs out. The file is as strict as any rules file.",
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/RulesFile"
+        },
+        "leftOut": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "file",
+        "leftOut"
+      ],
+      "type": "object"
+    },
+    "RulesFile": {
+      "additionalProperties": false,
+      "description": "Rules to share and import. Every addition to the format raises formatVersion, and a reader refuses the whole file over anything it does not know.",
+      "properties": {
+        "$schema": {
+          "description": "Where this schema is published, for editors.",
+          "type": "string"
+        },
+        "format": {
+          "const": "tinybouncer-rules"
+        },
+        "formatVersion": {
+          "const": 1
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/RulesFileEntry"
+          },
+          "maxItems": 10000,
+          "type": "array"
+        }
+      },
+      "required": [
+        "format",
+        "formatVersion",
+        "rules"
+      ],
+      "type": "object"
+    },
+    "RulesFileEntry": {
+      "additionalProperties": false,
+      "description": "One rule. Without notes, enabled or lifetime it has no notes, is enabled and lasts forever. The importing service decides its id, origin, author, date and profile.",
+      "properties": {
+        "definition": {
+          "$ref": "#/$defs/RuleDefinition"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "lifetime": {
+          "$ref": "#/$defs/RulesFileLifetime"
+        },
+        "notes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "definition"
+      ],
+      "type": "object"
+    },
+    "RulesFileLifetime": {
+      "description": "How long an imported rule lasts.",
+      "oneOf": [
+        {
+          "enum": [
+            "forever"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "until": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          "required": [
+            "until"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Status": {
       "description": "What the firewall is doing right now.",

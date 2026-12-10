@@ -43,6 +43,7 @@ var controlAPIDefinitions: [any JSONSchemaDescribing.Type] {
     DescribedConnection.self, NetworkProtocol.self, Direction.self, ProcessOwner.self,
     VerdictExplanation.self, ExplainedRule.self, Evaluation.Verdict.self, VerdictSource.self,
     PrecedenceStep.self, PolicySnapshot.InactiveReason.self,
+    RulesExport.self, RulesFile.self, RulesFile.Entry.self, RulesFile.Lifetime.self,
   ]
 }
 
@@ -106,7 +107,7 @@ extension ControlRequest: JSONSchemaDescribing {
     properties: [String: JSONSchema], required: [String]
   ) {
     switch call {
-    case .getStatus, .getVersion, .getCapabilities:
+    case .getStatus, .getVersion, .getCapabilities, .exportRules:
       return ([:], [])
     case .listRules:
       return (["query": .ref(RuleQuery.self)], [])
@@ -229,6 +230,7 @@ extension ControlResponse: JSONSchemaDescribing {
           case .resolution: .ref(ProposalResolution.self)
           case .audit: .array(of: .ref(AuditEntry.self))
           case .explanation: .ref(VerdictExplanation.self)
+          case .export: .ref(RulesExport.self)
           }
         return .openObject([key.rawValue: value], required: [key.rawValue])
       }
@@ -532,6 +534,20 @@ extension RulesFile: JSONSchemaDescribing {
     ).described(
       "Rules to share and import. Every addition to the format raises formatVersion, and a reader "
         + "refuses the whole file over anything it does not know.")
+  }
+}
+
+extension RulesExport: JSONSchemaDescribing {
+  static let definitionName = "RulesExport"
+
+  static var jsonSchema: JSONSchema {
+    .openObject(
+      ["file": .ref(RulesFile.self), "leftOut": .array(of: .uuid)],
+      required: ["file", "leftOut"]
+    ).described(
+      "Every rule a rules file can hold, sorted by the JSON of each entry, and the ids of the "
+        + "rules it cannot hold, oldest first: rules of one profile and rules that last until an "
+        + "app quits or the user logs out. The file is as strict as any rules file.")
   }
 }
 
