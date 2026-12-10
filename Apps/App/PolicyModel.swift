@@ -50,6 +50,28 @@ final class PolicyModel {
     }
   }
 
+  /// The rules as last read, for the read-only Rules tab.
+  private(set) var rules: [RuleColumns] = []
+  /// Why the rules could not be read, in the app's words.
+  private(set) var rulesProblem: String?
+
+  /// Reads the rules again: one call, `listRules`.
+  func refreshRules() async {
+    let answer = await session.ruleRows()
+    connection = session.connection
+    switch answer {
+    case .success(let rows):
+      rules = rows
+      rulesProblem = rows.isEmpty ? "The extension holds no rules." : nil
+    case .failure(let error):
+      rules = []
+      rulesProblem =
+        connection.isConnected
+        ? "The rules could not be read. " + ControlErrorText.sentence(error)
+        : connection.headline + "."
+    }
+  }
+
   /// What came of the person's last use of the agent access switch.
   private(set) var agentAccessOutcome: DecisionOutcome?
   private(set) var isSwitchingAgentAccess = false

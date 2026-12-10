@@ -391,7 +391,10 @@ the person can do for the reason it gives, such as installing the newer release 
 file. Nothing in the app can repair the file, since the extension refuses every change then. Audit
 log entries that cannot be read are reported as such: the rules still apply.
 
-It also has the **Agent access** switch, which shows what the extension last reported,
+The **Rules** tab lists the rules the extension holds, read only, with each cell a caller could have
+chosen escaped as in Proposals; changing rules stays with `tinybouncer rules` and proposals.
+
+The Status tab also has the **Agent access** switch, which shows what the extension last reported,
 never what was clicked. Turning it off is sent at once; turning it on, after `tinybouncer agents off`
 for example, asks for Touch ID or the password first, as approving does, and a cancel leaves it off.
 An extension that does not report agent access, or reports a value this release does not know, is
