@@ -10,7 +10,7 @@ import TinyBouncerMCP
 import TinyBouncerService
 
 let demo = ControlClient.fake(.mcp)
-let noExtension = ControlClient.system()
+let noExtension = ControlClient.system(.mcp)
 
 /// A real SDK client connected in-process to the server, as an agent sees it.
 func connect(
