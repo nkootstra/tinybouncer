@@ -118,8 +118,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - Code ID forms: `TinyBouncerCore/CodeID.swift` → `TinyBouncerCoreTests/CodeIDTests.swift`
 - Code identity, identity issues and their severity, interpreters, the identity cache and its
   shared, locked form, which lookup path settles (`LookupPath`): `Identity` → `IdentityTests`
-- Audit token to code identity, its checks and their depth, each step's time and failure
-  (`LookupTrace`): `IdentityResolver` → `IdentityResolverTests` (macOS only)
+- Audit token to code identity, from the kernel's copy of the signature or else the file's, its
+  checks and their depth, each step's time and failure (`LookupTrace`): `IdentityResolver` →
+  `IdentityResolverTests` (macOS only)
 - Development filter, its countdown, the app's errors (`StepErrors`), first-run steps
   (`SetupProgress`), when it activates and saves by itself (`InstallFlow`), uninstall
   (`UninstallFlow`), where it runs from (`AppLocation`), the network check after a save

@@ -22,10 +22,16 @@
 
   let depths: [Resolution.Verification] = [.kernelOnly, .validatedOnDisk]
 
+  /// The depth a lookup asked for `depth` answers at when nothing stands in its way: the kernel's
+  /// copy of the signature answers a lookup that stops at the kernel's check.
+  func answer(to depth: Resolution.Verification) -> Resolution.Verification {
+    depth == .validatedOnDisk ? .validatedOnDisk : .kernelSignature
+  }
+
   @Test(arguments: depths)
   func resolvesTheTestProcess(_ depth: Resolution.Verification) throws {
     let found = try identity(
-      CodeResolver.lookUp(try ownAuditToken(), verifying: depth), verified: depth)
+      CodeResolver.lookUp(try ownAuditToken(), verifying: depth), verified: answer(to: depth))
     #expect(found.cdhash != nil)
     #expect(found.codeID != nil)
     #expect(found.debugged == false)
@@ -36,7 +42,7 @@
   func platformBinaryHasTheAppleForm(_ depth: Resolution.Verification) throws {
     let child = try Child("/bin/sleep", "60")
     let found = try identity(
-      CodeResolver.lookUp(try child.token(), verifying: depth), verified: depth)
+      CodeResolver.lookUp(try child.token(), verifying: depth), verified: answer(to: depth))
     #expect(found.codeID?.text == "apple/com.apple.sleep")
     #expect(found.anchor == .platform)
     #expect(found.platformBinary)
@@ -49,33 +55,42 @@
     // A builtin, so zsh itself waits and no grandchild outlives the test.
     let child = try Child("/bin/zsh", "-c", "read -r line; true")
     let resolution = CodeResolver.lookUp(try child.token())
-    let found = try identity(resolution, verified: .kernelOnly)
+    let found = try identity(resolution, verified: .kernelSignature)
     #expect(found.codeID?.text == "apple/com.apple.zsh")
     #expect(issues(current: resolution, recorded: nil) == [.interpreter(name: "zsh")])
   }
 
+  /// Only the file's lookup says a process is gone: the kernel's copy, which cannot tell a gone
+  /// process from a refused helper, falls back to it.
   @Test(arguments: depths)
   func exitedProcessIsGone(_ depth: Resolution.Verification) throws {
     let child = try Child("/bin/sleep", "60")
     let token = try child.token()
     child.stop()
-    #expect(CodeResolver.lookUp(token, verifying: depth) == .gone)
+    let (resolution, attempts) = CodeResolver.lookUpTraced(token, verifying: depth)
+    #expect(resolution == .gone)
+    #expect(attempts.map(\.path) == LookupPath.order(verifying: depth))
+    #expect(attempts.last?.stop?.step == .guest)
   }
 
   /// `exec` gives the process a new pid version: the old token names nothing, and the new one the
-  /// new program.
+  /// new program. The kernel's copy of the signature is asked for with the token too, so the old
+  /// token never reads the new program's.
   @Test func execEndsTheOldImage() throws {
     let child = try Child("/bin/zsh", "-c", "read -r line; exec /bin/sleep 60")
     let before = try child.token()
     #expect(
-      try identity(CodeResolver.lookUp(before), verified: .kernelOnly).codeID?.text
+      try identity(CodeResolver.lookUp(before), verified: .kernelSignature).codeID?.text
         == "apple/com.apple.zsh")
     child.send("go\n")
     let after = try child.token(after: before)
     #expect(after.fields.pid == before.fields.pid)
-    #expect(CodeResolver.lookUp(before) == .gone)
+    let (stale, attempts) = CodeResolver.lookUpTraced(before)
+    #expect(stale == .gone)
+    #expect(attempts.map(\.path) == [.dynamic, .disk])
+    #expect(attempts.first?.stop?.step == .guest)
     #expect(
-      try identity(CodeResolver.lookUp(after), verified: .kernelOnly).codeID?.text
+      try identity(CodeResolver.lookUp(after), verified: .kernelSignature).codeID?.text
         == "apple/com.apple.sleep")
   }
 
@@ -86,7 +101,7 @@
     let child = try Child(program.path)
     try child.waitUntilStarted()
     let found = try identity(
-      CodeResolver.lookUp(try child.token(), verifying: depth), verified: depth)
+      CodeResolver.lookUp(try child.token(), verifying: depth), verified: answer(to: depth))
     #expect(found.anchor == .adHoc)
     #expect(found.signingID == "waiter")
     #expect(found.platformBinary == false)
@@ -94,19 +109,23 @@
     #expect(found.codeID == CodeID(adHoc: cdhash))
   }
 
-  /// After the file is replaced, its signature describes other code: the running code has no
-  /// identity the resolver will vouch for, at either depth.
-  @Test(.enabled(if: compilerIsAvailable), arguments: depths)
-  func replacedExecutableHasChangedOnDisk(_ depth: Resolution.Verification) throws {
+  /// After the file is replaced, its signature describes other code. The kernel's copy still
+  /// names the running code; the file's does not, and a lookup that reads it refuses.
+  @Test(.enabled(if: compilerIsAvailable))
+  func replacedExecutableIsStillNamedByTheKernelsCopy() throws {
     let directory = try TemporaryDirectory()
     let program = try directory.compile("waiter", waitingProgram(exitStatus: 0))
     let other = try directory.compile("other", waitingProgram(exitStatus: 1))
     let child = try Child(program.path)
     try child.waitUntilStarted()
     let token = try child.token()
+    let before = try identity(CodeResolver.lookUp(token), verified: .kernelSignature)
     try FileManager.default.removeItem(at: program)
     try FileManager.default.copyItem(at: other, to: program)
-    #expect(CodeResolver.lookUp(token, verifying: depth) == .failed(.changedOnDisk))
+    let after = try identity(CodeResolver.lookUp(token), verified: .kernelSignature)
+    #expect(after.cdhash == before.cdhash)
+    #expect(after.signingID == "waiter")
+    #expect(CodeResolver.lookUp(token, verifying: .validatedOnDisk) == .failed(.changedOnDisk))
   }
 
   /// A byte changed inside the executable, where its signature still matches: only hashing the
@@ -123,11 +142,13 @@
     try file.seek(toOffset: 0x1000)
     try file.write(contentsOf: Data([0x5a]))
     try file.close()
-    let kernelOnly = try identity(CodeResolver.lookUp(token), verified: .kernelOnly)
+    let kernelOnly = try identity(CodeResolver.lookUp(token), verified: .kernelSignature)
     #expect(kernelOnly.signingID == "waiter")
     #expect(CodeResolver.lookUp(token, verifying: .validatedOnDisk) == .failed(.changedOnDisk))
   }
 
+  /// Code signing reads the executable's path even for the kernel's copy, and a removed file has
+  /// none, so that path falls back to the file's, which cannot read it.
   @Test(.enabled(if: compilerIsAvailable), arguments: depths)
   func removedExecutableCannotBeRead(_ depth: Resolution.Verification) throws {
     let directory = try TemporaryDirectory()
@@ -136,7 +157,9 @@
     try child.waitUntilStarted()
     let token = try child.token()
     try FileManager.default.removeItem(at: program)
-    #expect(CodeResolver.lookUp(token, verifying: depth) == .failed(.executableUnreadable))
+    let (resolution, attempts) = CodeResolver.lookUpTraced(token, verifying: depth)
+    #expect(resolution == .failed(.executableUnreadable))
+    #expect(attempts.map(\.path) == LookupPath.order(verifying: depth))
   }
 
   /// The second resolution comes from the cache: it still answers after the process exits, when a
@@ -146,7 +169,7 @@
     let child = try Child("/bin/sleep", "60")
     let token = try child.token()
     let first = resolver.resolve(token)
-    #expect(try identity(first, verified: .kernelOnly).codeID?.text == "apple/com.apple.sleep")
+    #expect(try identity(first, verified: .kernelSignature).codeID?.text == "apple/com.apple.sleep")
     child.stop()
     #expect(CodeResolver.lookUp(token) == .gone)
     #expect(resolver.resolve(token) == first)
@@ -161,7 +184,7 @@
     child.send("go\n")
     let after = try child.token(after: before)
     #expect(
-      try identity(resolver.resolve(after), verified: .kernelOnly).codeID?.text
+      try identity(resolver.resolve(after), verified: .kernelSignature).codeID?.text
         == "apple/com.apple.sleep")
     #expect(resolver.resolve(before) == zsh, "the old image keeps its answer")
   }
@@ -198,19 +221,39 @@
     #expect(AuditToken(Data()) == nil)
   }
 
-  /// A lookup that gives an identity times each step it took, in order, and stops at none.
+  /// A lookup that gives an identity times each step it took, in order, along the one path that
+  /// answered, and stops at none.
   @Test(arguments: depths)
   func tracedLookupTimesEachStep(_ depth: Resolution.Verification) throws {
     let child = try Child("/bin/sleep", "60")
-    let (resolution, trace) = CodeResolver.lookUpTraced(try child.token(), verifying: depth)
-    _ = try identity(resolution, verified: depth)
+    let (resolution, attempts) = CodeResolver.lookUpTraced(try child.token(), verifying: depth)
+    _ = try identity(resolution, verified: answer(to: depth))
     let expected: [LookupStep] =
       [.guest, .validity, .info, .anchor] + (depth == .validatedOnDisk ? [.onDisk] : [])
-    #expect(trace.timings.map(\.step) == expected)
-    #expect(trace.stop == nil)
+    #expect(attempts.map(\.path) == [depth == .validatedOnDisk ? .disk : .dynamic])
+    #expect(attempts.first?.timings.map(\.step) == expected)
+    #expect(attempts.first?.stop == nil)
   }
 
-  /// Finding the guest already opens the executable: one that is gone from disk fails there.
+  /// The kernel's copy and the file's signature name the same code the same way, from the same
+  /// signature: the depth is all that differs.
+  @Test(.enabled(if: compilerIsAvailable))
+  func kernelsCopyAgreesWithTheFile() throws {
+    let directory = try TemporaryDirectory()
+    let program = try directory.compile("waiter", waitingProgram(exitStatus: 0))
+    let waiter = try Child(program.path)
+    try waiter.waitUntilStarted()
+    let children = [try Child("/bin/sleep", "60"), waiter]
+    for token in try children.map({ try $0.token() }) + [try ownAuditToken()] {
+      let fromKernel = try identity(CodeResolver.lookUp(token), verified: .kernelSignature)
+      let fromFile = try identity(
+        CodeResolver.lookUp(token, verifying: .validatedOnDisk), verified: .validatedOnDisk)
+      #expect(fromKernel == fromFile)
+    }
+  }
+
+  /// Finding the guest on the file's path already opens the executable: one that is gone from
+  /// disk fails there.
   @Test(.enabled(if: compilerIsAvailable))
   func unreadableExecutableStopsAtTheGuestStep() throws {
     let directory = try TemporaryDirectory()
@@ -219,21 +262,21 @@
     try child.waitUntilStarted()
     let token = try child.token()
     try FileManager.default.removeItem(at: program)
-    let (resolution, trace) = CodeResolver.lookUpTraced(token)
+    let (resolution, attempts) = CodeResolver.lookUpTraced(token, verifying: .validatedOnDisk)
     #expect(resolution == .failed(.executableUnreadable))
-    #expect(trace.stop?.step == .guest)
-    #expect(trace.stop?.status == 100_000 + ENOENT)
-    #expect(trace.timings.map(\.step) == [.guest])
+    #expect(attempts.map(\.path) == [.disk])
+    #expect(attempts.first?.stop == LookupTrace.Stop(step: .guest, status: 100_000 + ENOENT))
+    #expect(attempts.first?.timings.map(\.step) == [.guest])
   }
 
   @Test func resolverTracesOnlyTheLookupsItMakes() throws {
     let resolver = CodeResolver()
     let token = try ownAuditToken()
     let first = resolver.resolveTraced(token)
-    #expect(first.trace?.timings.first?.step == .guest)
+    #expect(first.attempts?.first?.timings.first?.step == .guest)
     let second = resolver.resolveTraced(token)
     #expect(second.resolution == first.resolution)
-    #expect(second.trace == nil)
+    #expect(second.attempts == nil)
   }
 
   @Test func executablePathComesFromTheToken() throws {
