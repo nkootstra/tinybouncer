@@ -641,6 +641,26 @@ func anUnreadableSettingFailsTheWholeLoad(sql: String, name: String) throws {
   }
 }
 
+/// The census counts every audit row, readable or not, and reads the version from the file.
+@Test func theCensusCountsAuditRowsAndReadsTheSchemaVersion() throws {
+  try withTemporaryDirectory { directory throws in
+    let file = path(in: directory)
+    let store = SQLitePolicyStore(at: file)
+    let latest = Int(SQLitePolicyStore.schema.latestVersion)
+    #expect(try store.census() == (latest, 0))
+    try store.commit(firstCommit)
+    try writeWithPlainSQLite(file, "UPDATE audit SET entry = 'not json'")
+    let counted = try store.census()
+    #expect(counted == (latest, firstCommit.appendedAudit.count))
+    #expect(try store.load().unreadableAuditEntries == counted.auditEntries)
+
+    try writeWithPlainSQLite(directory.appendingPathComponent("other").path, "CREATE TABLE t (x)")
+    #expect(throws: PolicyStoreIssue.notOurs) {
+      try SQLitePolicyStore(at: directory.appendingPathComponent("other").path).census()
+    }
+  }
+}
+
 // MARK: The service on the store
 
 private struct Restartable {
