@@ -117,7 +117,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `SQLitePolicyStore.swift` → `PolicyStoreTests.swift`
 - Code ID forms: `TinyBouncerCore/CodeID.swift` → `TinyBouncerCoreTests/CodeIDTests.swift`
 - Code identity, identity issues and their severity, interpreters, the identity cache and its
-  shared, locked form: `Identity` → `IdentityTests`
+  shared, locked form, which lookup path settles (`LookupPath`): `Identity` → `IdentityTests`
 - Audit token to code identity, its checks and their depth, each step's time and failure
   (`LookupTrace`): `IdentityResolver` → `IdentityResolverTests` (macOS only)
 - Development filter, its countdown, the app's errors (`StepErrors`), first-run steps

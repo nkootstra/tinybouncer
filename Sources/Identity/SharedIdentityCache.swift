@@ -34,8 +34,8 @@ public final class SharedIdentityCache: Sendable {
     let found = lookUp()
     guard Self.lasts(found) else { return found }
     cache.withLock { cache in
-      if case .resolved(_, .kernelOnly) = found, let stored = cache.resolution(for: image),
-        case .resolved(_, .validatedOnDisk) = stored
+      if case .resolved(_, let depth) = found, depth != .validatedOnDisk,
+        let stored = cache.resolution(for: image), case .resolved(_, .validatedOnDisk) = stored
       {
         return
       }
@@ -60,7 +60,8 @@ public final class SharedIdentityCache: Sendable {
   {
     switch stored {
     case .resolved(_, .validatedOnDisk), .failed: true
-    case .resolved(_, .kernelOnly): verification == .kernelOnly
+    case .resolved(_, .kernelOnly), .resolved(_, .kernelSignature):
+      verification != .validatedOnDisk
     case .gone: false
     }
   }
