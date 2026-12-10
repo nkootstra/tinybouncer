@@ -157,6 +157,19 @@ func aSnapshotSaysWhetherItNamesProcesses(rules: [Rule], expected: Bool) {
   #expect(snapshot.namesProcesses == expected)
 }
 
+/// A snapshot says whether it filters at a moment, as `evaluate` decides it: a pause that ends at
+/// `now` has ended.
+@Test(arguments: [
+  (FilterState.running, true), (.off, false), (.paused(until: now + 1), false),
+  (.paused(until: now), true),
+])
+func aSnapshotSaysWhetherItFilters(filter: FilterState, expected: Bool) {
+  let snapshot = PolicySnapshot(
+    rules: [denyAll], activeProfile: nil, mode: .alert, filter: filter, generation: 0)
+  #expect(snapshot.filters(at: now) == expected)
+  #expect((snapshot.evaluate(browsing, at: now).verdict == .deny) == expected)
+}
+
 /// A program the filter could not identify has no code ID and no path: rules that name a process
 /// pass it by, whatever their action, and the rules for any process decide alone.
 @Test func anUnidentifiedProgramIsDecidedByTheRulesForAnyProcess() {
