@@ -3,8 +3,8 @@ import AppLogic
 import SwiftUI
 
 /// The app's one window: the name, the setup state and the connection to the extension at the
-/// top, then Setup (the steps, one primary action, and the messages), Proposals and Recent flows
-/// in their own tabs.
+/// top, then Setup (the steps, one primary action, and the messages), Status, Proposals and Recent
+/// flows in their own tabs.
 struct ContentView: View {
   let controller: FilterController
   let flows: RecentFlowsModel
@@ -19,6 +19,8 @@ struct ContentView: View {
       TabView {
         SetupView(controller: controller)
           .tabItem { Label("Setup", systemImage: "checklist") }
+        StatusView(policy: policy)
+          .tabItem { Label("Status", systemImage: "gauge.with.dots.needle.33percent") }
         ProposalsView(policy: policy)
           .tabItem { Label("Proposals", systemImage: "tray.full") }
         RecentFlowsView(flows: flows)
