@@ -213,8 +213,9 @@ name.
 
 After a fallback, `fallbackStep=` and `fallbackStatus=` give the step and the status that caused
 it; -67065 (`errSecCSNoSuchCode`) at `validity` usually means the sandbox refused the system's
-code-signing helper, and `fallbackStatus=none` at `guest` that the system read the file instead
-of the kernel's copy. If the sandbox refuses the lookup, the first refusal is logged as an error
+code-signing helper. A failure at `guest` means the kernel's copy could not be read and the system
+tried the file instead: `fallbackStatus=none` when it could read the file, the file's status (such
+as 100001) when not. If the sandbox refuses the lookup, the first refusal is logged as an error
 and each connection shows the status code signing returned, 100001 being `EPERM`, the step that
 returned it and the executable's whole path as private (`file=`):
 
