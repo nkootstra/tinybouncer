@@ -71,6 +71,10 @@ func theDirectoryIsNamedByItsKindAndHome(
       return
     }
     #expect(FileManager.default.fileExists(atPath: real + "/" + StoreProbe.fileName))
+    // The service opens the store at this path after the probe: the file the probe opened,
+    // never through the link.
+    #expect(probe.storePath.hasSuffix("/real/" + StoreProbe.fileName))
+    #expect(FileManager.default.fileExists(atPath: probe.storePath))
   }
 }
 
@@ -93,6 +97,9 @@ func theDirectoryIsNamedByItsKindAndHome(
     #expect(probe.outcome == .noDirectory(operation: "mkdir", errno: ENOTDIR))
     #expect(probe.milliseconds == nil)
     #expect(probe.lines.last == "Policy store not opened: mkdir failed, errno \(ENOTDIR)")
+    // A store opened where the probe points cannot be loaded, so a service over it is degraded.
+    #expect(probe.storePath == file + "/store/" + StoreProbe.fileName)
+    #expect(throws: PolicyStoreIssue.self) { try SQLitePolicyStore(at: probe.storePath).load() }
   }
 }
 
@@ -101,7 +108,8 @@ func theDirectoryIsNamedByItsKindAndHome(
   let probe = StoreProbe(
     place: .container, home: .root, resolution: .same, createdDirectory: false,
     effectiveUser: 0, directory: nil, file: nil,
-    outcome: .refused(.unreadable(reason: "bad\u{1B}[2J row")), milliseconds: 3)
+    outcome: .refused(.unreadable(reason: "bad\u{1B}[2J row")), milliseconds: 3,
+    storePath: "/Users/someone/policy.sqlite")
   #expect(
     probe.lines == [
       "Policy store place=container home=root resolved=yes created=no euid=0",
