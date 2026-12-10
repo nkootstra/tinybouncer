@@ -274,12 +274,12 @@ private let fileRefusals: [([String], String, String)] = [
   (
     ["rules", "add"],
     #"{"definition": \#(definitionJSON.replacingOccurrences(of: #""process": "any""#, with: #""process": {"codeID": "TEAMID/com.example.app"}"#))}"#,
-    "a value this version does not accept at definition.process.codeID"
+    "no code ID in a known form at definition.process.codeID: write \(CodeID.forms)"
   ),
   (
     ["rules", "update", id21, "--if-revision", "1"],
     #"{"definition": \#(definitionJSON.replacingOccurrences(of: #""process": "any""#, with: #""process": {"codeID": "cdhash/ABC"}"#))}"#,
-    "a value this version does not accept at definition.process.codeID"
+    "no code ID in a known form at definition.process.codeID: write \(CodeID.forms)"
   ),
   (["rules", "add"], "{}", "the file lacks definition"),
   (

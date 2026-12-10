@@ -23,6 +23,19 @@ public struct CodeID: Hashable, Sendable, CustomStringConvertible {
   /// The number of characters in a team id.
   public static let teamIDLength = 10
 
+  /// The forms, for a person who wrote something else: fixed text, short enough to be shown
+  /// whole after a place in a file.
+  public static let forms =
+    "<team id>/<signing id> with a team id of \(teamIDLength) uppercase letters and digits, "
+    + "apple/<signing id>, or cdhash/ and 40 lowercase hexadecimal digits"
+
+  /// The underlying error when decoding refuses a code ID, so a reader can say `forms` without
+  /// repeating the decoder's message, which quotes the refused text.
+  public struct Refusal: Error, Hashable, Sendable, CustomStringConvertible {
+    public init() {}
+    public var description: String { "Not a code ID: write \(CodeID.forms)" }
+  }
+
   /// Which form the identifier takes, with its parts.
   public enum Form: Hashable, Sendable {
     case team(teamID: String, signingID: String)
@@ -111,8 +124,10 @@ extension CodeID: Codable {
     let container = try decoder.singleValueContainer()
     let text = try container.decode(String.self)
     guard let codeID = CodeID(text) else {
-      throw DecodingError.dataCorruptedError(
-        in: container, debugDescription: "\(Self.flaw(in: text)): \(text)")
+      throw DecodingError.dataCorrupted(
+        .init(
+          codingPath: container.codingPath, debugDescription: "\(Self.flaw(in: text)): \(text)",
+          underlyingError: Refusal()))
     }
     self = codeID
   }
@@ -133,8 +148,7 @@ extension CodeID: Codable {
     }
     if bytes.starts(with: platformPrefix) { return "Not an apple code ID: \(signingIDRule)" }
     guard let slashIndex = bytes.firstIndex(of: slash) else {
-      return "Not a code ID: write <team id>/<signing id> with a ten-character team id, "
-        + "apple/<signing id>, or cdhash/ and 40 lowercase hexadecimal digits"
+      return Refusal().description
     }
     guard isValidTeamID(String(text[..<slashIndex])) else {
       return "Not a code ID: a team id is \(teamIDLength) uppercase ASCII letters and digits"

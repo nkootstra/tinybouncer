@@ -171,6 +171,11 @@ public struct RulesFileError: Error, Hashable, Sendable, CustomStringConvertible
       self.init(kind: .invalidValue, at: context.codingPath, reason: "Wrong type of value")
     case .dataCorrupted(let context) where context.underlyingError is UnknownKey:
       self.init(kind: .unknownKey, at: context.codingPath, reason: "Unknown key")
+    case .dataCorrupted(let context) where context.underlyingError is CodeID.Refusal:
+      // The decoder's message quotes the code ID; the forms are what a person needs.
+      self.init(
+        kind: .invalidValue, at: context.codingPath,
+        reason: "\(CodeID.Refusal())")
     case .dataCorrupted(let context) where context.codingPath.isEmpty:
       self.init(kind: .notJSON, path: "", reason: "Not valid JSON")
     case .dataCorrupted(let context):
