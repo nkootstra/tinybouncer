@@ -78,7 +78,8 @@ private typealias UnqualifiedExtensionNames = (
   RecentFlows, DropOldestQueue<Int>, FlowSnapshot, FlowSnapshotError, FlowLine, PeerRequirement
 )
 
-// Every public type of AppLogic, which the app imports alongside SwiftUI and SystemExtensions.
+// Every public type of AppLogic, which the app imports alongside SwiftUI, SystemExtensions and
+// NetworkExtension.
 private typealias UnqualifiedAppNames = (
-  KeepFilterCountdown<ContinuousClock.Instant>, StatusText
+  KeepFilterCountdown<ContinuousClock.Instant>, StatusText, StepErrors, FilterSaveFailure
 )

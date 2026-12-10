@@ -64,7 +64,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `IdentityResolver` | Looks up that identity on macOS from a process's audit token with the Security framework; the development extension logs it for each new connection |
 | `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log, which nothing running uses yet |
 | `ExtensionLogic` | What the development system extension decides for each new connection, and the record of recent connections it keeps |
-| `AppLogic` | The development app's countdown that removes a new filter unless it is kept |
+| `AppLogic` | The development app's countdown that removes a new filter unless it is kept, and which errors a later success clears |
 
 The Xcode project in [`Apps/`](Apps) holds the development app (Tiny Bouncer, target `TinyBouncer`) and its system
 extension, thin shells over `AppLogic` and `ExtensionLogic`.
