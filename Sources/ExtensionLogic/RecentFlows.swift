@@ -85,13 +85,16 @@ public struct RecentFlows: Sendable {
     return sequence
   }
 
-  /// The rules decided record `sequence`, added without `policy`, and the filter gave it
-  /// `verdict`. Call it at most once per record, and only for one added without a policy.
-  public mutating func settle(_ sequence: UInt64, verdict: FlowVerdict, policy: PolicyOutcome) {
+  /// The rules decided record `sequence`, added without `policy`. `verdict` is what the filter
+  /// gave the flow when it was held until now, and nil when the verdict it was added with stands.
+  /// Call it at most once per record, and only for one added without a policy.
+  public mutating func settle(
+    _ sequence: UInt64, policy: PolicyOutcome, verdict: FlowVerdict? = nil
+  ) {
     if verdict == .drop { counters.flowsDropped += 1 }
     count(policy)
     guard let index = index(of: sequence) else { return }
-    slots[index].verdict = verdict
+    if let verdict { slots[index].verdict = verdict }
     slots[index].policy = policy
   }
 
