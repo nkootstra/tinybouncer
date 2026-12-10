@@ -17,6 +17,9 @@ import TinyBouncerCore
 /// entry. The one exception is the start of a degraded service, which records nothing because it
 /// can save nothing.
 public struct PolicyState: Hashable, Sendable {
+  /// The most rules the service keeps: as many as a rules file holds, so a file can hold them all.
+  public static let maximumRules = RulesFile.maximumRules
+
   public private(set) var rules: [Rule]
   public private(set) var proposals: [ProposalRecord]
   /// The audit entries recorded since the service last committed, oldest first: what one request
@@ -54,7 +57,8 @@ public struct PolicyState: Hashable, Sendable {
   }
 
   /// Throws what makes `change` impossible on these rules: `alreadyExists` for a rule with the
-  /// same definition, whether or not it is enabled, in force or in another profile; `notFound`
+  /// same definition, whether or not it is enabled, in force or in another profile, and
+  /// `invalidRequest` for a rule beyond `maximumRules`; `notFound`
   /// for a rule that is not there; `revisionConflict` for one changed since the caller saw it;
   /// `invalidRequest` for an update that sets nothing, or changes nothing; `alreadyExists` for an
   /// update that would give a rule a new definition another rule has; `invalidRequest` for the
@@ -66,6 +70,9 @@ public struct PolicyState: Hashable, Sendable {
     case .addRule(let new):
       if let existing = rules.first(where: { $0.definition == new.definition }) {
         throw .alreadyExists(ruleID: existing.id)
+      }
+      guard rules.count < Self.maximumRules else {
+        throw .invalidRequest(reason: "the firewall keeps at most \(Self.maximumRules) rules")
       }
     case .removeRule(let id, let ifRevision):
       _ = try current(id, ifRevision: ifRevision)
