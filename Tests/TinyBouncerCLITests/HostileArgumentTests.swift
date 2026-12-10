@@ -47,6 +47,7 @@ private let placements: [[String]] = [
   ["audit", "--limit", "VALUE"],
   ["audit", "--actor", "VALUE"],
   ["audit", "--session", "VALUE"],
+  ["audit", "--before", "VALUE"],
   ["--as", "VALUE", "status"],
   ["--generate-completion-script", "VALUE"],
   ["help", "VALUE"],
