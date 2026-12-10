@@ -82,10 +82,8 @@ public enum FlowLine {
     return result
   }
 
-  /// `verdict=` is what the filter did with the flow. Once the rules were asked, the line ends
-  /// with what they decided: `policy=` (allow, deny, ask, or none when they were not asked),
-  /// `rule=` (the deciding rule's id, or none), `reason=` (a `PolicyReason`) and `stage=` (shadow,
-  /// where only the development filter drops, or enforce, where a deny rule does).
+  /// What the filter did with the flow (`verdict=`), what the system told about it, and who
+  /// opened it.
   public static func text(_ record: FlowRecord) -> String {
     var parts = [
       "verdict=\(record.verdict.rawValue)",
@@ -110,13 +108,18 @@ public enum FlowLine {
     default: parts.append("lookup=\(record.lookupMicroseconds.map(milliseconds) ?? "cached")")
     }
     if record.onBehalfOfApp { parts.append("onBehalf=yes") }
-    if let policy = record.policy {
-      parts.append("policy=\(policy.verdict?.rawValue ?? "none")")
-      parts.append("rule=\(policy.ruleID?.uuidString ?? "none")")
-      parts.append("reason=\(policy.reason.rawValue)")
-      parts.append("stage=\(policy.stage.rawValue)")
-    }
     return parts.joined(separator: " ")
+  }
+
+  /// What the rules decided for `record`, to end its line after `text(_:)` and any lookup
+  /// details; nil until they were asked. `policy=` is allow, deny, ask, or none when they were not
+  /// asked; `rule=` the deciding rule's id, or none; `reason=` a `PolicyReason`; `stage=` shadow,
+  /// where only the development filter drops, or enforce, where a deny rule does.
+  public static func policy(_ record: FlowRecord) -> String? {
+    guard let policy = record.policy else { return nil }
+    return
+      "policy=\(policy.verdict?.rawValue ?? "none") rule=\(policy.ruleID?.uuidString ?? "none")"
+      + " reason=\(policy.reason.rawValue) stage=\(policy.stage.rawValue)"
   }
 
   /// The counters as lines of text: flows, lookups with their average and longest time, and the
