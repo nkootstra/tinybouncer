@@ -271,6 +271,16 @@ private let fileRefusals: [([String], String, String)] = [
     #"{"definition": \#(definitionJSON.replacingOccurrences(of: #""any", "#, with: #""any", "country": "NL", "#))}"#,
     "a key this version does not know: definition.country"
   ),
+  (
+    ["rules", "add"],
+    #"{"definition": \#(definitionJSON.replacingOccurrences(of: #""process": "any""#, with: #""process": {"codeID": "TEAMID/com.example.app"}"#))}"#,
+    "a value this version does not accept at definition.process.codeID"
+  ),
+  (
+    ["rules", "update", id21, "--if-revision", "1"],
+    #"{"definition": \#(definitionJSON.replacingOccurrences(of: #""process": "any""#, with: #""process": {"codeID": "cdhash/ABC"}"#))}"#,
+    "a value this version does not accept at definition.process.codeID"
+  ),
   (["rules", "add"], "{}", "the file lacks definition"),
   (
     ["rules", "add"], #"{"definition": \#(definitionJSON), "enabled": "yes"}"#,

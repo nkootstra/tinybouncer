@@ -461,7 +461,8 @@ private let unusualStatus = FirewallStatus(
 private let unusualRule = Rule(
   id: demoRuleID(7),
   definition: RuleDefinition(
-    process: .codeID("EXAMPLE123/com.example.app"), via: .path("/usr/libexec/helper"), owner: .me,
+    process: .codeID(CodeID("EXAMPLE123/com.example.app")!), via: .path("/usr/libexec/helper"),
+    owner: .me,
     remote: .localNetwork, ports: .only([PortRange(8000, through: 8100)!, PortRange(53)]),
     protocol: .udp, direction: .both, action: .ask, priority: .high),
   lifetime: .forever, enabled: false, origin: .import, createdBy: "test",

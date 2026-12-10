@@ -444,10 +444,22 @@ extension ProcessMatch: JSONSchemaDescribing {
   static var jsonSchema: JSONSchema {
     .oneOf([
       .constant("any"),
-      .closedObject(["codeID": .string], required: ["codeID"])
-        .described("A code-signing identity: EXAMPLE123/com.example.app."),
+      .closedObject(["codeID": .string(matching: CodeID.pattern)], required: ["codeID"])
+        .described(
+          "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character "
+            + "team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ "
+            + "and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash."),
       .closedObject(["path": .string], required: ["path"]).described("An executable path."),
     ]).described("Which process a rule is about.")
+  }
+}
+
+extension CodeID {
+  /// The forms `CodeID.init(_:)` accepts, as a JSON Schema pattern. Signing ids are printable
+  /// ASCII without space or `/`: `!` to `.` and `0` to `~`.
+  static var pattern: String {
+    "^(?:(?:[A-Z0-9]{\(teamIDLength)}|apple)/[!-.0-~]{1,\(maximumSigningIDLength)}"
+      + "|cdhash/[0-9a-f]{\(CDHash.byteCount * 2)})$"
   }
 }
 

@@ -37,12 +37,14 @@ public struct ConnectionAttempt: Hashable, Sendable, Codable {
   }
 }
 
-/// Who a process is: its code-signing identity (`EXAMPLE123/com.example.app`) and/or executable path.
+/// Who a process is: its code ID (`EXAMPLE123/com.example.app`) and/or executable path.
 public struct ProcessIdentity: Hashable, Sendable, Codable {
-  public var codeID: String?
+  /// What Identity's `CodeIdentity.codeID` gives for the process's code; nil when nothing stable
+  /// names it.
+  public var codeID: CodeID?
   public var path: String?
 
-  public init(codeID: String?, path: String?) {
+  public init(codeID: CodeID?, path: String?) {
     self.codeID = codeID
     self.path = path
   }

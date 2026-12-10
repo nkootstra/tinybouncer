@@ -11,7 +11,7 @@ private let until = Date(timeIntervalSince1970: 1_800_000_000)
 let sampleRulesFile = RulesFile(rules: [
   RulesFile.Entry(
     definition: RuleDefinition(
-      process: .codeID("EXAMPLE123/com.example.browser"), owner: .me,
+      process: .codeID(CodeID("EXAMPLE123/com.example.browser")!), owner: .me,
       remote: .domain("example.com"),
       ports: .only([PortRange(443)]), protocol: .tcp, direction: .outgoing, action: .allow,
       priority: .normal),
@@ -23,7 +23,7 @@ let sampleRulesFile = RulesFile(rules: [
     enabled: false, lifetime: .until(until)),
   RulesFile.Entry(
     definition: RuleDefinition(
-      process: .path("/usr/bin/curl"), via: .codeID("EXAMPLE123/com.example.helper"),
+      process: .path("/usr/bin/curl"), via: .codeID(CodeID("EXAMPLE123/com.example.helper")!),
       owner: .system, remote: .host("api.example.org"),
       ports: .only([PortRange(8000, through: 8100)!]), protocol: .udp, direction: .incoming,
       action: .ask, priority: .normal)),

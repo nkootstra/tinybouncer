@@ -13,6 +13,10 @@
 ///
 /// Validation works on UTF-8 bytes, never on `Character`: a `/` followed by a combining mark is one
 /// `Character` that is not `/`, and canonical equivalence would let two spellings compare equal.
+///
+/// In JSON it is its `text`. Decoding refuses any other string, a non-canonical spelling such as
+/// uppercase hex included, rather than correcting it: a rule naming code that no process can have
+/// would silently match nothing.
 public struct CodeID: Hashable, Sendable, CustomStringConvertible {
   /// The most UTF-8 bytes a signing id may hold.
   public static let maximumSigningIDLength = 255
@@ -99,5 +103,42 @@ public struct CodeID: Hashable, Sendable, CustomStringConvertible {
   private static func suffix(of bytes: String.UTF8View, after prefix: [UInt8]) -> String? {
     guard bytes.starts(with: prefix) else { return nil }
     return String(Substring(bytes.dropFirst(prefix.count)))
+  }
+}
+
+extension CodeID: Codable {
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    let text = try container.decode(String.self)
+    guard let codeID = CodeID(text) else {
+      throw DecodingError.dataCorruptedError(
+        in: container, debugDescription: "\(Self.flaw(in: text)): \(text)")
+    }
+    self = codeID
+  }
+
+  public func encode(to encoder: any Encoder) throws {
+    var container = encoder.singleValueContainer()
+    try container.encode(text)
+  }
+
+  /// Why `text`, which `init(_:)` refused, is not a code ID, judged by the form its prefix picks.
+  private static func flaw(in text: String) -> String {
+    let bytes = text.utf8
+    let signingIDRule =
+      "a signing id is 1 to \(maximumSigningIDLength) printable ASCII characters other than "
+      + "space and '/'"
+    if bytes.starts(with: adHocPrefix) {
+      return "Not a cdhash code ID: it takes exactly 40 lowercase hexadecimal digits"
+    }
+    if bytes.starts(with: platformPrefix) { return "Not an apple code ID: \(signingIDRule)" }
+    guard let slashIndex = bytes.firstIndex(of: slash) else {
+      return "Not a code ID: write <team id>/<signing id> with a ten-character team id, "
+        + "apple/<signing id>, or cdhash/ and 40 lowercase hexadecimal digits"
+    }
+    guard isValidTeamID(String(text[..<slashIndex])) else {
+      return "Not a code ID: a team id is \(teamIDLength) uppercase ASCII letters and digits"
+    }
+    return "Not a code ID: \(signingIDRule)"
   }
 }

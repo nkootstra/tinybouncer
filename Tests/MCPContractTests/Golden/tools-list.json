@@ -225,9 +225,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -544,9 +545,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -990,9 +992,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -1474,9 +1477,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -2138,9 +2142,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -2445,8 +2450,8 @@
             "type": "string"
           },
           "codeID": {
-            "description": "The app's code-signing identity, such as EXAMPLE123/com.example.app.",
-            "maxLength": 1024,
+            "description": "The app's code ID: EXAMPLE123/com.example.app, apple/com.apple.Safari, or cdhash/ and 40 lowercase hexadecimal digits.",
+            "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
             "type": "string"
           },
           "direction": {
@@ -2759,9 +2764,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -3056,9 +3062,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -3488,9 +3495,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -3924,9 +3932,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -4374,9 +4383,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -5017,9 +5027,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -5453,9 +5464,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -5896,9 +5908,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -6537,9 +6550,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -7176,9 +7190,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },
@@ -7806,9 +7821,10 @@
               },
               {
                 "additionalProperties": false,
-                "description": "A code-signing identity: EXAMPLE123/com.example.app.",
+                "description": "The code a process runs, by its code ID: EXAMPLE123/com.example.app (a ten-character team id and a signing id), apple/com.apple.Safari (code Apple signs), or cdhash/ and the 40 lowercase hexadecimal digits of ad-hoc signed code's hash.",
                 "properties": {
                   "codeID": {
+                    "pattern": "^(?:(?:[A-Z0-9]{10}|apple)/[!-.0-~]{1,255}|cdhash/[0-9a-f]{40})$",
                     "type": "string"
                   }
                 },

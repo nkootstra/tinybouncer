@@ -97,7 +97,7 @@ package struct SchemaValidator {
   private static let keywords: Set<String> = [
     "$schema", "$defs", "$ref", "description", "type", "properties", "required",
     "additionalProperties", "items", "maxItems", "maxLength", "minimum", "maximum", "enum", "const",
-    "oneOf", "anyOf", "format",
+    "oneOf", "anyOf", "format", "pattern",
   ]
 
   private let root: [String: JSON]
@@ -234,6 +234,12 @@ package struct SchemaValidator {
           throw fail("unexpected property \(name)")
         }
       }
+    }
+    // Swift's `$` matches only at the end, as ECMA-262's does without the multiline flag;
+    // NSRegularExpression's would also match before a final newline.
+    if case .string(let text) = instance, case .string(let pattern)? = keywords["pattern"] {
+      guard let regex = try? Regex(pattern) else { throw fail("unusable pattern \(pattern)") }
+      guard (try? regex.firstMatch(in: text)) != nil else { throw fail("expected \(pattern)") }
     }
     // JSON Schema counts a string's length in Unicode scalars.
     if case .string(let text) = instance, case .integer(let maximum)? = keywords["maxLength"] {

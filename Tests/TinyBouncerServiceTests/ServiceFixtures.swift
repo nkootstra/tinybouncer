@@ -11,7 +11,7 @@ func sampleDefinition(
   action: RuleAction, remote: RemoteMatch = .domain("example.com")
 ) -> RuleDefinition {
   RuleDefinition(
-    process: .codeID("ABCDE12345/com.example.app"), owner: .me, remote: remote,
+    process: .codeID(CodeID("ABCDE12345/com.example.app")!), owner: .me, remote: remote,
     ports: .only([PortRange(443)]), protocol: .tcp, direction: .outgoing, action: action,
     priority: .normal)
 }

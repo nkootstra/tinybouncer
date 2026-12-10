@@ -6,19 +6,20 @@ import TinyBouncerCore
 ///
 /// On the wire: `{"codeID": …, "path": …, "hostname": …, "address": …, "port": 443, "protocol":
 /// "tcp", "direction": "outgoing", "owner": "me"}`. Every key may be left out; `protocol`,
-/// `direction` and `owner` default to `tcp`, `outgoing` and `me`. Decoding refuses unknown keys and
-/// `null`. What the service checks once the caller's role allows the call is in `problem`.
+/// `direction` and `owner` default to `tcp`, `outgoing` and `me`. Decoding refuses unknown keys,
+/// `null` and a `codeID` in none of `CodeID`'s forms. What the service checks once the caller's
+/// role allows the call is in `problem`.
 ///
 /// A rule matches a process by code ID or by path, so a connection described by one of them is
 /// not covered by a rule about the other.
 public struct DescribedConnection: Hashable, Sendable {
   /// The most Unicode scalars `hostname` may hold: a DNS name's 253 and a trailing dot.
   public static let maximumHostnameLength = 254
-  /// The most Unicode scalars `codeID` and `path` may each hold.
+  /// The most Unicode scalars `path` may hold.
   public static let maximumProcessLength = 1024
 
-  /// The code-signing identity of the app, such as `EXAMPLE123/com.example.app`.
-  public var codeID: String?
+  /// The code ID of the app, such as `EXAMPLE123/com.example.app`.
+  public var codeID: CodeID?
   /// The app's executable path.
   public var path: String?
   /// The hostname the app asks for.
@@ -32,7 +33,7 @@ public struct DescribedConnection: Hashable, Sendable {
   public var owner: ProcessOwner
 
   public init(
-    codeID: String? = nil, path: String? = nil, hostname: String? = nil,
+    codeID: CodeID? = nil, path: String? = nil, hostname: String? = nil,
     address: InternetAddress? = nil, port: UInt16?, protocol: NetworkProtocol = .tcp,
     direction: Direction = .outgoing, owner: ProcessOwner = .me
   ) {
@@ -68,7 +69,6 @@ public struct DescribedConnection: Hashable, Sendable {
     }
     let capped: [(String, String?, Int)] = [
       ("hostname", hostname, Self.maximumHostnameLength),
-      ("codeID", codeID, Self.maximumProcessLength),
       ("path", path, Self.maximumProcessLength),
     ]
     for (field, text, maximum) in capped
@@ -88,7 +88,7 @@ extension DescribedConnection: Codable {
     try decoder.refuseKeys(except: CodingKeys.allCases)
     let container = try decoder.container(keyedBy: CodingKeys.self)
     self.init(
-      codeID: try container.decodeUnlessAbsent(String.self, forKey: .codeID),
+      codeID: try container.decodeUnlessAbsent(CodeID.self, forKey: .codeID),
       path: try container.decodeUnlessAbsent(String.self, forKey: .path),
       hostname: try container.decodeUnlessAbsent(String.self, forKey: .hostname),
       address: try container.decodeUnlessAbsent(InternetAddress.self, forKey: .address),
