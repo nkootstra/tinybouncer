@@ -179,9 +179,9 @@ nobody mistakes one for another:
   `actor`. It only
   records it, and leaves the key out when nothing was claimed.
 
-The verified user and code signature and everything observed are filled only once the system
-extension exists, from the connecting process; until then only the fake extension of
-`tinybouncer-demo` fills them, with fictional values. Every string in an identity or a claim may
+The development system extension fills the verified user and code signature from the connection,
+the signature being the one its endpoint's requirement checked, and observes only the process id;
+the fake extension of `tinybouncer-demo` fills every tier with fictional values. Every string in an identity or a claim may
 come from the caller, so clients escape it before showing it, and the types' descriptions leave
 those strings out.
 

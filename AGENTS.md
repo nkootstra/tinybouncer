@@ -3,10 +3,10 @@
 Open-source macOS application firewall. People, scripts and AI agents control it through one
 Control API; the `tinybouncer` CLI and the `tinybouncer-mcp` server, and later the menu-bar app,
 are thin clients of it. It enforces no rules yet: `Apps/` holds only a development app and system
-extension that drop one test hostname and log which code opens each flow, unwired to the rules (it
-opens the policy store once at start and logs what it found) and serving only `getVersion` of the
-Control API over XPC; the real extension, the installer and menu-bar apps and the store's history
-tables are planned.
+extension that drop one test hostname and log which code opens each flow; the extension serves the
+whole Control API over XPC from a `PolicyService` over its store (`Apps/Extension/ServiceHost.swift`),
+which the flow path does not use yet. The real extension, the installer and menu-bar apps and the
+store's history tables are planned.
 
 ## Modules (`Package.swift`)
 
@@ -18,10 +18,10 @@ tables are planned.
   and the per-call schemas the MCP tools use. Only the CLI, the MCP server and the tests link it.
 - TinyBouncerService: `PolicyService`, request bytes to response bytes over in-memory state, with
   the write gate. Clock, ids and session are arguments. No OS networking or XPC; builds on Linux.
-- TinyBouncerClient: `ControlClient` shared by the CLI and MCP server. `ControlClient.system()`
-  reaches the extension over XPC only from the team-signed tools the app embeds, and only for
-  `getVersion` (`SystemEndpoint`); any other build or call gets `unavailable`, so tests never
-  connect. Does not depend on TinyBouncerService.
+- TinyBouncerClient: `ControlClient` shared by the CLI and MCP server. `ControlClient.system(_:)`
+  reaches the extension over XPC, on one kept connection, only from the team-signed tools the app
+  embeds (`SystemEndpoint`, `KeptXPCTransport`); any other build gets `unavailable`, so tests
+  never connect. Does not depend on TinyBouncerService.
 - FakeExtension: a `PolicyService` in-process with the fictional `PolicyState.demo`. Only the tests
   and `tinybouncer-demo` use it.
 - UntrustedText: `TerminalText`, which escapes and caps attacker-controlled text. Stdlib only.
@@ -31,8 +31,8 @@ tables are planned.
 - TinyBouncerMCP: the MCP server; each tool is a `ToolDefinition` wrapping one Control API call.
   Served by `tinybouncer-mcp`, `tinybouncer mcp` and `tinybouncer-demo mcp`; always role `agent`.
 - TinyBouncerStore: hardened connections to the OS SQLite (`CSQLite`, `CSQLiteShim`), file checks,
-  migrations, and `SQLitePolicyStore`, the policy service's store; the development extension only
-  opens it at start (`StoreProbe`). Builds on Linux with `libsqlite3-dev`.
+  migrations, and `SQLitePolicyStore`, the policy service's store; the development extension
+  probes it at start (`StoreProbe`) and serves from it. Builds on Linux with `libsqlite3-dev`.
 - Identity: code identity and the Core `CodeID` it gives, pure (no Security or libproc), builds on
   Linux; IdentityResolver looks it up from an audit token on macOS (empty elsewhere), and the
   development extension logs it per flow. The public types of both go on the `NameClashTests` list
@@ -138,9 +138,13 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - Development extension's verdict, recent flows, counters, flow line and its lookup trace with
   the executable's place (`ExecutablePlace`), snapshot, who may read them
   over XPC (`PeerRequirement`): `ExtensionLogic` → `ExtensionLogicTests`
-- The XPC door, each peer's endpoint and requirement, the tools' role and the one call served
-  (`PeerDoor`, `ControlPeer`, `ControlEndpoint`): `ExtensionLogic/ControlPeer.swift` →
-  `ControlPeerTests.swift`; listeners in `Apps/Extension/FlowLogListener.swift`
+- The XPC door, each peer's endpoint and requirement, what each may ask to be served as and the
+  role it gets (`PeerDoor`, `ControlPeer`, `ControlGrant`; the CLI's `operator` is provisional):
+  `ExtensionLogic/ControlPeer.swift` → `ControlPeerTests.swift`; listeners in
+  `Apps/Extension/FlowLogListener.swift`, `ControlListener.swift`
+- Serving a connection (size cap, requests in flight) and the `service` log lines:
+  `ControlConnection`, `ServiceLog` → `ControlConnectionTests.swift`; the kept client connection:
+  `KeptXPCTransport` → `KeptXPCTransportTests.swift` (anonymous listeners only, never the system)
 - Public type names: `NameClashTests`, which does not compile on a clash
 
 ## Rules that must hold
