@@ -207,4 +207,34 @@ final class PolicyModel {
     isRefreshing = false
     scheduleRetry()
   }
+
+  // MARK: Watching
+
+  @ObservationIgnored private var schedule = PollingSchedule()
+  @ObservationIgnored private var watcher: Task<Void, Never>?
+  @ObservationIgnored private var sleeper: Task<Void, Never>?
+
+  /// Reads the status and the proposals for as long as the app runs, whatever the window shows,
+  /// over the session's one connection: the extension has no event stream yet. One read at a
+  /// time, at the waits `PollingSchedule` gives; `afterEachRead` runs after each.
+  func startWatching(afterEachRead: @escaping @MainActor () -> Void) {
+    guard watcher == nil else { return }
+    watcher = Task { [weak self] in
+      while !Task.isCancelled, let self {
+        await refresh()
+        await refreshProposals()
+        afterEachRead()
+        guard let wait = schedule.next(after: connection) else { return }
+        let sleeper = Task { _ = try? await Task.sleep(for: wait) }
+        self.sleeper = sleeper
+        await sleeper.value
+      }
+    }
+  }
+
+  /// A person looked, such as by opening the window: reads now instead of at the next wait.
+  func lookNow() {
+    schedule.reset()
+    sleeper?.cancel()
+  }
 }

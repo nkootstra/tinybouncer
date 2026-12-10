@@ -39,12 +39,9 @@ struct ContentView: View {
       .padding([.horizontal, .bottom], 20)
     }
     .frame(minWidth: 680, minHeight: 560)
-    .task {
+    .onAppear {
       router.windowOpened()
-      await policy.refresh()
-      await policy.refreshProposals()
-      router.proposalsRead(
-        waiting: policy.board?.pending.count, setupComplete: controller.progress.isComplete)
+      policy.lookNow()
     }
     // The connection is checked again when setup can have brought the extension up, when the
     // app becomes active, and on a backoff while it should answer and the app can be seen.
