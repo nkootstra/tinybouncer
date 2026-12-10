@@ -12,14 +12,16 @@ import os
 /// already holds is recorded at once; anything else is queued and looked up on one background
 /// queue, one at a time. The queue holds at most `pendingCapacity` lookups and drops the oldest
 /// when full, so a burst of new processes cannot grow memory or a backlog. Lookups stop at the
-/// kernel's check (`kernelOnly`): nothing on disk is hashed.
+/// kernel's check (`kernelOnly`), reading the kernel's copy of the signature before the file's:
+/// nothing on disk is hashed.
 ///
 /// One line per flow goes to the log, category `flow`: when the cache answered at debug level,
 /// otherwise at info level when the lookup finishes. The first failure of each kind is also logged
-/// once as an error, so a sandbox refusal stands out. A line whose lookup ran adds its trace
-/// (`FlowLine.lookup`): each step's time, the step that failed, the pid and the executable's place
-/// and file name, all public; a lookup that gave no identity adds the executable's whole path,
-/// private, as a folder can name a person.
+/// once as an error, so a sandbox refusal stands out. A line whose lookup ran adds its traces
+/// (`FlowLine.lookup`): the path that answered, each path's step times, the step and status that
+/// made it fall back, the step that failed, the pid and the executable's place and file name, all
+/// public; a lookup that gave no identity adds the executable's whole path (`file=`), private, as a
+/// folder can name a person.
 final class FlowMonitor: Sendable {
   static let shared = FlowMonitor()
 
@@ -109,7 +111,7 @@ final class FlowMonitor: Sendable {
       let (resolution, attempts) =
         cached.map { ($0, nil) } ?? resolver.resolveTraced(next.token, verifying: .kernelOnly)
       let microseconds = cached == nil ? Self.microseconds(start.duration(to: clock.now)) : nil
-      let details = attempts?.last.map {
+      let details = attempts.map {
         Self.details($0, resolution: resolution, token: next.token)
       }
 
@@ -143,11 +145,12 @@ final class FlowMonitor: Sendable {
     var path: String?
   }
 
-  /// Where `trace`'s lookup spent its time, and which executable it was about: from the identity
-  /// when it gave one, otherwise read from the token, which the sandbox may refuse too.
-  private static func details(_ trace: LookupTrace, resolution: Resolution, token: AuditToken)
-    -> Details
-  {
+  /// Where the lookup that made `attempts` spent its time, and which executable it was about: from
+  /// the identity when it gave one, otherwise read from the token, which the sandbox may refuse
+  /// too.
+  private static func details(
+    _ attempts: [LookupTrace], resolution: Resolution, token: AuditToken
+  ) -> Details {
     let executable: Result<String, ExecutablePathError>
     var failed = true
     if case .resolved(let identity, _) = resolution, let path = identity.executablePath {
@@ -158,7 +161,7 @@ final class FlowMonitor: Sendable {
     }
     let path = failed ? (try? executable.get()).map(FlowLine.path) : nil
     return Details(
-      text: FlowLine.lookup(trace, pid: token.fields.pid, executable: executable), path: path)
+      text: FlowLine.lookup(attempts, pid: token.fields.pid, executable: executable), path: path)
   }
 
   private func log(
@@ -169,7 +172,7 @@ final class FlowMonitor: Sendable {
     if let path = details?.path {
       logger.log(
         level: level,
-        "\(line, privacy: .public) host=\(hostname ?? "none", privacy: .private) remote=\(remote ?? "none", privacy: .private) path=\(path, privacy: .private)"
+        "\(line, privacy: .public) host=\(hostname ?? "none", privacy: .private) remote=\(remote ?? "none", privacy: .private) file=\(path, privacy: .private)"
       )
     } else {
       logger.log(

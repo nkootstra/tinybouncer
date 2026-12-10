@@ -17,26 +17,33 @@ public enum FlowLine {
   /// Where a lookup the cache did not answer spent its time and where it stopped, and which
   /// executable it was about, as `key=value` text to follow `text(_:)` in the log.
   ///
-  /// `steps=` lists each step's time in order. When a step failed, `step=` names it and `status=`
-  /// gives what the system returned there (`none` when the answer was refused rather than an
-  /// error). `executable` is the executable's path, or the `errno` reading it failed with
-  /// (`pathError=`). Of the path, only its `ExecutablePlace` and its file name (`exe=`, last,
-  /// escaped, with spaces and `=` spelled out so it cannot forge a field) are given: a folder can
-  /// name a person or a project, so the whole path belongs in the log as private, through
-  /// `path(_:)`.
+  /// `attempts` holds one trace for each `LookupPath` tried, in order. `path=` names the one whose
+  /// answer was taken, the last. Each path tried then lists its steps' times in order under its
+  /// own name (`dynamic=`, `disk=`). After a path the lookup fell back from, `fallbackStep=` and
+  /// `fallbackStatus=` give the step that caused it and what the system returned there. When the
+  /// last path's step failed, `step=` names it and `status=` gives the status. A status is `none`
+  /// when the answer was refused rather than an error.
+  ///
+  /// `executable` is the executable's path, or the `errno` reading it failed with (`pathError=`).
+  /// Of the path, only its `ExecutablePlace` and its file name (`exe=`, last, escaped, with spaces
+  /// and `=` spelled out so it cannot forge a field) are given: a folder can name a person or a
+  /// project, so the whole path belongs in the log as private, through `path(_:)`.
   public static func lookup(
-    _ trace: LookupTrace, pid: Int32, executable: Result<String, ExecutablePathError>?
+    _ attempts: [LookupTrace], pid: Int32, executable: Result<String, ExecutablePathError>?
   ) -> String {
-    var parts = [
-      "steps="
-        + (trace.timings.isEmpty
-          ? "none"
-          : trace.timings.map { "\($0.step.rawValue):\(milliseconds($0.microseconds))" }
-            .joined(separator: ","))
-    ]
-    if let stop = trace.stop {
-      parts.append("step=\(stop.step.rawValue)")
-      parts.append("status=\(stop.status.map(String.init) ?? "none")")
+    var parts = ["path=\(attempts.last?.path.rawValue ?? "none")"]
+    for (index, attempt) in attempts.enumerated() {
+      parts.append(
+        "\(attempt.path.rawValue)="
+          + (attempt.timings.isEmpty
+            ? "none"
+            : attempt.timings.map { "\($0.step.rawValue):\(milliseconds($0.microseconds))" }
+              .joined(separator: ",")))
+      guard let stop = attempt.stop else { continue }
+      let last = index == attempts.count - 1
+      parts.append("\(last ? "step" : "fallbackStep")=\(stop.step.rawValue)")
+      parts.append(
+        "\(last ? "status" : "fallbackStatus")=\(stop.status.map(String.init) ?? "none")")
     }
     parts.append("pid=\(pid)")
     switch executable {
