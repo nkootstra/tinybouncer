@@ -15,9 +15,13 @@ import os
 /// `enforce` the rules' verdict is returned and the development filter is retired. An answer the
 /// identity cache already holds is used at once; anything else is queued and looked up on one
 /// background queue, one at a time. While shadowing, a flow whose identity was not cached is
-/// asked about once its lookup answers, off the flow's thread. While enforcing, such a flow is
-/// decided at once as an unidentified program when no rule names a process, and allowed
-/// (`noIdentityInTime`) when one does. The queue holds at most `pendingCapacity` lookups and drops the oldest
+/// asked about once its lookup answers, off the flow's thread, and never held. While enforcing,
+/// such a flow is decided at once as an unidentified program when no rule names a process; when
+/// one does, the flow is held (`hold`, the system's pause verdict) and resumed with the rules'
+/// verdict once the lookup answers, or allowed (`noIdentityInTime`) after `FlowPause.timeout`,
+/// when its lookup is dropped from a full queue, when `FlowPause.capacity` flows are held already
+/// or when the filter stops. A lookup that found no identity decides the flow as an unidentified
+/// program, matched by the rules for any program only. The queue holds at most `pendingCapacity` lookups and drops the oldest
 /// when full, so a burst of new processes cannot grow memory or a backlog. Lookups stop at the
 /// kernel's check (`kernelOnly`), reading the kernel's copy of the signature before the file's:
 /// nothing on disk is hashed.
@@ -42,8 +46,23 @@ final class FlowMonitor: Sendable {
   /// storeUnavailable: $0.storeIssue != nil)) }` to the service's initializer; nothing else.
   let policy = PolicySnapshotHolder()
 
+  /// What to give a new flow now.
+  enum Answer {
+    case verdict(FlowVerdict)
+    /// Pause it: the monitor calls the `resume` it was given exactly once, with the verdict.
+    case hold
+  }
+
+  /// A flow held for its identity: its record, and how to resume it.
+  private struct Held: Sendable {
+    var sequence: UInt64
+    var resume: @Sendable (FlowVerdict) -> Void
+  }
+
   private struct Pending: Sendable {
     var sequence: UInt64
+    /// The flow's id while it is held for this lookup.
+    var heldID: UUID?
     var token: AuditToken
     var record: FlowRecord
     var facts: FlowFacts
@@ -60,20 +79,26 @@ final class FlowMonitor: Sendable {
     /// Whether a flow was allowed because the policy service could not read its store, which is
     /// logged once as an error.
     var reportedStoreUnavailable = false
+    var held = PausedFlows<UUID, Held>()
   }
 
   private let resolver = CodeResolver()
   private let state = Mutex(State())
   private let worker = DispatchQueue(label: "com.tinybouncer.flow-identity", qos: .utility)
+  /// Where held flows are let go at their timeout or when their lookup is dropped; never the
+  /// lookup queue, which may be busy for as long as the timeout.
+  private let release = DispatchQueue(label: "com.tinybouncer.flow-hold", qos: .userInitiated)
   private let logger = Logger(subsystem: "com.tinybouncer", category: "flow")
 
-  /// Decides a new flow and records it; returns the verdict to give it at once. `record` holds
-  /// what the system told about the flow, `facts` the same for the rules, `token` the flow's source
-  /// app audit token, and `developmentDrops` what the development filter decided.
+  /// Decides a new flow and records it; returns what to give it at once. `record` holds what the
+  /// system told about the flow, `facts` the same for the rules, `token` the flow's source app
+  /// audit token, and `developmentDrops` what the development filter decided. `resume` resumes the
+  /// flow `flowID` with a verdict after `hold`; nil when the flow cannot be paused.
   func decide(
     _ record: FlowRecord, facts: FlowFacts, token: AuditToken?, developmentDrops: Bool,
-    hostname: String?, remote: String?
-  ) -> FlowVerdict {
+    hostname: String?, remote: String?, flowID: UUID,
+    resume: (@Sendable (FlowVerdict) -> Void)?
+  ) -> Answer {
     let (policy, stage) = self.policy.current
     var record = record
     let known: ProcessIdentity?
@@ -89,16 +114,96 @@ final class FlowMonitor: Sendable {
       record.policy = PolicyOutcome.decide(
         facts.connection(by: known), policy: policy, stage: stage, at: record.time)
     } else if stage == .enforce {
-      record.policy =
-        policy.map { !$0.storeUnavailable && $0.snapshot.namesProcesses } == true
-        ? .allowed(.noIdentityInTime, stage: stage)
-        : PolicyOutcome.decide(
+      if policy.map({ !$0.storeUnavailable && $0.snapshot.namesProcesses }) == true {
+        if let token, let resume,
+          hold(
+            record, facts: facts, token: token, hostname: hostname, remote: remote,
+            flowID: flowID, resume: resume)
+        {
+          return .hold
+        }
+        record.policy = .allowed(.noIdentityInTime, stage: stage)
+      } else {
+        record.policy = PolicyOutcome.decide(
           facts.connection(by: .unidentified), policy: policy, stage: stage, at: record.time)
+      }
     }
     let drops = stage == .enforce ? record.policy?.drops == true : developmentDrops
     record.verdict = drops ? .drop : .allow
     observe(record, facts: facts, token: token, hostname: hostname, remote: remote)
-    return record.verdict
+    return .verdict(record.verdict)
+  }
+
+  /// Holds a flow whose identity is not cached, queues its lookup and starts its timeout; false
+  /// when it cannot be held, and nothing was recorded.
+  private func hold(
+    _ record: FlowRecord, facts: FlowFacts, token: AuditToken, hostname: String?,
+    remote: String?, flowID: UUID, resume: @escaping @Sendable (FlowVerdict) -> Void
+  ) -> Bool {
+    let (held, dropped, startDraining) = state.withLock { state in
+      guard !state.held.isStopped, state.held.count < state.held.capacity else {
+        return (false, nil as Pending?, false)
+      }
+      let sequence = state.flows.add(record)
+      _ = state.held.hold(Held(sequence: sequence, resume: resume), as: flowID)
+      state.flows.countHeld()
+      let dropped = state.pending.push(
+        Pending(
+          sequence: sequence, heldID: flowID, token: token, record: record, facts: facts,
+          hostname: hostname, remote: remote))
+      if let dropped {
+        state.flows.complete(dropped.sequence, identity: .skipped, lookupMicroseconds: nil)
+      }
+      let startDraining = !state.draining
+      state.draining = true
+      return (true, dropped, startDraining)
+    }
+    guard held else { return false }
+    release.asyncAfter(deadline: .now() + FlowMonitor.timeout) {
+      self.letGo(flowID, byTimeout: true)
+    }
+    if startDraining {
+      worker.async { self.drain() }
+    }
+    if let dropped { skip(dropped) }
+    return true
+  }
+
+  /// `FlowPause.timeout` for a dispatch deadline.
+  private static let timeout = DispatchTimeInterval.milliseconds(
+    Int(
+      FlowPause.timeout.components.seconds * 1000
+        + FlowPause.timeout.components.attoseconds / 1_000_000_000_000_000))
+
+  /// Allows a held flow without its lookup's answer, if it is still held.
+  private func letGo(_ id: UUID, byTimeout: Bool) {
+    let taken = state.withLock { state -> Held? in
+      guard let held = state.held.take(id) else { return nil }
+      state.flows.settle(
+        held.sequence, policy: .allowed(.noIdentityInTime, stage: .enforce), verdict: .allow)
+      state.flows.countResumedWithoutAnswer(byTimeout: byTimeout)
+      return held
+    }
+    taken?.resume(.allow)
+  }
+
+  /// Lets flows be held again, as when the filter starts after it stopped.
+  func start() {
+    state.withLock { $0.held = PausedFlows() }
+  }
+
+  /// Allows every held flow, and holds none from now on: the filter is stopping.
+  func stop() {
+    let taken = state.withLock { state in
+      let taken = state.held.stop()
+      for held in taken {
+        state.flows.settle(
+          held.sequence, policy: .allowed(.stopped, stage: .enforce), verdict: .allow)
+        state.flows.countResumedWithoutAnswer(byTimeout: false)
+      }
+      return taken
+    }
+    for held in taken { held.resume(.allow) }
   }
 
   /// Records a decided flow. Returns at once.
@@ -115,8 +220,8 @@ final class FlowMonitor: Sendable {
       let sequence = state.flows.add(record)
       let dropped = state.pending.push(
         Pending(
-          sequence: sequence, token: token, record: record, facts: facts, hostname: hostname,
-          remote: remote))
+          sequence: sequence, heldID: nil, token: token, record: record, facts: facts,
+          hostname: hostname, remote: remote))
       if let dropped {
         state.flows.complete(dropped.sequence, identity: .skipped, lookupMicroseconds: nil)
       }
@@ -127,14 +232,24 @@ final class FlowMonitor: Sendable {
     if startDraining {
       worker.async { self.drain() }
     }
-    if let dropped {
-      // Asking the rules again is not the flow thread's work.
-      worker.async {
-        var skipped = dropped
-        skipped.record.identity = .skipped
+    if let dropped { skip(dropped) }
+  }
+
+  /// A lookup dropped from the full queue: a held flow is let go at once, and the rest is not the
+  /// flow thread's work.
+  private func skip(_ dropped: Pending) {
+    if let id = dropped.heldID {
+      release.async { self.letGo(id, byTimeout: false) }
+    }
+    worker.async {
+      var skipped = dropped
+      skipped.record.identity = .skipped
+      if skipped.heldID == nil {
         self.settleDeferred(&skipped, process: .unidentified)
-        self.log(skipped.record, hostname: skipped.hostname, remote: skipped.remote, level: .info)
+      } else {
+        skipped.record.policy = .allowed(.noIdentityInTime, stage: .enforce)
       }
+      self.log(skipped.record, hostname: skipped.hostname, remote: skipped.remote, level: .info)
     }
   }
 
@@ -149,6 +264,27 @@ final class FlowMonitor: Sendable {
     pending.record.policy = outcome
     let sequence = pending.sequence
     state.withLock { $0.flows.settle(sequence, policy: outcome) }
+  }
+
+  /// Resumes a held flow with the rules' verdict now that its lookup answered, unless the timeout
+  /// or the stop let it go first. The rules are asked outside the lock the flow thread takes.
+  private func resumeHeld(_ id: UUID, _ pending: inout Pending, process: ProcessIdentity) {
+    let outcome = PolicyOutcome.decide(
+      pending.facts.connection(by: process), policy: policy.current.policy, stage: .enforce,
+      at: pending.record.time)
+    let verdict: FlowVerdict = outcome.drops ? .drop : .allow
+    let taken = state.withLock { state -> Held? in
+      guard let held = state.held.take(id) else { return nil }
+      state.flows.settle(held.sequence, policy: outcome, verdict: verdict)
+      return held
+    }
+    if let taken {
+      pending.record.policy = outcome
+      pending.record.verdict = verdict
+      taken.resume(verdict)
+    } else {
+      pending.record.policy = .allowed(.noIdentityInTime, stage: .enforce)
+    }
   }
 
   /// The recent flows and counters, for the app.
@@ -182,7 +318,11 @@ final class FlowMonitor: Sendable {
 
       next.record.identity = FlowIdentity(resolution)
       next.record.lookupMicroseconds = microseconds
-      settleDeferred(&next, process: ProcessIdentity(resolution))
+      if let id = next.heldID {
+        resumeHeld(id, &next, process: ProcessIdentity(resolution))
+      } else {
+        settleDeferred(&next, process: ProcessIdentity(resolution))
+      }
       let record = next.record
       let firstOfItsKind = state.withLock { state in
         state.flows.complete(
