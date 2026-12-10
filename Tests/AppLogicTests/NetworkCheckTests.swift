@@ -94,7 +94,7 @@ func theFilterSawTheRiseInItsCount(before: Int?, after: Int?, saw: Int?) {
   #expect(NetworkCheck.Phase.idle.sentence == nil)
   #expect(NetworkCheck.Phase.checking.sentence?.contains("www.apple.com") == true)
   #expect(
-    NetworkCheck.Phase.decided(.fallBack(.offlineBefore)).sentence?.contains("Keep filter") == true)
+    NetworkCheck.Phase.decided(.fallBack(.offlineBefore)).sentence?.contains("Keep Filter") == true)
 }
 
 @Test func aBrokenNetworkRemovesTheFilterBeforeTheDeadline() {

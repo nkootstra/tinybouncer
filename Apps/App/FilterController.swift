@@ -117,7 +117,7 @@ final class FilterController {
     }
     countdownChanged()
     if countdown.phase == .kept {
-      lastResult = "Filter kept. Use Remove filter to turn it off."
+      lastResult = "Filter kept. Use Remove Filter in the Actions menu to turn it off."
     }
   }
 

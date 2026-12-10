@@ -9,7 +9,7 @@ struct TinyBouncerApp: App {
     Window("Tiny Bouncer", id: "main") {
       ContentView(controller: delegate.controller, flows: delegate.flows)
     }
-    .windowResizability(.contentSize)
+    .windowResizability(.contentMinSize)
   }
 }
 

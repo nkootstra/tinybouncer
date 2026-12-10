@@ -76,11 +76,11 @@ public struct UninstallFlow: Equatable, Sendable {
       "Filter removed. Restart the Mac to finish removing the system extension, then move the app"
         + " to the Trash."
     case .stopped(.removeFilter):
-      "Uninstall stopped: the filter could not be removed. Click Uninstall again, or remove it in"
+      "Uninstall stopped: the filter could not be removed. Choose Uninstall again, or remove it in"
         + " System Settings > Network > Filters."
     case .stopped:
       "Uninstall stopped: the filter is removed, but the system extension could not be"
-        + " deactivated. Click Uninstall again."
+        + " deactivated. Choose Uninstall again from the Actions menu."
     }
   }
 }

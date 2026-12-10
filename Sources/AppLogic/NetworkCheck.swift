@@ -115,15 +115,15 @@ public enum NetworkCheck {
         "None of \(hosts) loaded through the filter, so it is being removed."
       case .decided(.fallBack(.offlineBefore)):
         "The network could not be checked: those sites did not load before the filter was turned"
-          + " on. If other sites still load, click Keep filter."
+          + " on. If other sites still load, click Keep Filter."
       case .decided(.fallBack(.tooFewReached)):
         "Only some of those sites loaded through the filter. If other sites still load, click Keep"
           + " filter."
       case .decided(.fallBack(.notSeenByFilter)):
         "Those sites loaded, but the filter did not report seeing them, so the app cannot tell"
-          + " whether it works. If other sites still load, click Keep filter."
+          + " whether it works. If other sites still load, click Keep Filter."
       case .decided(.fallBack(.tooLate)):
-        "The network check did not finish in time. If other sites still load, click Keep filter."
+        "The network check did not finish in time. If other sites still load, click Keep Filter."
       }
     }
   }
