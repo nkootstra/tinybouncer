@@ -12,6 +12,8 @@
 		7B1D00000000000000000122 /* FilterController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000022 /* FilterController.swift */; };
 		7B1D00000000000000000123 /* SystemExtensionRequester.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000023 /* SystemExtensionRequester.swift */; };
 		7B1D00000000000000000124 /* RecentFlowsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000026 /* RecentFlowsModel.swift */; };
+		7B1D00000000000000000127 /* PolicyModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000028 /* PolicyModel.swift */; };
+		7B1D00000000000000000174 /* ControlAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000615 /* ControlAPI */; };
 		7B1D00000000000000000125 /* FlowLogService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000050 /* FlowLogService.swift */; };
 		7B1D00000000000000000126 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000027 /* Assets.xcassets */; };
 		7B1D00000000000000000130 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000030 /* main.swift */; };
@@ -100,6 +102,7 @@
 		7B1D00000000000000000022 /* FilterController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterController.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000023 /* SystemExtensionRequester.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemExtensionRequester.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000026 /* RecentFlowsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentFlowsModel.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000028 /* PolicyModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolicyModel.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000027 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7B1D00000000000000000024 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		7B1D00000000000000000025 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
@@ -132,6 +135,7 @@
 				7B1D00000000000000000160 /* AppLogic in Frameworks */,
 				7B1D00000000000000000163 /* ExtensionLogic in Frameworks */,
 				7B1D00000000000000000173 /* TinyBouncerClient in Frameworks */,
+				7B1D00000000000000000174 /* ControlAPI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -201,6 +205,7 @@
 				7B1D00000000000000000022 /* FilterController.swift */,
 				7B1D00000000000000000023 /* SystemExtensionRequester.swift */,
 				7B1D00000000000000000026 /* RecentFlowsModel.swift */,
+				7B1D00000000000000000028 /* PolicyModel.swift */,
 				7B1D00000000000000000027 /* Assets.xcassets */,
 				7B1D00000000000000000024 /* Info.plist */,
 				7B1D00000000000000000025 /* App.entitlements */,
@@ -278,6 +283,7 @@
 				7B1D00000000000000000601 /* AppLogic */,
 				7B1D00000000000000000604 /* ExtensionLogic */,
 				7B1D00000000000000000614 /* TinyBouncerClient */,
+				7B1D00000000000000000615 /* ControlAPI */,
 			);
 			productName = TinyBouncer;
 			productReference = 7B1D00000000000000000010 /* Tiny Bouncer.app */;
@@ -402,6 +408,7 @@
 				7B1D00000000000000000122 /* FilterController.swift in Sources */,
 				7B1D00000000000000000123 /* SystemExtensionRequester.swift in Sources */,
 				7B1D00000000000000000124 /* RecentFlowsModel.swift in Sources */,
+				7B1D00000000000000000127 /* PolicyModel.swift in Sources */,
 				7B1D00000000000000000125 /* FlowLogService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -664,6 +671,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
 			productName = TinyBouncerClient;
+		};
+		7B1D00000000000000000615 /* ControlAPI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7B1D00000000000000000600 /* XCLocalSwiftPackageReference ".." */;
+			productName = ControlAPI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

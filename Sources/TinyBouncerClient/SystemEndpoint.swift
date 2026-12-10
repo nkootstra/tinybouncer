@@ -2,11 +2,13 @@ import ControlAPI
 import Foundation
 import TinyBouncerCore
 
-/// Where `ControlClient.system(_:)` reaches the system extension, decided from what the running
-/// tool can tell of itself, and what it asks to be served as.
+/// Where `ControlClient.system(_:)` and `ControlClient.app(reachFailed:)` reach the system
+/// extension, decided from what the running code can tell of itself, and what it asks to be served
+/// as.
 ///
-/// Only the `tinybouncer` and `tinybouncer-mcp` the app embeds connect: signed by a team, with
-/// one of `signingIdentifiers`, in an app bundle's `Contents/MacOS`. The extension's Mach service
+/// Only the `tinybouncer` and `tinybouncer-mcp` the app embeds connect as tools, signed by a team,
+/// with one of `signingIdentifiers`, in an app bundle's `Contents/MacOS`; and only the app itself,
+/// signed by a team with `appIdentifier`, connects as the app. The extension's Mach service
 /// is `<team id>.com.tinybouncer.extension`, the app group with `.extension`, so the team comes
 /// from the tool's own signature at run time and is never written into the source. A SwiftPM
 /// build is signed ad hoc, with no team, and the test runner is not either tool, so neither ever
@@ -18,7 +20,12 @@ package enum SystemEndpoint {
   package static let signingIdentifiers: Set<String> = [
     "com.tinybouncer.cli", "com.tinybouncer.mcp",
   ]
-  /// The extension's own signing identifier, which the tools require of it.
+  /// The app's signing identifier, the only one `ControlClient.app(reachFailed:)` connects with.
+  package static let appIdentifier = "com.tinybouncer.app"
+  /// What the app asks the extension to serve it as. The extension serves it only to the app's
+  /// identifier, as `admin`: the role is the extension's decision, never the app's.
+  package static let appAccess = "app"
+  /// The extension's own signing identifier, which the tools and the app require of it.
   package static let extensionIdentifier = "com.tinybouncer.app.extension"
   /// What the tool asks the extension to serve it as: `command` for a command of `tinybouncer`,
   /// `mcp` for an MCP server, `tinybouncer mcp` included. The extension gives each signing
@@ -33,13 +40,14 @@ package enum SystemEndpoint {
   }
 
   /// The Mach service name, or nil unless `teamID` is a valid team id, `signingIdentifier` is
-  /// one of `signingIdentifiers` and `executablePath`, resolved, is a file in an app bundle's
-  /// `Contents/MacOS`.
+  /// one of `allowed`, the tools' `signingIdentifiers` unless given, and `executablePath`,
+  /// resolved, is a file in an app bundle's `Contents/MacOS`.
   package static func machServiceName(
-    teamID: String?, signingIdentifier: String?, executablePath: String?
+    teamID: String?, signingIdentifier: String?, executablePath: String?,
+    allowed: Set<String> = signingIdentifiers
   ) -> String? {
     guard let teamID, CodeID.isValidTeamID(teamID), let signingIdentifier,
-      signingIdentifiers.contains(signingIdentifier), let executablePath,
+      allowed.contains(signingIdentifier), let executablePath,
       isInAppBundle(executablePath)
     else { return nil }
     return teamID + "." + machServiceSuffix

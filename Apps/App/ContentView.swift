@@ -2,16 +2,18 @@ import AppKit
 import AppLogic
 import SwiftUI
 
-/// The app's one window: the name and state at the top, then Setup (the steps, one primary
-/// action, and the messages) and Recent flows in their own tabs.
+/// The app's one window: the name, the setup state and the connection to the extension at the
+/// top, then Setup (the steps, one primary action, and the messages) and Recent flows in their own
+/// tabs.
 struct ContentView: View {
   let controller: FilterController
   let flows: RecentFlowsModel
+  let policy: PolicyModel
   @State private var confirmsUninstall = false
 
   var body: some View {
     VStack(spacing: 0) {
-      HeaderView(controller: controller) { confirmsUninstall = true }
+      HeaderView(controller: controller, policy: policy) { confirmsUninstall = true }
         .padding([.horizontal, .top], 20)
         .padding(.bottom, 12)
       TabView {
@@ -23,6 +25,7 @@ struct ContentView: View {
       .padding([.horizontal, .bottom], 20)
     }
     .frame(minWidth: 680, minHeight: 560)
+    .task { await policy.refresh() }
     .confirmationDialog("Uninstall Tiny Bouncer?", isPresented: $confirmsUninstall) {
       Button("Uninstall", role: .destructive) { controller.uninstall() }
     } message: {
@@ -33,10 +36,11 @@ struct ContentView: View {
   }
 }
 
-/// The app's icon and name, the state in one line, the development note, and the quieter actions
-/// in a menu.
+/// The app's icon and name, the state in one line, the development note, the connection to the
+/// extension, and the quieter actions in a menu.
 private struct HeaderView: View {
   let controller: FilterController
+  let policy: PolicyModel
   let uninstall: () -> Void
 
   var body: some View {
@@ -54,6 +58,7 @@ private struct HeaderView: View {
         Text("Development build: the filter drops connections to example.com and allows the rest.")
           .font(.callout)
           .foregroundStyle(.tertiary)
+        ConnectionLine(state: policy.connection)
       }
       .accessibilityElement(children: .combine)
       Spacer(minLength: 12)
@@ -70,6 +75,36 @@ private struct HeaderView: View {
       .menuStyle(.borderlessButton)
       .fixedSize()
       .help("Install, remove or uninstall")
+    }
+  }
+}
+
+/// Whether the app reaches the extension's Control API, in a few words with a symbol, and what it
+/// means when it does not.
+struct ConnectionLine: View {
+  let state: ConnectionState
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Label(state.headline, systemImage: symbol)
+        .font(.callout)
+        .foregroundStyle(state.isConnected ? .secondary : .primary)
+      if let detail = state.detail {
+        Text(detail)
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
+
+  private var symbol: String {
+    switch state {
+    case .checking: "ellipsis.circle"
+    case .connected: "checkmark.circle"
+    case .notThisBuild, .otherRelease: "exclamationmark.triangle"
+    case .notReached: "bolt.horizontal.circle"
+    case .refused: "hand.raised"
     }
   }
 }
