@@ -19,7 +19,7 @@ import TinyBouncerService
   #expect(browser.lasts == "until removed")
   #expect(browser.notes == "Web browsing")
   #expect(rows[1].action == "Deny (high)")
-  #expect(rows[1].remote == "tracking.example.net and its subdomains")
+  #expect(rows[1].remote == "domain and subdomains: tracking.example.net")
   #expect(rows[2].state == "On in Work")
   #expect(rows[4].state == "Off")
 }

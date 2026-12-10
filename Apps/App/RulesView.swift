@@ -23,10 +23,15 @@ struct RulesView: View {
       Table(policy.rules) {
         TableColumn("Action") { Text(verbatim: $0.action) }
           .width(min: 60, ideal: 80, max: 110)
-        TableColumn("Program") { Text(verbatim: $0.program).font(.callout.monospaced()) }
-          .width(min: 140, ideal: 220)
-        TableColumn("Remote") { Text(verbatim: $0.remote).font(.callout.monospaced()) }
-          .width(min: 100, ideal: 160)
+        // Cut in the middle when narrow, so a path's file name and a host's domain stay in sight.
+        TableColumn("Program") {
+          Text(verbatim: $0.program).font(.callout.monospaced()).truncationMode(.middle)
+        }
+        .width(min: 140, ideal: 220)
+        TableColumn("Remote") {
+          Text(verbatim: $0.remote).font(.callout.monospaced()).truncationMode(.middle)
+        }
+        .width(min: 100, ideal: 160)
         TableColumn("Traffic") { Text(verbatim: $0.traffic) }
           .width(min: 100, ideal: 150)
         TableColumn("Lasts") { Text(verbatim: $0.lasts) }
