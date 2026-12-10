@@ -58,7 +58,7 @@ private typealias UnqualifiedStoreNames = (
 // Every public type of Identity, which the system extension imports alongside the rest.
 private typealias UnqualifiedIdentityNames = (
   SigningAnchor, CodeIdentity, CDHash, AuditTokenFields, CodeID, Resolution, IdentityIssue,
-  ScriptInterpreter, IdentityCache, ProcessImage, SignatureFacts
+  ScriptInterpreter, IdentityCache, ProcessImage, SignatureFacts, SharedIdentityCache
 )
 
 // Every public type of IdentityResolver, which is empty except on macOS.
