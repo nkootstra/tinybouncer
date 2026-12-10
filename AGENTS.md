@@ -99,6 +99,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `PolicyService.swift` → `TinyBouncerServiceTests/StoreCommitTests.swift`
 - Degraded mode when the store cannot be read: `PolicyService.init(state:store:)` →
   `StoreCommitTests.swift`, `TinyBouncerStoreTests/PolicyStoreTests.swift`
+- The policy the filter decides from, published at start and after each change:
+  `TinyBouncerService/PolicyPublication.swift`, `PolicyService.swift` → `PublicationTests.swift`
 - Write gate and write steps: `TinyBouncerService/PolicyGate.swift`, `PolicyService.write` →
   `TinyBouncerServiceTests/GateTests.swift`, `GateOracleTests.swift`, `AddRuleTests.swift`,
   `RemoveRuleTests.swift`, `UpdateRuleTests.swift`, `SetModeTests.swift`, `FilterTests.swift`
