@@ -38,6 +38,9 @@ tables are planned.
 
 - ExtensionLogic, AppLogic: the pure decisions of the development extension and app in `Apps/`
   (Xcode project, thin shells; `make app` builds it unsigned on macOS, in CI too). Build on Linux.
+  The project also builds `tinybouncer` and `tinybouncer-mcp` from their package sources into the
+  app's `Contents/MacOS`, signed by the app's team (`Apps/Config/CLI.xcconfig`,
+  `MCPServer.xcconfig`).
 
 The shipping executables (`tinybouncer`, `tinybouncer-mcp`) never link FakeExtension,
 TinyBouncerService or TinyBouncerStore; `make shipping` enforces it.

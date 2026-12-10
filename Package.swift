@@ -19,6 +19,10 @@ let package = Package(
     .library(name: "ExtensionLogic", targets: ["ExtensionLogic"]),
     .library(name: "AppLogic", targets: ["AppLogic"]),
     .library(name: "IdentityResolver", targets: ["IdentityResolver"]),
+    // Linked by the copies of `tinybouncer` and `tinybouncer-mcp` the Xcode project builds from
+    // the same sources and embeds in the app, signed by the app's team.
+    .library(name: "TinyBouncerCLI", targets: ["TinyBouncerCLI"]),
+    .library(name: "TinyBouncerMCP", targets: ["TinyBouncerMCP"]),
     .executable(name: "tinybouncer", targets: ["tinybouncer"]),
     .executable(name: "tinybouncer-mcp", targets: ["tinybouncer-mcp"]),
   ],

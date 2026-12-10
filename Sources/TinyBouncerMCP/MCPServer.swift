@@ -8,7 +8,7 @@ import UntrustedText
 ///
 /// This is the only file that uses the MCP Swift SDK, so a new SDK version changes this file
 /// alone. Standard output carries only MCP messages; anything else goes to standard error.
-package struct MCPServer: Sendable {
+public struct MCPServer: Sendable {
   package static let name = "tinybouncer-mcp"
 
   static let instructions = """
@@ -40,14 +40,14 @@ package struct MCPServer: Sendable {
 
   /// - Parameter servesDemoData: Whether `client` answers from the fictional demo policy, as in
   ///   `tinybouncer-demo`.
-  package init(client: ControlClient, servesDemoData: Bool) {
+  public init(client: ControlClient, servesDemoData: Bool) {
     self.client = client
     self.servesDemoData = servesDemoData
   }
 
   /// Serves over standard input and output until standard input closes, and returns the exit
   /// code.
-  package func serveStandardIO() async -> Int32 {
+  public func serveStandardIO() async -> Int32 {
     do {
       let server = try await start(on: StdioTransport())
       await server.waitUntilCompleted()
