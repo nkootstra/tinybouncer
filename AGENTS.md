@@ -159,7 +159,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - Waiting proposals in short, how long what they allow lasts (`TimeLimit`), the Dock badge, the tab the window opens on (`ProposalGlance`,
   `WindowOpening`), reading while the app runs (`PollingSchedule`), the menu-bar item's state
   (`MenuBarStatus`), notifications of new ones (`ProposalArrivals`, `ProposalNotice`): `AppLogic`
-  → `ProposalGlanceTests`, `PollingScheduleTests`, `MenuBarStatusTests`, `ProposalNoticeTests`, `TimeLimitTests`
+  → `ProposalGlanceTests`, `PollingScheduleTests`, `MenuBarStatusTests`, `ProposalNoticeTests`, `TimeLimitTests`; the MCP entry the menu-bar item
+  copies (`MCPConfig`) → `MCPConfigTests`
 - Development extension's verdict, recent flows, counters, flow line and its lookup trace with
   the executable's place (`ExecutablePlace`), snapshot, who may read them
   over XPC (`PeerRequirement`): `ExtensionLogic` → `ExtensionLogicTests`
