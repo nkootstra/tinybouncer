@@ -193,6 +193,22 @@ public struct ControlClient: Sendable {
     return outcome
   }
 
+  /// Turns agent access on or off. Off is applied at once for every caller allowed to write; on
+  /// lets AI agents back in, so a caller below a person files it as a proposal, as `addRule`
+  /// does. An `applied` outcome carries agent access now.
+  ///
+  /// Throws `ControlError.invalidRequest` when agent access is `access` already, and
+  /// `ControlError.tooManyProposals` as `addRule` does.
+  public func setAgentAccess(_ access: AgentAccess, rationale: String = "", dryRun: Bool = false)
+    async throws(ControlError) -> ChangeOutcome
+  {
+    guard
+      case .change(let outcome) = try await send(
+        .setAgentAccess(access, rationale: rationale, dryRun: dryRun))
+    else { throw .undecodableAnswer }
+    return outcome
+  }
+
   /// The audit entries that pass `query`, newest first: 100 unless `query.limit` says otherwise.
   /// Throws `ControlError.invalidRequest` for a limit below 1 or above 1,000.
   public func audit(query: AuditQuery = AuditQuery()) async throws(ControlError) -> [AuditEntry] {

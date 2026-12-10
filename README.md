@@ -31,6 +31,10 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   the rules as a rules file and imports one, all its new rules as one change through the gate:
   `tinybouncer rules export` and `rules import`, and the tools `export_rules` and `import_rules`.
   The audit log is kept in memory for now and holds the latest 10,000 entries.
+- **A person can shut agents out.** With agent access off, the service answers no call from the
+  MCP server, reads included. Turning it off tightens and is made at once; turning it on again
+  needs a person: `tinybouncer agents off` and `agents on`. When the saved policy cannot be read,
+  agent access is off.
 - **The audit log says who, and how sure it is.** Each entry records the caller in three tiers:
   verified by the host (kind, name, a session per connection, and the user and code signature),
   observed by the host, best effort (path, process id, the programs that started it, whether it
@@ -186,6 +190,7 @@ swift run --quiet tinybouncer-demo status
 ```text
 Filter           running
 Mode             alert
+Agent access     on
 Active profile   Work
 Extension        healthy
 API version      1
@@ -207,7 +212,7 @@ ID                                    ACTION  PRIORITY  STATE     PROCESS       
 
 | Command | What it does |
 | --- | --- |
-| `tinybouncer status` | Whether the firewall is filtering, its mode, active profile, extension health and versions |
+| `tinybouncer status` | Whether the firewall is filtering, its mode, whether agents have access, active profile, extension health and versions |
 | `tinybouncer rules list` | The rules, oldest first, with protocol, direction and ports in one column (`tcp out 443`) and `high` priority marked. Filter with `--action allow\|deny\|ask`, `--origin user\|alert\|agent\|import\|blocklist`, `--enabled` or `--disabled`; filters combine |
 | `tinybouncer rules show <id>` | Every field of one rule, with the revision that `rules update` and `rules remove` need, and the owner and lifetime the list leaves out |
 | `tinybouncer rules add --file <path>` | Add the rule in a JSON file (`-` for standard input), or propose it when it would let more traffic through |
@@ -219,6 +224,8 @@ ID                                    ACTION  PRIORITY  STATE     PROCESS       
 | `tinybouncer mode set <mode>` | Set the mode, `silentDeny`, `alert` or `silentAllow`: made at once toward `silentDeny`, proposed otherwise |
 | `tinybouncer filter pause --minutes <n>` | Allow every connection for 1 to 1440 minutes; proposed unless the firewall gives you a person's role |
 | `tinybouncer filter resume` | End a pause now; no command turns the filter off |
+| `tinybouncer agents off` | Refuse every call from the MCP server, reads included, until a person turns agent access on; made at once |
+| `tinybouncer agents on` | Let AI agents use the MCP server again; proposed unless the firewall gives you a person's role |
 | `tinybouncer proposals list` | The proposals, oldest first, with who asked, until when, and their changes in a few words. Filter with `--status pending\|approved\|rejected\|expired` |
 | `tinybouncer proposals show <id>` | Who asked, their reason labelled as their words, and every change in full |
 | `tinybouncer proposals approve <id>` | Make every change of a pending proposal, or none; needs the `editor` role |
@@ -333,6 +340,19 @@ swift run --quiet tinybouncer-demo mode set silentDeny --why "Lock down"
 swift run --quiet tinybouncer-demo mode set silentAllow  # exits 4
 swift run --quiet tinybouncer-demo filter pause --minutes 30 --why "Installing an update"  # exits 4
 ```
+
+`agents off` and `agents on` switch agent access the same way. While it is off, every call from the
+MCP server is refused, `status` included, and nobody else is affected; `tinybouncer status` shows
+it. Turning it off is made at once, by anyone with the `agent` role or more. Turning it on is filed
+as a proposal unless you have a person's role, and no MCP tool turns it on or off. A proposal filed
+before it was turned off can still be approved.
+
+```sh
+swift run --quiet tinybouncer-demo agents off --why "Away for the weekend"
+swift run --quiet tinybouncer-demo agents on  # exits 1
+```
+
+The second line exits with 1 because agent access is on already in the demo policy.
 
 ### Proposals
 
