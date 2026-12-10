@@ -60,7 +60,8 @@ func onlyTheFilterDomainsCodeFiveIsARefusedPermission(
 
 @Test func aRefusedPermissionSaysWhatToDoNotThatItFailed() {
   let sentence = FilterSaveFailure.permissionDenied.sentence
-  #expect(sentence.contains("click Allow, then click Install filter again"))
+  #expect(sentence.contains("was told not to allow"))
+  #expect(sentence.contains("Click Try again"))
   #expect(!sentence.contains("Could not"))
   #expect(FilterSaveFailure.other(description: "x").sentence == "Could not enable the filter: x")
 }

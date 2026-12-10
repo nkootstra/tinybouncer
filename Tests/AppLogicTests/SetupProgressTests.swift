@@ -67,6 +67,22 @@ func eachStateShowsItsSteps(progress: Progress, expected: String) {
   #expect(progress.steps[2].detail == nil)
 }
 
+/// Before the first save the list says macOS will ask; after a refusal it says what was answered
+/// and offers Try again.
+@Test func theAllowStepSaysWhatMacOSAsksAndWhatWasAnswered() {
+  let before = Progress(extensionState: .requested, filter: .notInstalled)
+  #expect(before.steps[1].detail == Progress.allowSentence)
+  #expect(!before.offersTryAgain)
+  let current = Progress(extensionState: enabled, filter: .notInstalled, save: .saving)
+  #expect(current.steps[1].detail == Progress.allowSentence)
+  #expect(!current.offersTryAgain)
+  let denied = Progress(extensionState: enabled, filter: .notInstalled, save: .denied)
+  #expect(denied.steps[1].detail?.contains("was told not to allow") == true)
+  #expect(denied.offersTryAgain)
+  let saved = Progress(extensionState: enabled, filter: .on)
+  #expect(saved.steps[1].detail == nil)
+}
+
 @Test func waitingForApprovalSaysWhereTheSwitchIs() {
   let progress = Progress(extensionState: .awaitingApproval)
   #expect(progress.awaitsApproval)

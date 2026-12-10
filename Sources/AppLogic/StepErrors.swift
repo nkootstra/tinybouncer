@@ -76,12 +76,13 @@ public enum FilterSaveFailure: Equatable, Sendable {
   }
 
   /// The sentence the app shows. A refused permission is guidance, not a failure: it is what the
-  /// person sees when macOS has not been allowed to let the app filter network content.
+  /// person sees after answering macOS that the app may not filter network content, and the app
+  /// shows a Try again button beside it.
   public var sentence: String {
     switch self {
     case .permissionDenied:
-      "macOS has not allowed Tiny Bouncer to filter network content yet. If macOS asks whether"
-        + " Tiny Bouncer may filter network content, click Allow, then click Install filter again."
+      "macOS was told not to allow Tiny Bouncer to filter network content. Click Try again to"
+        + " save the filter once more; if macOS asks again, click Allow."
     case .other(let description):
       StatusText.capped("Could not enable the filter: \(description)")
     }
