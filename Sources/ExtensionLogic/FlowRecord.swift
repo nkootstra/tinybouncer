@@ -2,7 +2,8 @@ import Foundation
 import Identity
 
 /// What the system extension keeps about one new flow: enough to answer whether the identity
-/// lookup works, how long it takes and which flows come without a hostname, and nothing more.
+/// lookup works, how long it takes, which flows come without a hostname and what the rules
+/// decided, and nothing more.
 ///
 /// It never holds the hostname, the remote address, a path, arguments, environment or payload
 /// bytes: records are shown in the app and kept in memory for as long as the extension runs.
