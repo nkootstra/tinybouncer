@@ -110,29 +110,36 @@ func theCountIsWordedOnTheTabAndTheDock(
 private let enabled = SetupProgress.Extension.enabled(version: "1")
 private let counting = SetupProgress.Confirmation.counting(secondsLeft: 9)
 
+private let complete = SetupProgress(extensionState: enabled, filter: .on)
+
 /// The window opens on Proposals only when some wait and setup is complete, and decides once.
 @Test(arguments: [
-  (1, SetupProgress(extensionState: enabled, filter: .on), WindowTab.proposals),
+  (1, complete, WindowTab.proposals),
   (1, SetupProgress(extensionState: enabled, filter: .on, confirmation: .kept), .proposals),
-  (0, SetupProgress(extensionState: enabled, filter: .on), nil),
+  (0, complete, nil),
   (1, SetupProgress(extensionState: enabled, filter: .notInstalled), nil),
   (1, SetupProgress(extensionState: enabled, filter: .on, confirmation: counting), nil),
-  (1, SetupProgress(), nil),
 ])
 func theWindowOpensOnProposalsWhenSetupIsDone(
   waitingCount: Int, progress: SetupProgress, tab: WindowTab?
 ) {
   var opening = WindowOpening()
-  #expect(opening.read(waiting: waitingCount, setupComplete: progress.isComplete) == tab)
-  #expect(opening.read(waiting: 5, setupComplete: true) == nil)
+  #expect(opening.read(waiting: waitingCount, setup: progress) == tab)
+  #expect(opening.read(waiting: 5, setup: complete) == nil)
   opening.reopened()
-  #expect(opening.read(waiting: 5, setupComplete: true) == .proposals)
+  #expect(opening.read(waiting: 5, setup: complete) == .proposals)
 }
 
-/// A read that failed decides nothing; the next one does.
-@Test func aFailedReadDecidesNothing() {
+/// Nothing is decided before the proposals were read or while setup is still being looked up, as
+/// at launch, when the extension often answers first; the first moment both are known decides.
+@Test(arguments: [
+  SetupProgress(), SetupProgress(filter: .on), SetupProgress(extensionState: enabled),
+])
+func nothingIsDecidedUntilBothAreKnown(unknown: SetupProgress) {
   var opening = WindowOpening()
-  #expect(opening.read(waiting: nil, setupComplete: true) == nil)
+  #expect(opening.read(waiting: nil, setup: complete) == nil)
+  #expect(opening.read(waiting: 2, setup: unknown) == nil)
   #expect(!opening.decided)
-  #expect(opening.read(waiting: 2, setupComplete: true) == .proposals)
+  #expect(opening.read(waiting: 2, setup: complete) == .proposals)
+  #expect(opening.decided)
 }
