@@ -195,22 +195,28 @@ A connection whose code was found looks like this (`lookup=cached` when an earli
 the same process answered it; those lines are at debug level, so use `--level debug` to see them):
 
 ```text
-verdict=allow proto=tcp dir=out port=443 hostname=yes code=apple/com.apple.Safari anchor=platform lookup=1.204ms steps=guest:0.410ms,validity:0.598ms,info:0.151ms,anchor:0.045ms pid=812 place=system exe=Safari host=<private> remote=<private>
+verdict=allow proto=tcp dir=out port=443 hostname=yes code=apple/com.apple.Safari anchor=platform lookup=1.204ms path=dynamic dynamic=guest:0.410ms,validity:0.598ms,info:0.151ms,anchor:0.045ms pid=812 place=system exe=Safari host=<private> remote=<private>
 ```
 
-`steps=` is the time each step of the lookup took: finding the process and opening its executable
-(`guest`), checking its signature (`validity`), reading the signing information (`info`) and the
+The lookup first reads the signature the kernel loaded with the code (`dynamic`), which needs no
+read of the executable's file, and falls back to the signature in the file (`disk`) when that
+cannot answer. `path=` names the one that gave the answer, and each one tried lists the time each
+of its steps took: finding the process (`guest`; on the `disk` path this opens the executable),
+checking its signature (`validity`), reading the signing information (`info`) and the
 requirements that decide the anchor (`anchor`). `place=` is the kind of folder the executable is
 in (such as `system`, `applications`, `bin`, `home`, `opt` or `usrLocal`) and `exe=` its file
 name.
 
-If the sandbox refuses the lookup, the first refusal is logged as an error and each connection
-shows the status code signing returned, 100001 being `EPERM`, the step that returned it and the
-executable's whole path as private:
+After a fallback, `fallbackStep=` and `fallbackStatus=` give the step and the status that caused
+it; -67065 (`errSecCSNoSuchCode`) at `validity` usually means the sandbox refused the system's
+code-signing helper, and `fallbackStatus=none` at `guest` that the system read the file instead
+of the kernel's copy. If the sandbox refuses the lookup, the first refusal is logged as an error
+and each connection shows the status code signing returned, 100001 being `EPERM`, the step that
+returned it and the executable's whole path as private (`file=`):
 
 ```text
-Identity lookup failed: lookupFailed(100001) steps=guest:1.210ms step=guest status=100001 pid=4242 place=home exe=tool; later ones are logged at info level
-verdict=allow proto=tcp dir=out port=443 hostname=yes identity=lookupFailed(100001) lookup=1.310ms steps=guest:1.210ms step=guest status=100001 pid=4242 place=home exe=tool host=<private> remote=<private> path=<private>
+Identity lookup failed: lookupFailed(100001) path=disk dynamic=guest:0.310ms,validity:0.902ms fallbackStep=validity fallbackStatus=-67065 disk=guest:1.210ms step=guest status=100001 pid=4242 place=home exe=tool; later ones are logged at info level
+verdict=allow proto=tcp dir=out port=443 hostname=yes identity=lookupFailed(100001) lookup=2.520ms path=disk dynamic=guest:0.310ms,validity:0.902ms fallbackStep=validity fallbackStatus=-67065 disk=guest:1.210ms step=guest status=100001 pid=4242 place=home exe=tool host=<private> remote=<private> file=<private>
 ```
 
 `pathError=` instead of `place=` means the path could not be read either, with its `errno`.
