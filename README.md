@@ -105,7 +105,9 @@ every pull request.
 | `make schema` | Regenerate the JSON Schemas in `Schemas/` after a change to the Control API or the rules file format |
 | `make hooks` | Install a pre-push hook that runs `make check` |
 
-The Makefile builds with half the CPU cores; override with `make check JOBS=4`.
+The Makefile builds with half the CPU cores; override with `make check JOBS=4`. A test run that
+takes longer than ten minutes is stopped and fails, with a `sample` of the stuck test process on
+macOS (kept in `.build/test-hang/`); override the limit in seconds with `TEST_TIME_LIMIT=1200`.
 
 ## Run the development build
 
