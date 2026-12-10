@@ -38,7 +38,7 @@ struct ContentView: View {
           Button("Open Login Items & Extensions") { controller.openApprovalSettings() }
         }
         Text("Filter: \(controller.filterState)")
-        if controller.filterState == "On" && controller.secondsLeft == nil {
+        if controller.filterState == "On" && !controller.awaitsConfirmation {
           Text("The filter stays on, also when this app is closed, until you click Remove filter.")
         }
         if let result = controller.lastResult {
