@@ -72,7 +72,9 @@ let package = Package(
     // links to read them; kept out of the Xcode targets so they build and are tested on Linux too.
     .target(
       name: "ExtensionLogic",
-      dependencies: ["ControlAPI", "Identity", "TinyBouncerCore", "UntrustedText"],
+      dependencies: [
+        "ControlAPI", "Identity", "TinyBouncerCore", "TinyBouncerService", "UntrustedText",
+      ],
       swiftSettings: settings
     ),
     // The container app's decisions, such as the countdown that removes an unconfirmed filter,

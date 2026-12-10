@@ -188,27 +188,3 @@ public enum PeerDoor {
     }
   }
 }
-
-/// Which Control API calls the extension's XPC endpoint answers for now: `getVersion` only, so a
-/// client can prove it reaches the extension before the policy is served from the store.
-public enum ControlEndpoint {
-  public static let servedCalls: Set<ControlCall> = [.getVersion]
-
-  /// The largest request this endpoint reads to find its call, the service's own cap
-  /// (`PolicyService.maximumRequestSize`); a larger one goes to the service, which refuses it.
-  public static let maximumRequestSize = 64 * 1024
-
-  /// The encoded response to send instead of handing `request` to the service, or nil to hand it
-  /// over: a request whose call is not in `servedCalls` is answered `unsupportedCall`. Anything
-  /// that does not decode goes to the service, which answers it as it answers every request.
-  public static func refusal(for request: Data) -> Data? {
-    guard request.count <= maximumRequestSize,
-      let envelope = try? JSONDecoder().decode(RequestEnvelope.self, from: request),
-      !servedCalls.contains(envelope.request.call)
-    else { return nil }
-    let refusal = ResponseEnvelope(.failure(.unsupportedCall(call: envelope.request.call.rawValue)))
-    // Never nil here: that would hand the call to the service. Empty data is an answer the
-    // client cannot read.
-    return (try? JSONEncoder().encode(refusal)) ?? Data()
-  }
-}
