@@ -12,5 +12,9 @@
 	<array>
 		<string>$(TINYBOUNCER_APP_GROUP)</string>
 	</array>
+	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
+	<array>
+		<string>com.apple.CodeSigningHelper</string>
+	</array>
 </dict>
 </plist>
