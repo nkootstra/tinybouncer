@@ -32,6 +32,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   let flows = RecentFlowsModel()
   let policy = PolicyModel()
   let router = WindowRouter()
+  private lazy var notifier = ProposalNotifier(router: router)
+  private var arrivals = ProposalArrivals()
+
+  func applicationWillFinishLaunching(_ notification: Notification) {
+    notifier.register()
+  }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     controller.launched()
@@ -46,7 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   /// Whenever the proposals as read change, by a read or after a decision: the number waiting
-  /// on the Dock icon.
+  /// on the Dock icon, and a notification for each new one while the window is not in front.
   private func watchBoard() {
     withObservationTracking {
       boardChanged(policy.board)
@@ -57,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   private func boardChanged(_ board: ProposalBoard?) {
     NSApp.dockTile.badgeLabel = ProposalGlance(board).badge
+    notifier.post(ProposalNotice.notices(for: arrivals.read(board)))
   }
 
   /// Closing the window leaves the app in the menu bar, watching for proposals. A countdown that
