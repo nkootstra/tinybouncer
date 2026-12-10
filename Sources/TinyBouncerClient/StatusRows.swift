@@ -18,6 +18,7 @@ extension FirewallStatus {
         },
       ],
       ["Mode", mode.shown(\.rawValue)],
+      ["Agent access", agentAccessText],
       ["Active profile", activeProfile ?? "none"],
       ["Extension", extensionHealth.shown(\.rawValue)],
     ]
@@ -25,6 +26,17 @@ extension FirewallStatus {
         ["API version", String(apiVersion)],
         ["Product version", productVersion],
       ]
+  }
+
+  /// Whether AI agents may use the MCP server; an older service that does not report it is never
+  /// shown as on. Off because the saved policy was not read says so.
+  private var agentAccessText: String {
+    switch agentAccess {
+    case nil: "not reported"
+    case .known(.off) where storeIssue != nil: "off: the saved policy was not read"
+    case .known(.off): "off: the MCP server is refused"
+    case let access?: access.shown(\.rawValue)
+    }
   }
 
   /// Why no saved rules apply, short enough for the table; the file is always left as it was.
