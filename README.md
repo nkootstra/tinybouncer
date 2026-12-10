@@ -256,8 +256,13 @@ would deny it; a mode can be tightened without a person's approval, so it does n
 connections yet), `filterOff` and `filterPaused`, `noPolicy` (no rules published yet),
 `storeUnavailable` (the policy service cannot read its store, logged once as an error),
 `notDecidable` (no direction, or a protocol other than TCP, UDP and ICMP) and `noIdentityInTime`
-(a rule names a program and the connection's program was not known in time). A program that could
-not be identified is matched only by rules for any program. The rules see the hostname the system
+(a rule names a program and the connection's program was not known in time). While enforcing, a
+connection from a program the extension has not looked up yet is held until the lookup answers
+when a rule names a program, for at most 250 milliseconds, and then allowed with
+`noIdentityInTime`; so is one whose lookup is dropped because 64 are waiting, or that would be the
+257th held. While shadowing nothing is held. A program that could not be identified is matched
+only by rules for any program, so a rule that names a program, deny or allow, does not apply to
+it. The rules see the hostname the system
 gives and the addresses; no packet is read, so a connection opened by address is matched by its
 address only. A shadow line looks like this:
 
