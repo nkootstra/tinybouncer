@@ -55,11 +55,11 @@ private let scenarios: [(pending: Bool, removing: Bool, [FlowEvent], [InstallFlo
   // A second click while the first request waits asks nothing new.
   (false, false, [.click, .needsApproval, .click, .finished], [.activate, .saveFilter]),
   // Quit while waiting for approval; the next launch asks again and saves once approved.
-  (true, false, [.foundAwaiting, .finished], [.activate, .saveFilter]),
+  (true, false, [.foundAwaiting, .finished], [.activate, .saveFilterIfNone]),
   // Waiting for approval from a run that saved nothing about it.
-  (false, false, [.foundAwaiting, .finished], [.activate, .saveFilter]),
+  (false, false, [.foundAwaiting, .finished], [.activate, .saveFilterIfNone]),
   // Approved while the app was closed, quit before the save: asked again, saved once.
-  (true, false, [.foundNotAwaiting, .finished], [.activate, .saveFilter]),
+  (true, false, [.foundNotAwaiting, .finished], [.activate, .saveFilterIfNone]),
   // Nothing started: a launch asks for nothing.
   (false, false, [.foundNotAwaiting, .becameEnabled, .finished], []),
   // The last run's filter was not kept: its install is over.
@@ -70,9 +70,12 @@ private let scenarios: [(pending: Bool, removing: Bool, [FlowEvent], [InstallFlo
   (false, false, [.click, .needsApproval, .becameEnabled, .finished], [.activate, .saveFilter]),
   // Approved with no request in flight: asked again.
   (false, false, [.click, .failed, .click, .needsApproval], [.activate, .activate]),
-  // Completes after a restart: nothing saved now, the next launch finishes it.
+  // Completes after a restart: nothing saved now, the next launch finishes it, leaving a filter
+  // that exists (an upgrade of a kept one) alone.
   (false, false, [.click, .finishedAfterRestart], [.activate]),
-  (true, false, [.foundNotAwaiting, .finished], [.activate, .saveFilter]),
+  (true, false, [.foundNotAwaiting, .finished], [.activate, .saveFilterIfNone]),
+  // A click, then an approval found later in the same run: the click's save stays unconditional.
+  (false, false, [.click, .foundAwaiting, .finished], [.activate, .saveFilter]),
   // A failed request ends the install.
   (false, false, [.click, .failed, .becameEnabled, .foundNotAwaiting], [.activate]),
   // The look-up after a failure still finds the approval waiting: no new request by itself.
@@ -117,6 +120,9 @@ func withoutAClickNothingRepeatsWithoutANewApproval(pending: Bool) {
       if event == .foundAwaiting { mayStillSave = true }
       switch flow.apply(event) {
       case .saveFilter:
+        // Only a click may save over an existing filter.
+        Issue.record("an unconditional save without a click: \(events)")
+      case .saveFilterIfNone:
         #expect(mayStillSave, "\(events)")
         mayStillSave = false
       case .activate:

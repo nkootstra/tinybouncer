@@ -225,6 +225,8 @@ final class FilterController {
       submit(.activate)
     case .saveFilter:
       Task { await enableFilter() }
+    case .saveFilterIfNone:
+      Task { await enableFilter(unlessSaved: true) }
     case nil:
       break
     }
@@ -360,7 +362,9 @@ final class FilterController {
 
   // MARK: Filter configuration
 
-  private func enableFilter() async {
+  /// Saves and enables the filter. `unlessSaved`, for a save no click asked for, leaves a filter
+  /// configuration that exists, or one that cannot be read, as it is.
+  private func enableFilter(unlessSaved: Bool = false) async {
     guard !saving else {
       lastResult =
         "Still waiting for macOS to save the filter. If it asks whether Tiny Bouncer may filter"
@@ -368,6 +372,12 @@ final class FilterController {
       return
     }
     saving = true
+    if unlessSaved, await filterExists() != false {
+      saving = false
+      lastResult = "A filter was already installed; it was left as it is."
+      refreshFilterState()
+      return
+    }
     saveState = .saving
     // Taken before the save, so a network that was down already is not blamed on the filter.
     networkCheck = .baseline
@@ -459,6 +469,17 @@ final class FilterController {
         break
       }
       return
+    }
+  }
+
+  /// Whether a filter configuration exists, or nil when it cannot be read.
+  private func filterExists() async -> Bool? {
+    let manager = NEFilterManager.shared()
+    do {
+      try await manager.loadFromPreferences()
+      return manager.providerConfiguration != nil
+    } catch {
+      return nil
     }
   }
 

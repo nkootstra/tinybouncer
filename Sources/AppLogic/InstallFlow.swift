@@ -14,6 +14,9 @@
 ///   up, and also clears `installPending`, so a quit while macOS asks whether the app may filter
 ///   network content does not save again at the next launch. Removing the filter or the
 ///   extension takes the permit back. No sequence of events without a click saves more than once.
+/// - A save no click asked for in this run (`saveFilterIfNone`) leaves an existing filter alone, so
+///   finishing an upgrade at the next launch does not start the countdown on a filter that was
+///   kept.
 ///
 /// `installPending` is meant to be saved, so an install that was started and not finished goes
 /// on at the next launch (`init(installPendingFromLastRun:removingUnconfirmedFilter:)`).
@@ -23,12 +26,16 @@ public struct InstallFlow: Equatable, Sendable {
     case activate
     /// Save and enable the filter configuration.
     case saveFilter
+    /// The same, unless a filter configuration exists already: an automatic save.
+    case saveFilterIfNone
   }
 
   /// An install was started and the filter has not been saved since.
   public private(set) var installPending: Bool
   /// Whether the next finished activation may save the filter.
   public private(set) var mayAutoSave: Bool
+  /// Whether the permit came from a click in this run.
+  public private(set) var permitClicked = false
   public private(set) var activationInFlight = false
   /// Whether automatic activation requests are off until a click or the next launch.
   public private(set) var latched = false
@@ -60,6 +67,7 @@ public struct InstallFlow: Equatable, Sendable {
     installPending = true
     saveDenied = false
     mayAutoSave = true
+    permitClicked = true
     return requestActivation()
   }
 
@@ -99,7 +107,8 @@ public struct InstallFlow: Equatable, Sendable {
     guard active, mayAutoSave else { return nil }
     mayAutoSave = false
     installPending = false
-    return .saveFilter
+    defer { permitClicked = false }
+    return permitClicked ? .saveFilter : .saveFilterIfNone
   }
 
   /// The activation request failed; the person decides whether to try again.
@@ -113,6 +122,7 @@ public struct InstallFlow: Equatable, Sendable {
   public mutating func abandon() {
     installPending = false
     mayAutoSave = false
+    permitClicked = false
     saveDenied = false
   }
 
