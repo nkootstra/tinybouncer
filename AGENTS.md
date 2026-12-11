@@ -159,7 +159,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `ControlSession.setAgentAccess`): `PersonCheck.swift` → `AgentAccessTests.swift`
 - The app's Status tab: filter, mode, a degraded service and a damaged audit log in plain words
   (`StatusSummary`): `AppLogic` → `StatusSummaryTests.swift`; its read-only Rules tab
-  (`RuleColumns`) → `RuleColumnsTests.swift`
+  (`RuleColumns`) → `RuleColumnsTests.swift`; the built-in rules under it with an On/Off switch,
+  not counted as the person's own (`RuleList`, `BuiltInRow`, `PersonChange.switchBuiltIn`):
+  `BuiltInRows.swift` → `BuiltInRowTests.swift`
 - Waiting proposals in short, how long what they allow lasts (`TimeLimit`), the Dock badge, the
   tab the window opens on (`ProposalGlance`, `WindowOpening`), reading while the app runs
   (`PollingSchedule`), the menu-bar item's state (`MenuBarStatus`), notifications of new ones

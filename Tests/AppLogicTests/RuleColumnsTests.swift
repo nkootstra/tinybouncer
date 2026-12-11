@@ -9,7 +9,7 @@ import TinyBouncerService
 /// The demo's rules as the Rules tab lists them, read in one call.
 @Test func theRulesAreListedInPlainWords() async throws {
   let session = ControlSession { _ in appClient() }
-  let rows = try await session.ruleRows().get()
+  let rows = try await session.ruleList().get().yours
   #expect(rows.map(\.id) == PolicyState.demo.rules.map(\.id))
   let browser = rows[0]
   #expect(browser.action == "Allow")
