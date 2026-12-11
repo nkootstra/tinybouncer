@@ -92,6 +92,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `TinyBouncerCoreTests/SnapshotTests.swift`, `OrderIndependenceTests.swift`
 - Roles and each call's minimum role: `ControlAPI/CallerRole.swift`, `ControlRequest.swift` →
   `ControlAPITests/CallerRoleTests.swift`
+- Connection alerts on the wire (`listAlerts`, `answerAlert`, `admin` only, never an MCP tool):
+  `ControlAPI/ConnectionAlert.swift` → `RequestCodingTests`, `SchemaTests`, `WriteToolTests`
 - Wire format, API version, error codes, `Open<Known>`: `ControlAPI` →
   `ControlAPITests/RequestCodingTests.swift`, `EnvelopeTests.swift`
 - Compatibility policy: `docs/compatibility.md`, which names its tests →
@@ -210,8 +212,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   widening needing a person: with `AgentNarrowAllow` on, an agent's narrow allow
   (`isNarrowAllow`) is made at once and audited with reason `narrowAgentAllow`.
 - While agent access is off, every MCP call gets `agentAccessOff`; only a person turns it on.
-- The MCP server has no tool that approves or rejects a proposal or switches agent access or agents' narrow allows; those
-  are a person's decisions (`noToolApprovesOrRejectsAProposal`, `noToolTurnsAgentAccessOn`).
+- The MCP server has no tool that approves or rejects a proposal, switches agent access or agents'
+  narrow allows, or lists or answers an alert; those are a person's decisions
+  (`noToolApprovesOrRejectsAProposal`, `noToolTurnsAgentAccessOn`, `noToolListsOrAnswersAnAlert`).
 - Requests are strict, answers tolerant; rule definitions and rules files are strict both ways.
   Closed types read optional keys with `decodeUnlessAbsent`, never `decodeIfPresent`.
 - Attacker-controlled text (hostnames, paths, notes, claimed names) is escaped with `TerminalText`

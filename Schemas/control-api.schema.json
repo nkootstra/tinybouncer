@@ -16,6 +16,149 @@
       ],
       "type": "string"
     },
+    "AlertChoice": {
+      "additionalProperties": false,
+      "description": "A person's answer to an alert as a choice, never a rule: the service builds the rule from the alert's own facts.",
+      "properties": {
+        "duration": {
+          "$ref": "#/$defs/AlertDuration"
+        },
+        "port": {
+          "$ref": "#/$defs/AlertPort"
+        },
+        "server": {
+          "$ref": "#/$defs/AlertServer"
+        },
+        "verdict": {
+          "$ref": "#/$defs/AlertVerdict"
+        }
+      },
+      "required": [
+        "verdict",
+        "server",
+        "port",
+        "duration"
+      ],
+      "type": "object"
+    },
+    "AlertDuration": {
+      "description": "How long the answer lasts: once makes no rule; hours, until the program quits, until the person logs out, or always make one.",
+      "oneOf": [
+        {
+          "enum": [
+            "once",
+            "untilQuit",
+            "untilLogout",
+            "always"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "hours": {
+              "maximum": 720,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "hours"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "AlertKind": {
+      "description": "single: one program, place, port and protocol. summary: a program that reached more places than it may ask about one by one.",
+      "enum": [
+        "single",
+        "summary"
+      ],
+      "type": "string"
+    },
+    "AlertOutcome": {
+      "description": "What answering an alert did: the verdict the held flows get, and the rule made, if any. outrankedBy names the rule that decides the connection now when another outranks the new one.",
+      "properties": {
+        "alertID": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "auditID": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "outrankedBy": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "rule": {
+          "$ref": "#/$defs/Rule"
+        },
+        "verdict": {
+          "$ref": "#/$defs/AlertVerdict"
+        }
+      },
+      "required": [
+        "alertID",
+        "verdict",
+        "auditID"
+      ],
+      "type": "object"
+    },
+    "AlertPort": {
+      "description": "The alert's port, or any port.",
+      "enum": [
+        "thisPort",
+        "anyPort"
+      ],
+      "type": "string"
+    },
+    "AlertServer": {
+      "description": "How much of the far end the answer covers: the host, the name's registrable domain and its subdomains, or any server.",
+      "enum": [
+        "thisHost",
+        "wholeDomain",
+        "anyServer"
+      ],
+      "type": "string"
+    },
+    "AlertStatus": {
+      "description": "open: flows wait for the answer. missed: nobody answered in time and the flows were let through.",
+      "enum": [
+        "open",
+        "missed"
+      ],
+      "type": "string"
+    },
+    "AlertVerdict": {
+      "description": "Whether the connection is let through.",
+      "enum": [
+        "allow",
+        "deny"
+      ],
+      "type": "string"
+    },
+    "AnsweredAlert": {
+      "description": "An answered alert as the audit log keeps it. presenceChecked is what the client claimed: the service records it and never checks it.",
+      "properties": {
+        "alert": {
+          "$ref": "#/$defs/ConnectionAlert"
+        },
+        "choice": {
+          "$ref": "#/$defs/AlertChoice"
+        },
+        "presenceChecked": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "alert",
+        "choice",
+        "presenceChecked"
+      ],
+      "type": "object"
+    },
     "AuditAction": {
       "description": "What a recorded write was.",
       "enum": [
@@ -31,7 +174,8 @@
         "expireProposal",
         "importRules",
         "setAgentAccess",
-        "setAgentNarrowAllow"
+        "setAgentNarrowAllow",
+        "answerAlert"
       ],
       "type": "string"
     },
@@ -74,7 +218,7 @@
       "type": "object"
     },
     "AuditEntry": {
-      "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed, the mode before and after where the mode changed, or the filter state before and after where a pause began or ended, agent access before and after where it was turned on or off; for an import, how many rules it added and how many entries it skipped.",
+      "description": "One write the service recorded: who did what and what came of it, with the rule before and after where a rule changed, the mode before and after where the mode changed, or the filter state before and after where a pause began or ended, agent access before and after where it was turned on or off; for an import, how many rules it added and how many entries it skipped; for an answered alert, the alert and the choice.",
       "properties": {
         "action": {
           "anyOf": [
@@ -132,6 +276,9 @@
               "type": "string"
             }
           ]
+        },
+        "answered": {
+          "$ref": "#/$defs/AnsweredAlert"
         },
         "at": {
           "format": "date-time",
@@ -314,7 +461,9 @@
         "exportRules",
         "importRules",
         "setAgentAccess",
-        "setAgentNarrowAllow"
+        "setAgentNarrowAllow",
+        "listAlerts",
+        "answerAlert"
       ],
       "type": "string"
     },
@@ -568,6 +717,93 @@
       "required": [
         "name",
         "version"
+      ],
+      "type": "object"
+    },
+    "ConnectionAlert": {
+      "description": "A connection nobody has a rule for, which the extension holds flows for until a person answers. The text in it comes from the program that asked: escape it before showing it.",
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "codeID": {
+          "type": "string"
+        },
+        "direction": {
+          "$ref": "#/$defs/Direction"
+        },
+        "hostname": {
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "issues": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AlertKind"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "missedFlows": {
+          "type": "integer"
+        },
+        "openedAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "owner": {
+          "$ref": "#/$defs/ProcessOwner"
+        },
+        "path": {
+          "type": "string"
+        },
+        "places": {
+          "type": "integer"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "protocol": {
+          "$ref": "#/$defs/NetworkProtocol"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AlertStatus"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "waiting": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "status",
+        "openedAt",
+        "protocol",
+        "direction",
+        "owner",
+        "places",
+        "waiting",
+        "missedFlows"
       ],
       "type": "object"
     },
@@ -1830,6 +2066,42 @@
             "agentNarrowAllow"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "call": {
+              "const": "listAlerts"
+            }
+          },
+          "required": [
+            "call"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "answer": {
+              "$ref": "#/$defs/AlertChoice"
+            },
+            "call": {
+              "const": "answerAlert"
+            },
+            "id": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "presenceChecked": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "call",
+            "id",
+            "answer"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1997,6 +2269,31 @@
           },
           "required": [
             "export"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "alerts": {
+              "items": {
+                "$ref": "#/$defs/ConnectionAlert"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "alerts"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "answered": {
+              "$ref": "#/$defs/AlertOutcome"
+            }
+          },
+          "required": [
+            "answered"
           ],
           "type": "object"
         },
