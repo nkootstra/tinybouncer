@@ -168,6 +168,7 @@ let package = Package(
       name: "TinyBouncerCLITests",
       dependencies: [
         "TinyBouncerCLI", "TinyBouncerClient", "FakeExtension", "ControlAPI", "TinyBouncerCore",
+        "TinyBouncerService",
       ],
       swiftSettings: settings
     ),
