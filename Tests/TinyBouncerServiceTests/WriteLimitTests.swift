@@ -81,27 +81,54 @@ private func auditEntries(of service: ServiceUnderTest) async throws -> [AuditEn
   #expect(!isRateLimited(try await service.send(.addRule(deny(500)), as: agent)))
 }
 
-/// The limit is per caller as the host identified it: another session, another name or another
-/// kind has a count of its own, and a different claim from the same connection does not. People
-/// (`editor` and `admin`) are never limited. Checked by hand to fail when the key leaves out the
-/// session, or takes in the claim.
-@Test func theLimitIsPerVerifiedCallerAndSparesPeople() async throws {
-  let service = ServiceUnderTest()
-  _ = try await write(30, as: agent, to: service)
-  let claimed = try await service.send(
-    .addRule(deny(100)), as: agent, claiming: ClaimedClient(name: "another-agent", version: "1"))
-  #expect(isRateLimited(claimed))
-  let others = [
-    Caller(role: .agent, name: "example-agent", session: TestIDs.id(2002)),
-    Caller(role: .agent, name: "other-agent", session: agent.identity.session),
+/// The limit is per kind of caller as the host identified it, not per connection: a new session
+/// of the same kind, name and user shares the budget (a command run in a loop is one caller), while
+/// another name, kind, user or role has its own, and a different claim from the same caller does
+/// not. People (`editor` and `admin`) are never limited. Checked by hand to fail when the key
+/// takes in the session, leaves out the user, or takes in the claim.
+@Test func theLimitIsPerKindOfCallerAndSparesPeople() async throws {
+  let alice = CallerIdentity.User(id: 501, name: "example-user")
+  let bob = CallerIdentity.User(id: 502, name: "other-user")
+  func caller(
+    _ kind: CallerIdentity.Kind, _ name: String, _ session: Int, user: CallerIdentity.User?,
+    role: CallerRole = .agent
+  ) -> Caller {
     Caller(
-      role: .agent,
-      identity: CallerIdentity(kind: .mcp, name: "example-agent", session: agent.identity.session)),
-    Caller(role: .operator, name: "operator", session: TestIDs.id(2003)),
-  ]
-  for (index, other) in others.enumerated() {
-    #expect(!isRateLimited(try await service.send(.addRule(deny(200 + index)), as: other)))
+      role: role,
+      identity: CallerIdentity(kind: kind, name: name, session: TestIDs.id(session), user: user))
   }
+  let base = caller(.mcp, "tinybouncer-mcp", 2101, user: alice)
+  // (who, shares the budget with `base`)
+  let table: [(Caller, Bool)] = [
+    (caller(.mcp, "tinybouncer-mcp", 2102, user: alice), true),
+    (caller(.mcp, "tinybouncer-mcp", 2103, user: alice), true),
+    (caller(.mcp, "tinybouncer-mcp", 2104, user: bob), false),
+    (caller(.mcp, "tinybouncer-mcp", 2105, user: nil), false),
+    (caller(.mcp, "other-mcp", 2106, user: alice), false),
+    (caller(.cli, "tinybouncer-mcp", 2107, user: alice), false),
+    (caller(.mcp, "tinybouncer-mcp", 2108, user: alice, role: .operator), false),
+  ]
+  for (other, shares) in table {
+    let service = ServiceUnderTest()
+    _ = try await write(30, as: base, to: service)
+    let result = try await service.send(.addRule(deny(100)), as: other)
+    #expect(isRateLimited(result) == shares, "\(other.identity)")
+  }
+  // A new session of one kind keeps the count: thirty writes spread over thirty connections.
+  let service = ServiceUnderTest()
+  for session in 0..<30 {
+    let each = caller(.cli, "tinybouncer", 3000 + session, user: alice)
+    #expect(!isRateLimited(try await service.send(.addRule(deny(session)), as: each)))
+  }
+  let next = caller(.cli, "tinybouncer", 3999, user: alice)
+  #expect(isRateLimited(try await service.send(.addRule(deny(500)), as: next)))
+  // And a claim does not change who it is.
+  let claimed = try await service.send(
+    .addRule(deny(501)), as: next, claiming: ClaimedClient(name: "another-agent", version: "1"))
+  #expect(isRateLimited(claimed))
+  // The window slides for the shared budget as before.
+  service.clock.advance(by: 60)
+  #expect(!isRateLimited(try await service.send(.addRule(deny(502)), as: next)))
   for role in [CallerRole.editor, .admin] {
     let person = Caller(role: role, name: "person", session: TestIDs.id(2004))
     let results = try await write(100, from: 300, as: person, to: service)
