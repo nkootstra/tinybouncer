@@ -1,7 +1,7 @@
 /// How long and how many flows the filter holds while their code's identity is looked up.
 public enum FlowPause {
   /// The longest a flow is held. A lookup takes 1 to 80 ms and they run one at a time, so this
-  /// covers a few slow ones in a row; past it the flow is allowed without asking the rules. The
+  /// covers a few slow ones in a row; past it the flow is decided as an unidentified program. The
   /// system drops a UDP flow held for 10 seconds, far beyond it, and holds TCP indefinitely.
   public static let timeout: Duration = .milliseconds(250)
   /// The most flows held at once; a flow beyond it is not held.

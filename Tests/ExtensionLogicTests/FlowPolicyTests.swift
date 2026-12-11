@@ -83,11 +83,12 @@ private let outgoing = FlowFacts(
   remoteHost: "192.0.2.7", remotePort: 443, localPort: 50_000, effectiveUserID: 501)
 
 private func policy(
-  _ rules: [Rule], mode: OperationMode = .silentAllow, storeUnavailable: Bool = false
+  _ rules: [Rule], mode: OperationMode = .silentAllow, filter: FilterState = .running,
+  storeUnavailable: Bool = false
 ) -> FlowPolicy {
   FlowPolicy(
     snapshot: PolicySnapshot(
-      rules: rules, activeProfile: nil, mode: mode, filter: .running, generation: 3),
+      rules: rules, activeProfile: nil, mode: mode, filter: filter, generation: 3),
     storeUnavailable: storeUnavailable)
 }
 
@@ -229,50 +230,101 @@ func aLookupGivesTheRulesWhatItCanVouchFor(resolution: Resolution, expected: Pro
   #expect(ProcessIdentity.needsExecutablePath(resolution) == (resolution == .failed(.unsigned)))
 }
 
-/// Without the program, the rules decide alone when none names a program; when one does, the
-/// flow is allowed for the reason given, so a broad deny cannot drop a program a rule allows.
-@Test func withoutTheProgramOnlyRulesThatNameNoneDecide() {
+/// What the rules decide for a flow whose program could not be identified (the lookup failed or
+/// came too late), by the rules in force and the stage: the rules that name no process apply to
+/// it, the ones that name a process do not match it, and nothing but a deny drops it.
+struct UnidentifiedRow: Sendable, CustomTestStringConvertible {
+  let testDescription: String
+  let rules: [Rule]
+  let mode: OperationMode
+  let stage: EnforcementStage
+  let reason: PolicyReason
+  let verdict: Evaluation.Verdict
+  let drops: Bool
+}
+
+private let byBrowser = ProcessMatch.codeID(browser.codeID!)
+
+private let unidentifiedTable: [UnidentifiedRow] = [
+  UnidentifiedRow(
+    testDescription: "a deny for every program drops while enforcing",
+    rules: [denyRule()], mode: .alert, stage: .enforce, reason: .denyRule, verdict: .deny,
+    drops: true),
+  UnidentifiedRow(
+    testDescription: "a deny for every program is only logged while shadowing",
+    rules: [denyRule()], mode: .alert, stage: .shadow, reason: .denyRule, verdict: .deny,
+    drops: false),
+  UnidentifiedRow(
+    testDescription: "a deny naming a process does not match",
+    rules: [denyRule(process: byBrowser)], mode: .alert, stage: .enforce, reason: .ask,
+    verdict: .ask, drops: false),
+  UnidentifiedRow(
+    testDescription: "a deny naming a process leaves the deny for every program to decide",
+    rules: [denyRule(process: byBrowser), denyRule()], mode: .alert, stage: .enforce,
+    reason: .denyRule, verdict: .deny, drops: true),
+  UnidentifiedRow(
+    testDescription: "no rule in alert is allowed and logged as ask",
+    rules: [], mode: .alert, stage: .enforce, reason: .ask, verdict: .ask, drops: false),
+  UnidentifiedRow(
+    testDescription: "no rule in silent allow is allowed",
+    rules: [], mode: .silentAllow, stage: .enforce, reason: .modeAllow, verdict: .allow,
+    drops: false),
+  UnidentifiedRow(
+    testDescription: "no rule in silent deny is not dropped",
+    rules: [], mode: .silentDeny, stage: .enforce, reason: .modeDeny, verdict: .deny,
+    drops: false),
+]
+
+@Test(arguments: unidentifiedTable)
+func anUnidentifiedProgramIsDecidedByTheRules(row: UnidentifiedRow) {
+  let held = policy(row.rules, mode: row.mode)
+  // A lookup that failed or came too late leaves no process; one that found an issue names none.
+  for process in [nil, ProcessIdentity.unidentified] {
+    let outcome = PolicyOutcome.decide(
+      outgoing, by: process, policy: held, stage: row.stage, at: now)
+    #expect(outcome.reason == row.reason)
+    #expect(outcome.verdict == row.verdict)
+    #expect(outcome.drops == row.drops)
+  }
+}
+
+/// Real errors still allow without asking the rules, whatever they say.
+@Test func withoutAnAnswerOrWithAnErrorTheFlowIsStillAllowed() {
   let byHost = policy([denyRule()])
-  let byProcess = policy([denyRule(), denyRule(process: .codeID(browser.codeID!))])
-  let decided = PolicyOutcome.decide(
-    outgoing, by: nil, missing: .lookupFailed, policy: byHost, stage: .enforce, at: now)
-  #expect(decided.drops && decided.reason == .denyRule)
+  let byProcess = policy([denyRule(), denyRule(process: byBrowser)])
+  #expect(
+    PolicyOutcome.decide(outgoing, by: nil, policy: nil, stage: .enforce, at: now)
+      == .allowed(.noPolicy, stage: .enforce))
   #expect(
     PolicyOutcome.decide(
-      outgoing, by: nil, missing: .lookupFailed, policy: byProcess, stage: .enforce, at: now)
-      == .allowed(.lookupFailed, stage: .enforce))
+      outgoing, by: nil, policy: policy([denyRule()], storeUnavailable: true), stage: .enforce,
+      at: now) == .allowed(.storeUnavailable, stage: .enforce))
   #expect(
     PolicyOutcome.decide(
-      outgoing, by: .unidentified, missing: .lookupFailed, policy: byProcess, stage: .enforce,
-      at: now
-    ).drops)
+      outgoing, by: nil, policy: policy([denyRule()], filter: .off), stage: .enforce, at: now
+    ).reason == .filterOff)
   #expect(
     PolicyOutcome.decide(
-      outgoing, by: nil, missing: .noIdentityInTime, policy: nil, stage: .shadow, at: now)
-      == .allowed(.noPolicy, stage: .shadow))
+      outgoing, by: nil, policy: policy([denyRule()], filter: .paused(until: now + 60)),
+      stage: .enforce, at: now
+    ).reason == .filterPaused)
+  // A flow never looked up, for want of room, is allowed unasked when a rule names a process.
+  #expect(
+    PolicyOutcome.decideUnlooked(outgoing, policy: byProcess, stage: .enforce, at: now)
+      == .allowed(.noIdentityInTime, stage: .enforce))
+  #expect(
+    PolicyOutcome.decideUnlooked(outgoing, policy: byHost, stage: .enforce, at: now).drops)
 }
 
 /// A flow is worth holding for its program only when a rule names one and the rules are asked.
 @Test func onlyARuleInForceThatNamesAProgramNeedsIt() {
   let byProcess = [denyRule(process: .codeID(browser.codeID!))]
-  func policy(_ rules: [Rule], filter: FilterState, storeUnavailable: Bool = false) -> FlowPolicy {
-    FlowPolicy(
-      snapshot: PolicySnapshot(
-        rules: rules, activeProfile: nil, mode: .alert, filter: filter, generation: 1),
-      storeUnavailable: storeUnavailable)
-  }
   #expect(policy(byProcess, filter: .running).needsProgram(at: now))
   #expect(!policy([denyRule()], filter: .running).needsProgram(at: now))
   #expect(!policy(byProcess, filter: .off).needsProgram(at: now))
   #expect(!policy(byProcess, filter: .paused(until: now + 60)).needsProgram(at: now))
   #expect(policy(byProcess, filter: .paused(until: now)).needsProgram(at: now))
   #expect(!policy(byProcess, filter: .running, storeUnavailable: true).needsProgram(at: now))
-  // Paused, the rules are not asked, so the missing program is no reason to allow.
-  #expect(
-    PolicyOutcome.decide(
-      outgoing, by: nil, missing: .noIdentityInTime,
-      policy: policy(byProcess, filter: .paused(until: now + 60)), stage: .enforce, at: now
-    ).reason == .filterPaused)
 }
 
 /// An Info.plist value by the name a test row gives it.
