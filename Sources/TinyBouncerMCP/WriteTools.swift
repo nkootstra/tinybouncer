@@ -26,6 +26,19 @@ extension ToolDefinition {
     says which of the two would happen.
     """
 
+  /// What an agent needs to know of the person's setting for narrow allows, which `get_status`
+  /// reports.
+  private static let narrowAllow = """
+    An allow rule is applied at once too, but only while the person has turned on narrow allows \
+    by agents (get_status shows whether, as agentNarrowAllow) and the rule is narrow: action \
+    allow, normal priority, process one program by code ID (not any, not a path), no via, owner \
+    me or system, direction outgoing, remote one exact host or one address (not any, not a \
+    domain, not a range), exactly one port, protocol tcp or udp, and a lifetime of until a time \
+    at most one hour from now, and no enabled deny or ask rule may cover that connection. The \
+    result then says Applied at once, as a narrow allow, and the person can see it in Tiny Bouncer and undo it. \
+    If narrow allows are off or the allow is not narrow, it is filed as a proposal as below.
+    """
+
   /// The parameters every write tool shares.
   private static let writeParameters = [
     "rationale": """
@@ -42,8 +55,8 @@ extension ToolDefinition {
   static let addRule = ToolDefinition(
     name: "add_rule", call: .addRule,
     description: """
-      Add a firewall rule. A deny rule can only take traffic away, so it is applied at once. Any \
-      other rule \(writeGate) Calls the Control API's addRule.
+      Add a firewall rule. A deny rule can only take traffic away, so it is applied at once. \
+      \(narrowAllow) Any other rule \(writeGate) Calls the Control API's addRule.
       """,
     annotations: .write(destructive: false),
     parameters: writeParameters.merging([
@@ -124,7 +137,9 @@ extension ToolDefinition {
       Change a rule by its id, at the revision you last read: set gives the fields to replace. \
       An update that changes exactly one thing, and that thing is disabling an allow rule, \
       enabling a deny rule or turning a rule into a deny rule, can only take traffic away, so it \
-      is applied at once. Any other update \(writeGate) Calls the Control API's updateRule.
+      is applied at once. Updating a rule you added yourself so that it is still a narrow allow, as \
+      add_rule describes, is applied at once too while the person allows narrow allows by agents. \
+      Any other update \(writeGate) Calls the Control API's updateRule.
       """,
     annotations: .write(destructive: true),
     parameters: writeParameters.merging([

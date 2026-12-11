@@ -1035,7 +1035,10 @@ Built-in rules cannot be removed or rewritten by anyone, and switching one needs
 that tries is refused, not given a proposal. While a person has turned on agents' narrow allows, an
 `add_rule` for a narrow allow (see the first section) is applied at once too. Anything else is filed as a proposal that a person approves or rejects in Tiny Bouncer; the tool returns it with status
 `proposed`, as a success rather than an error, and its text tells the agent to have the user
-review it rather than retry. Each takes a
+review it rather than retry. The exception is a narrow allow while a person has allowed them (see the first section): the
+result has status `applied`, its text starts "Applied at once, as a narrow allow", and the
+description of `add_rule` tells the agent the conditions; `get_status` shows the setting as
+`Narrow allows`. No tool turns the setting on or off. Each takes a
 `rationale`, shown to that person as the agent's own words, and `dryRun`, which says which of the
 two would happen without changing anything. There is no tool to approve or reject a proposal: that
 decision is the person's. For example, `add_rule` with an allow rule against `tinybouncer-demo`

@@ -166,6 +166,11 @@ enum ToolText {
       switch outcome.status {
       case .known(.applied):
         switch change {
+        case .add where outcome.isNarrowAllow:
+          "Applied at once, as a narrow allow: added rule \(rule). \(narrowAllowSentence(outcome))"
+        case .update where outcome.isNarrowAllow:
+          "Applied at once, as a narrow allow: updated rule \(rule), now at revision "
+            + "\(outcome.rule?.revision ?? 0). \(narrowAllowSentence(outcome))"
         case .add: "Applied: added rule \(rule). The change only takes traffic away."
         case .remove: "Applied: removed rule \(rule). The change only takes traffic away."
         case .update:
@@ -185,6 +190,9 @@ enum ToolText {
         "Filed as proposal \(outcome.proposal.map(\.id.uuidString) ?? "?") for a person to "
           + "approve in Tiny Bouncer; nothing has changed yet. This is a success, not an error: "
           + "tell the user to review the proposal, and do not retry or try another way."
+      case .known(.wouldApply) where outcome.effect == .known(.widening):
+        "Dry run, nothing changed: the change is widening, but it is a narrow allow that a person "
+          + "has allowed agents to make, so it would be applied at once."
       case .known(.wouldApply):
         "Dry run, nothing changed: the change is \(effect), so it would be applied at once."
       case .known(.wouldPropose):
@@ -309,5 +317,31 @@ enum ToolText {
     case .untilLogout: "until logout"
     case .until(let date): "until \(date.formatted(.iso8601))"
     }
+  }
+}
+
+extension ChangeOutcome {
+  /// Whether the rule an `applied` outcome carries is an enabled allow rule. Below `editor` the
+  /// gate makes nothing like it but a narrow allow a person has allowed: disabling an allow rule
+  /// leaves it disabled, and every other allow waits as a proposal.
+  fileprivate var isNarrowAllow: Bool {
+    guard let rule else { return false }
+    return rule.definition.action == .allow && rule.enabled
+  }
+}
+
+extension ToolText {
+  /// Which program may reach what, for how long, escaped, and who can undo it.
+  fileprivate static func narrowAllowSentence(_ outcome: ChangeOutcome) -> String {
+    guard let rule = outcome.rule else { return "" }
+    let until =
+      if case .until(let date) = rule.lifetime { "until \(date.formatted(.iso8601))" } else {
+        "for a limited time"
+      }
+    let what =
+      TerminalText.sanitized(
+        "\(process(of: rule.definition)) may reach \(remote(rule.definition.remote)) "
+          + "\(traffic(of: rule.definition)) \(until)", limit: 1000)
+    return what + ". The person can see it in Tiny Bouncer and undo it; nothing wider was allowed."
   }
 }
