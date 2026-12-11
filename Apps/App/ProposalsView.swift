@@ -118,6 +118,9 @@ private struct ProposalCardView: View {
           Text("Asked \(card.createdAt, format: .dateTime.day().month().hour().minute())")
             .foregroundStyle(.secondary)
         }
+        if let limit = card.timeLimit {
+          TimeLimitLabel(limit: limit)
+        }
         Text(
           "Expires \(card.expiresAt, format: .relative(presentation: .named)) if nobody decides."
         )

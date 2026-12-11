@@ -59,6 +59,12 @@ struct ProposalBriefView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
       Text(brief.title ?? brief.summary).font(.subheadline.weight(.semibold))
+      if let limit = brief.timeLimit {
+        TimeLimitLabel(limit: limit)
+      }
+      Text("Expires \(brief.expiresAt, format: .relative(presentation: .named)) if nobody decides.")
+        .font(.callout)
+        .foregroundStyle(.secondary)
       if !brief.fields.isEmpty {
         FieldGrid(fields: brief.fields)
       }
@@ -107,6 +113,26 @@ struct ProposalBriefView: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Proposal: \(brief.summary)")
+  }
+}
+
+/// How long what a proposal allows lasts, set apart so a time-limited allowance is recognised at
+/// a glance.
+struct TimeLimitLabel: View {
+  let limit: TimeLimit
+
+  var body: some View {
+    TimelineView(.everyMinute) { context in
+      Label {
+        Text(limit.words(now: context.date, calendar: .autoupdatingCurrent))
+          .font(.callout.weight(.semibold))
+      } icon: {
+        Image(systemName: "clock.badge.checkmark").foregroundStyle(.green)
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityLabel(
+        "Time-limited. \(limit.words(now: context.date, calendar: .autoupdatingCurrent))")
+    }
   }
 }
 
