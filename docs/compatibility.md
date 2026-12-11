@@ -139,6 +139,10 @@ A client reads an answer from a newer service as far as it can.
 - A status without `agentAccess` comes from a service that does not have the switch; the CLI
   shows it as `not reported`, never as on (`humanOutputForOtherForms` in `CLITests.swift`). The
   same holds for `agentNarrowAllow`: a status without it is not shown as on.
+- An audit entry's `reason` is left out except where the gate let an agent's change through on its
+  own: `narrowAgentAllow`, an allow made at once because a person turned on agents' narrow allows
+  (`aNarrowAllowIsMadeAtOnceAndAudited` in `NarrowAgentAllowTests.swift`). A client that does not
+  know a `reason` keeps it as unknown.
 - Call names in `getCapabilities` that the client does not know are skipped.
 - The answer to `listAudit` is `{"audit": […]}` and, when the service has something to say about
   that part of the log, `"auditPage": {…}` beside it: `nextBefore`, the entry id to send as

@@ -116,7 +116,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `FilterTests.swift`
 - Setting for agents' narrow allows (`AgentNarrowAllow`, off by default, only a person turns it on):
   `ControlAPI/AgentNarrowAllow.swift`, `PolicyService.swift` →
-  `TinyBouncerServiceTests/AgentNarrowAllowSettingTests.swift`
+  `TinyBouncerServiceTests/AgentNarrowAllowSettingTests.swift`; the gate's path for a narrow agent
+  allow, with its deny check: `PolicyGate.swift` → `NarrowAgentAllowTests.swift`
 - Explaining a verdict: `ControlAPI/Explanation.swift`, `PolicyService.explain` →
   `TinyBouncerServiceTests/ExplainVerdictTests.swift`
 - Write limit per caller below `editor`: `TinyBouncerService/WriteLimit.swift` →
@@ -198,7 +199,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   always runs as `agent` and never gets the CLI's role.
 - Every change to rules goes through the single write gate in `PolicyGate.swift`: `effect` counts
   a change as widening unless shown otherwise, and only an `AuthorizedChange` reaches
-  `PolicyState.apply`. Approving a proposal goes through the gate again.
+  `PolicyState.apply`. Approving a proposal goes through the gate again. The one exception to
+  widening needing a person: with `AgentNarrowAllow` on, an agent's narrow allow
+  (`isNarrowAllow`) is made at once and audited with reason `narrowAgentAllow`.
 - While agent access is off, every MCP call gets `agentAccessOff`; only a person turns it on.
 - The MCP server has no tool that approves or rejects a proposal or switches agent access; those
   are a person's decisions (`noToolApprovesOrRejectsAProposal`, `noToolTurnsAgentAccessOn`).

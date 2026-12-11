@@ -197,11 +197,13 @@ public struct PolicyState: Hashable, Sendable {
     filter = next.state.filter
     agentAccess = next.state.agentAccess
     agentNarrowAllow = next.state.agentNarrowAllow
-    let auditIDs = next.touched.map { change, touched in
+    let auditIDs = zip(changes, next.touched).map { authorized, made in
+      let (change, touched) = made
       var entry = AuditEntry(
         id: newID(), at: now, actor: actor,
         action: proposalID == nil ? change.auditAction : .approveProposal, result: .applied,
         proposalID: proposalID)
+      if proposalID == nil, let reason = authorized.reason { entry.reason = .known(reason) }
       switch touched {
       case .added(let rule):
         entry.ruleID = rule.id
