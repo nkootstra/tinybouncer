@@ -44,7 +44,8 @@ struct StatusView: View {
               }
             }
           }
-          AgentAccessSection(policy: policy, state: AgentAccessState(status))
+          AgentAccessSection(
+            policy: policy, state: AgentAccessState(status), narrowAllow: NarrowAllowState(status))
         }
       }
       .formStyle(.grouped)
@@ -100,10 +101,39 @@ struct AgentAccessToggle: View {
   }
 }
 
+/// The switch for narrow allows by agents, in the Status tab and the menu-bar item. Like agent
+/// access it shows what the service last reported, and turning it on asks for Touch ID or the
+/// password first.
+struct NarrowAllowToggle: View {
+  let policy: PolicyModel
+  let state: NarrowAllowState
+
+  var body: some View {
+    Toggle(
+      isOn: Binding(
+        get: { state.isOn },
+        set: { on in Task { await policy.setNarrowAllow(on: on) } })
+    ) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text("Agents may allow narrowly")
+        Text(state.sentence)
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .disabled(!state.canSwitch || policy.isSwitchingNarrowAllow)
+    .accessibilityHint(
+      state.isOn
+        ? "Turns it off at once." : "Asks for Touch ID or your password, then turns it on.")
+  }
+}
+
 /// The agent access switch with what came of its last use.
 private struct AgentAccessSection: View {
   let policy: PolicyModel
   let state: AgentAccessState
+  let narrowAllow: NarrowAllowState
 
   var body: some View {
     Section {
@@ -116,8 +146,17 @@ private struct AgentAccessSection: View {
         .font(.callout)
         .foregroundStyle(outcome.succeeded ? Color.secondary : Color.red)
       }
+      NarrowAllowToggle(policy: policy, state: narrowAllow)
+      if let outcome = policy.narrowAllowOutcome {
+        Label(
+          outcome.message,
+          systemImage: outcome.succeeded ? "checkmark.circle" : "exclamationmark.triangle"
+        )
+        .font(.callout)
+        .foregroundStyle(outcome.succeeded ? Color.secondary : Color.red)
+      }
     } footer: {
-      Text("Turning it on asks for Touch ID or your password first; turning it off does not.")
+      Text("Turning either on asks for Touch ID or your password first; turning it off does not.")
         .font(.footnote)
         .foregroundStyle(.secondary)
     }

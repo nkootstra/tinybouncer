@@ -87,8 +87,12 @@ struct MenuBarPopover: View {
         }
         Divider()
         AgentAccessToggle(policy: policy, state: AgentAccessState(status))
+        NarrowAllowToggle(policy: policy, state: NarrowAllowState(status))
         MCPConfigButton()
         if let outcome = policy.agentAccessOutcome {
+          DecisionLine(outcome: outcome)
+        }
+        if let outcome = policy.narrowAllowOutcome {
           DecisionLine(outcome: outcome)
         }
       }
