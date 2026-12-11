@@ -53,7 +53,8 @@ public actor PolicyService {
     let store = InMemoryPolicyStore(
       StoredPolicy(
         rules: state.rules, proposals: state.proposals, mode: state.mode, filter: state.filter,
-        agentAccess: state.agentAccess),
+        agentAccess: state.agentAccess,
+        builtInSwitches: state.builtIn.switches.isEmpty ? nil : state.builtIn.stored),
       audit: audit)
     var state = state
     state.adopt(store.load())
@@ -128,7 +129,7 @@ public actor PolicyService {
   ) -> PolicyPublication {
     PolicyPublication(
       snapshot: PolicySnapshot(
-        rules: state.rules, activeProfile: state.activeProfile, mode: state.mode,
+        rules: state.allRules, activeProfile: state.activeProfile, mode: state.mode,
         filter: state.filter, generation: generation),
       storeIssue: storeIssue)
   }
@@ -221,7 +222,8 @@ public actor PolicyService {
     }
     next.forgetAudit()
     let decidesDifferently =
-      next.rules != state.rules || next.mode != state.mode || next.filter != state.filter
+      next.rules != state.rules || next.builtIn != state.builtIn || next.mode != state.mode
+      || next.filter != state.filter
       || next.activeProfile != state.activeProfile
     state = next
     if decidesDifferently, let publish {
@@ -297,9 +299,9 @@ public actor PolicyService {
     case .getCapabilities:
       .success(.capabilities(ServiceCapabilities(calls: Set(ControlCall.allCases))))
     case .listRules(let query):
-      .success(.rules(state.rules.filter(query.passes).sorted(by: Self.listOrder)))
+      .success(.rules(state.allRules.filter(query.passes).sorted(by: Self.listOrder)))
     case .getRule(let id):
-      state.rules.first { $0.id == id }.map { .success(.rule($0)) } ?? .failure(.notFound)
+      state.rule(id: id).map { .success(.rule($0)) } ?? .failure(.notFound)
     case .addRule(let rule, let rationale, let dryRun):
       write(
         .addRule(rule), on: &state, notes: rule.notes, rationale: rationale, dryRun: dryRun,
@@ -372,12 +374,12 @@ public actor PolicyService {
   {
     if let problem = connection.problem { return .failure(.invalidRequest(reason: problem)) }
     let snapshot = PolicySnapshot(
-      rules: state.rules, activeProfile: state.activeProfile, mode: state.mode,
+      rules: state.allRules, activeProfile: state.activeProfile, mode: state.mode,
       filter: state.filter, generation: 0)
     return .success(
       .explanation(
         VerdictExplanation(
-          snapshot.explain(connection.attempt, at: now), rules: state.rules, mode: state.mode,
+          snapshot.explain(connection.attempt, at: now), rules: state.allRules, mode: state.mode,
           filter: state.filter.asOf(now), storeIssue: storeIssue)))
   }
 

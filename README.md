@@ -284,6 +284,20 @@ connection and the verdict. It asks the extension only when you click, and the e
 only an app signed by the same team with the app's identifier. If the app cannot reach the extension
 it says so in that tab; installing, keeping and removing the filter work the same either way.
 
+### Built-in rules
+
+A few rules ship with the product to keep macOS working, such as an Apple system program reaching
+its fixed port. They are ordinary `allow` rules of `high` priority, so a person's `normal` rule
+cannot override them, with origin `builtIn`, and they name a program by its code ID, never a host,
+so third-party code cannot inherit them. They are compiled into the product, not stored: a macOS
+release that renames a daemon is fixed by an app update, and a service that cannot read its store
+still has every one, on. They list with the person's rules (`listRules`, `getRule`) and decide
+verdicts that `explainVerdict` names. They do not count toward the 10,000 rules the firewall keeps.
+Nothing can remove or rewrite one: the only change is switching it on or off, with `updateRule` and
+`enabled`, which takes an `editor`. The person's switches are the one thing stored, in the policy
+database's `settings` table. This release ships the table empty; the entries land when the flow
+log has shown which programs need them.
+
 ### The policy store at start
 
 Once at start, off the path connections take, the extension opens the policy database in its own

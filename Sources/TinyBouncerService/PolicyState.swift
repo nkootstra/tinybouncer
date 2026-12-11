@@ -10,7 +10,7 @@ import TinyBouncerCore
 /// them. The service keeps the rules, proposals and audit log in a `PolicyStore` as well, and
 /// commits what each request changed there before it answers.
 ///
-/// The rules, the mode and the filter change only through `apply` and `applyImport`, which take
+/// The rules, the built-in switches, the mode and the filter change only through `apply` and `applyImport`, which take
 /// only what the write gate authorized, and a proposal only through `file`, `fileImport`,
 /// `approve`, `reject` and `expireProposals`; besides, `endPause` marks a pause that has ended as running. Each of those
 /// appends the audit entries for what it did in the same step, so nothing changes without an
@@ -20,7 +20,11 @@ public struct PolicyState: Hashable, Sendable {
   /// The most rules the service keeps: as many as a rules file holds, so a file can hold them all.
   public static let maximumRules = RulesFile.maximumRules
 
+  /// The rules a person, an agent or an import made. Built-in rules are not among them: see
+  /// `builtIn` and `allRules`.
   public private(set) var rules: [Rule]
+  /// The rules that ship with the product and the person's switches for them.
+  public private(set) var builtIn: BuiltInRules
   public private(set) var proposals: [ProposalRecord]
   /// The audit entries recorded since the service last committed, oldest first: what one request
   /// recorded. The audit log itself is in the `PolicyStore`.
@@ -37,6 +41,7 @@ public struct PolicyState: Hashable, Sendable {
 
   public init(
     rules: [Rule],
+    builtIn: BuiltInRules = .shipped,
     proposals: [ProposalRecord] = [],
     filter: FilterState,
     mode: OperationMode,
@@ -46,6 +51,7 @@ public struct PolicyState: Hashable, Sendable {
     productVersion: String
   ) {
     self.rules = rules
+    self.builtIn = builtIn
     self.proposals = proposals
     self.filter = filter
     self.mode = mode
@@ -55,9 +61,15 @@ public struct PolicyState: Hashable, Sendable {
     self.productVersion = productVersion
   }
 
-  /// The rule `id`, if there is one.
+  /// The rules in force and listed: the built-in rules, then the person's. Built-in rules do not
+  /// count toward `maximumRules`.
+  public var allRules: [Rule] {
+    builtIn.rules + rules
+  }
+
+  /// The rule `id`, built in or not, if there is one.
   func rule(id: UUID) -> Rule? {
-    rules.first { $0.id == id }
+    builtIn.rule(id: id) ?? rules.first { $0.id == id }
   }
 
   /// Throws what makes `change` impossible on these rules: `alreadyExists` for a rule with the
@@ -73,23 +85,29 @@ public struct PolicyState: Hashable, Sendable {
   func check(_ change: PolicyChange, at now: Date) throws(ControlError) {
     switch change {
     case .addRule(let new):
-      if let existing = rules.first(where: { $0.definition == new.definition }) {
+      if let existing = allRules.first(where: { $0.definition == new.definition }) {
         throw .alreadyExists(ruleID: existing.id)
       }
       guard rules.count < Self.maximumRules else {
         throw .invalidRequest(reason: "the firewall keeps at most \(Self.maximumRules) rules")
       }
     case .removeRule(let id, let ifRevision):
+      if builtIn.contains(id) { throw Self.builtInRefusal }
       _ = try current(id, ifRevision: ifRevision)
     case .updateRule(let id, let ifRevision, let set):
       guard !set.isEmpty else { throw .invalidRequest(reason: "set names nothing to change") }
-      let rule = rules[try current(id, ifRevision: ifRevision)]
+      if builtIn.contains(id) {
+        guard set.definition == nil, set.lifetime == nil, set.notes == nil else {
+          throw Self.builtInRefusal
+        }
+      }
+      let rule = try currentRule(id, ifRevision: ifRevision)
       let updated = set.applied(to: rule)
       guard updated != rule else {
         throw .invalidRequest(reason: "set changes nothing: the rule already has what it names")
       }
       if updated.definition != rule.definition,
-        let existing = rules.first(where: { $0.id != id && $0.definition == updated.definition })
+        let existing = allRules.first(where: { $0.id != id && $0.definition == updated.definition })
       {
         throw .alreadyExists(ruleID: existing.id)
       }
@@ -116,7 +134,20 @@ public struct PolicyState: Hashable, Sendable {
     }
   }
 
-  /// The index of rule `id`, as long as it is still at `ifRevision`.
+  /// What a change to a built-in rule other than switching it gets.
+  private static let builtInRefusal = ControlError.invalidRequest(
+    reason: "a built-in rule cannot be removed or rewritten; it can only be switched on or off")
+
+  /// The rule `id`, built in or not, as long as it is still at `ifRevision`.
+  private func currentRule(_ id: UUID, ifRevision: Int) throws(ControlError) -> Rule {
+    if let rule = builtIn.rule(id: id) {
+      guard rule.revision == ifRevision else { throw .revisionConflict(current: rule.revision) }
+      return rule
+    }
+    return rules[try current(id, ifRevision: ifRevision)]
+  }
+
+  /// The index of person's rule `id`, as long as it is still at `ifRevision`.
   private func current(_ id: UUID, ifRevision: Int) throws(ControlError) -> Int {
     guard let index = rules.firstIndex(where: { $0.id == id }) else { throw .notFound }
     guard rules[index].revision == ifRevision else {
@@ -149,6 +180,7 @@ public struct PolicyState: Hashable, Sendable {
   ) throws(ControlError) -> (made: [AppliedChange], auditIDs: [UUID]) {
     let next = try making(changes, at: now, newID: newID)
     rules = next.state.rules
+    builtIn = next.state.builtIn
     mode = next.state.mode
     filter = next.state.filter
     agentAccess = next.state.agentAccess
@@ -224,6 +256,14 @@ public struct PolicyState: Hashable, Sendable {
         let removed = next.rules.remove(at: try next.current(id, ifRevision: ifRevision))
         touched.append((authorized.change, .removed(removed)))
       case .updateRule(let id, let ifRevision, let set):
+        if next.builtIn.contains(id) {
+          // `check` has let through only a switch of a rule at `ifRevision`.
+          let before = try next.currentRule(id, ifRevision: ifRevision)
+          next.builtIn.setEnabled(set.enabled ?? before.enabled, of: id)
+          guard let after = next.builtIn.rule(id: id) else { throw .unavailable }
+          touched.append((authorized.change, .updated(before: before, after: after)))
+          continue
+        }
         let index = try next.current(id, ifRevision: ifRevision)
         let before = next.rules[index]
         var updated = set.applied(to: before)
@@ -450,6 +490,7 @@ public struct PolicyState: Hashable, Sendable {
   /// holds them.
   mutating func adopt(_ stored: StoredPolicy) {
     rules = stored.rules
+    builtIn.adopt(stored.builtInSwitches)
     proposals = stored.proposals
     if let stored = stored.mode { mode = stored }
     if let stored = stored.filter { filter = stored }
@@ -483,7 +524,8 @@ public struct PolicyState: Hashable, Sendable {
       },
       appendedAudit: Array(audit.dropFirst(earlier.audit.count)),
       mode: mode == earlier.mode ? nil : mode, filter: filter == earlier.filter ? nil : filter,
-      agentAccess: agentAccess == earlier.agentAccess ? nil : agentAccess)
+      agentAccess: agentAccess == earlier.agentAccess ? nil : agentAccess,
+      builtInSwitches: builtIn == earlier.builtIn ? nil : builtIn.stored)
   }
 
   /// Drops the entries recorded since the last commit, once the store kept or refused them.
