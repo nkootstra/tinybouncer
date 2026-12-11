@@ -118,13 +118,26 @@
       door.remoteObjectInterface = NSXPCInterface(with: ExtensionDoorService.self)
       door.setCodeSigningRequirement(requirement)
       once.keep(door)
+      // Invalidated: the system found no such service, or the extension did not meet the
+      // requirement, or the extension ended the connection. Interrupted: it ended after it
+      // was made. They are told apart so the log says which.
       door.invalidationHandler = {
         once.finish(
-          .failure(.noConnection("the door ended; the extension may not run or refused this tool")))
+          .failure(
+            .noConnection(
+              "the door was invalidated; the extension may not run, did not meet the requirement or refused this tool"
+            )))
+      }
+      door.interruptionHandler = {
+        once.finish(
+          .failure(.noConnection("the door was interrupted; the extension's process ended")))
       }
       door.resume()
       let proxy = door.remoteObjectProxyWithErrorHandler { error in
-        once.finish(.failure(.noConnection("the door failed, code \((error as NSError).code)")))
+        once.finish(
+          .failure(
+            .noConnection(
+              "the door failed, \((error as NSError).domain) code \((error as NSError).code)")))
       }
       guard let service = proxy as? ExtensionDoorService else {
         return once.finish(.failure(.noConnection("the door has no service")))
