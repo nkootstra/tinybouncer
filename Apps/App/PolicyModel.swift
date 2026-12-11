@@ -11,7 +11,7 @@ import TinyBouncerClient
 @Observable
 final class PolicyModel {
   /// The app's one client: nil, and nothing ever sent, unless this is the app signed by a team.
-  private let session = ControlSession { reachFailed in ControlClient.app(reachFailed: reachFailed)
+  let session = ControlSession { reachFailed in ControlClient.app(reachFailed: reachFailed)
   }
 
   private(set) var connection: ConnectionState
@@ -261,6 +261,26 @@ final class PolicyModel {
   func switchBuiltIn(_ row: BuiltInRow, on: Bool) async {
     await make(row.switching(on: on))
     await refreshRules()
+  }
+
+  // MARK: Connection alerts
+
+  /// Reads the alerts the extension holds flows for: one call, `listAlerts`. Only the app is
+  /// served it.
+  func listAlerts() async -> Result<AlertQueue, ControlError> {
+    let answer = await session.alertQueue()
+    noteConnection()
+    return answer
+  }
+
+  /// Answers an alert as `session.answer` does: one call, after the owner's Touch ID or password
+  /// when the answer is broad or lasting.
+  func answerAlert(_ selection: AlertSelection, alert: ConnectionAlert) async -> DecisionOutcome {
+    let outcome = await session.answer(selection, alert: alert) { reason in
+      await OwnerCheck.confirm(reason)
+    }
+    noteConnection()
+    return outcome
   }
 
   // MARK: Narrow allows an agent made on its own

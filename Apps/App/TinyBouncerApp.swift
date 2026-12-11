@@ -21,7 +21,8 @@ struct TinyBouncerApp: App {
         router: delegate.router)
     } label: {
       MenuBarLabel(
-        controller: delegate.controller, policy: delegate.policy, router: delegate.router)
+        controller: delegate.controller, policy: delegate.policy, alerts: delegate.alerts,
+        router: delegate.router)
     }
     .menuBarExtraStyle(.window)
   }
@@ -33,6 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   let flows = RecentFlowsModel()
   let policy = PolicyModel()
   let router = WindowRouter()
+  private(set) lazy var alerts = AlertModel(policy: policy)
+  private lazy var alertPanel = AlertPanelController(model: alerts)
+  private var alertArrivals = AlertArrivals()
   private lazy var notifier = ProposalNotifier(router: router)
   private var arrivals = ProposalArrivals()
   private var allowArrivals = AgentAllowArrivals()
@@ -54,6 +58,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     controller.launched()
     watchBoard()
     watchAllows()
+    watchAlerts()
+    alerts.start()
     policy.startWatching { [unowned self] in proposalsRead() }
   }
 
@@ -82,8 +88,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
+  /// Whenever the alerts as read change: the panel shows the oldest, the Dock badge counts them
+  /// with the proposals, and a notification says so when the panel cannot be seen.
+  private func watchAlerts() {
+    withObservationTracking {
+      alertsChanged(alerts.queue)
+    } onChange: { [weak self] in
+      Task { @MainActor in self?.watchAlerts() }
+    }
+  }
+
+  private func alertsChanged(_ queue: AlertQueue) {
+    alertPanel.update()
+    NSApp.dockTile.badgeLabel = queue.badge(withProposals: ProposalGlance(policy.board).count)
+    let arrived = alertArrivals.read(queue)
+    guard !arrived.isEmpty else { return }
+    // The panel needs a moment to be on screen before it can say whether it can be seen.
+    Task { @MainActor in
+      try? await Task.sleep(for: .seconds(1.5))
+      let stillOpen = Set(alerts.queue.open.map(\.id))
+      let unseen = arrived.filter { stillOpen.contains($0.id) }
+      if !unseen.isEmpty, !alertPanel.canBeSeen { notifier.post(AlertNotice.notices(for: unseen)) }
+    }
+  }
+
   private func boardChanged(_ board: ProposalBoard?) {
-    NSApp.dockTile.badgeLabel = ProposalGlance(board).badge
+    NSApp.dockTile.badgeLabel = alerts.queue.badge(withProposals: ProposalGlance(board).count)
     notifier.post(ProposalNotice.notices(for: arrivals.read(board)))
   }
 
