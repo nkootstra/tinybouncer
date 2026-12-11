@@ -33,7 +33,16 @@ struct StatusView: View {
             }
           }
           Section("Policy") {
-            FieldGrid(fields: summary.fields)
+            // One row per field, so a value that wraps grows its own row. The values are the
+            // app's own words (the profile is a name the person chose, escaped already), so they
+            // use the system font, not the monospaced one of `FieldGrid`.
+            ForEach(Array(summary.fields.enumerated()), id: \.offset) { _, field in
+              LabeledContent(field.label) {
+                Text(verbatim: field.value)
+                  .multilineTextAlignment(.trailing)
+                  .textSelection(.enabled)
+              }
+            }
           }
           AgentAccessSection(policy: policy, state: AgentAccessState(status))
         }
