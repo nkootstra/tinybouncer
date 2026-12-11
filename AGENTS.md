@@ -204,6 +204,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - Holding flows for an answer (enforce stage, an app connected, a program identified; 30 s TCP, 8 s
   UDP, 128 held; no answer allows and logs), what the service is told of the board: `AlertPolicy`,
   `AlertHold`, `AlertRegistry` → `AlertHoldTests`; the shell is `Apps/Extension/FlowMonitor.swift`
+- The app's wait for an alert change on its own flows endpoint (not the Control API) and whether an
+  app is connected: `ExtensionLogic/AlertWaits.swift` → `AlertWaitsTests`; shell `AlertLink.swift`
 - Public type names: `NameClashTests`, which does not compile on a clash
 
 ## Rules that must hold

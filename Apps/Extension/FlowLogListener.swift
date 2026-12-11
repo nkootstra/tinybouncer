@@ -164,6 +164,24 @@ final class Delivery: Sendable {
 
   var delivered: Int { count.withLock { $0 } }
 
+  private let endHandlers = Mutex<[@Sendable () -> Void]?>([])
+
+  /// Runs `handler` once when the connection ends; at once if it has.
+  func whenEnded(_ handler: @escaping @Sendable () -> Void) {
+    let ended = endHandlers.withLock { handlers -> Bool in
+      guard handlers != nil else { return true }
+      handlers?.append(handler)
+      return false
+    }
+    if ended { handler() }
+  }
+
+  /// The connection ended: runs what `whenEnded` was given.
+  func ended() {
+    let handlers = endHandlers.withLock { $0.take() } ?? []
+    for handler in handlers { handler() }
+  }
+
   func message() {
     let first = count.withLock { count in
       count += 1
@@ -216,6 +234,7 @@ final class EndpointListener: NSObject, NSXPCListenerDelegate, @unchecked Sendab
     connection.exportedObject = exported(delivery)
     let name = name
     connection.invalidationHandler = {
+      delivery.ended()
       if delivery.delivered == 0 {
         FlowLogListener.logger.error(
           "Endpoint \(name, privacy: .public) session=\(session.uuidString, privacy: .public) ended before any message: the requirement failed or the peer quit"
@@ -234,7 +253,7 @@ final class EndpointListener: NSObject, NSXPCListenerDelegate, @unchecked Sendab
   }
 }
 
-/// Answers the app from the flow monitor; changes nothing.
+/// Answers the app from the flow monitor and the alert link; changes nothing.
 private final class FlowLogExporter: NSObject, FlowLogService, Sendable {
   private let delivery: Delivery
 
@@ -245,5 +264,10 @@ private final class FlowLogExporter: NSObject, FlowLogService, Sendable {
   func recentFlows(reply: @escaping @Sendable (Data) -> Void) {
     delivery.message()
     reply((try? FlowMonitor.shared.snapshot().encoded()) ?? Data())
+  }
+
+  func waitForAlertChange(since: Int, reply: @escaping @Sendable (Int) -> Void) {
+    delivery.message()
+    AlertLink.shared.wait(since: since, delivery: delivery, reply: reply)
   }
 }
