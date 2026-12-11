@@ -85,7 +85,8 @@ private typealias UnqualifiedExtensionNames = (
   EnforcementStage, FlowPolicy, PolicySnapshotHolder, PolicyReason, PolicyOutcome,
   FlowFacts, FlowPause, PausedFlows<Int, Int>, UnansweredCause,
   AlertLimits, AlertProgram, AlertPlace, AlertKey, BoardAlert<Int>, AlertArrival, AlertBoard<Int>,
-  AlertPolicy, AskDecision, AlertHold<Int>, AlertRegistry
+  AlertPolicy, AskDecision, AlertHold<Int>, AlertRegistry,
+  AlertWaits
 )
 
 // Every public type of AppLogic, which the app imports alongside SwiftUI, SystemExtensions and
