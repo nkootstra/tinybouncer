@@ -173,6 +173,23 @@ final class PolicyModel {
     await refresh()
   }
 
+  /// What came of the person's last use of the narrow allows switch.
+  private(set) var narrowAllowOutcome: DecisionOutcome?
+  private(set) var isSwitchingNarrowAllow = false
+
+  /// Turns narrow allows by agents on, once macOS confirmed the owner is present (`OwnerCheck`),
+  /// or off at once: one call, then the status is read again.
+  func setNarrowAllow(on: Bool) async {
+    guard !isSwitchingNarrowAllow else { return }
+    isSwitchingNarrowAllow = true
+    narrowAllowOutcome = await session.setNarrowAllow(on ? .on : .off) { reason in
+      await OwnerCheck.confirm(reason)
+    }
+    noteConnection()
+    isSwitchingNarrowAllow = false
+    await refresh()
+  }
+
   /// Approves the proposal `id` once macOS confirmed the owner is present (`OwnerCheck`): reads
   /// it, asks, and sends `approveProposal` only on a confirmation; then reads the proposals again.
   func approve(_ id: UUID) async {
