@@ -206,6 +206,10 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `AlertHold`, `AlertRegistry` → `AlertHoldTests`; the shell is `Apps/Extension/FlowMonitor.swift`
 - The app's wait for an alert change on its own flows endpoint (not the Control API) and whether an
   app is connected: `ExtensionLogic/AlertWaits.swift` → `AlertWaitsTests`; shell `AlertLink.swift`
+- Alert cards, the choices their facts support, the defaults, what needs Touch ID, the panel's queue,
+  lockout and keys, answering (`AlertCard`, `AlertChoices`, `AlertSelection`, `AlertQueue`,
+  `AlertLockout`, `PanelKey`, `ControlSession.answer`): `AppLogic/Alert*.swift` →
+  `AlertCardTests`, `AlertAnswerTests`
 - Public type names: `NameClashTests`, which does not compile on a clash
 
 ## Rules that must hold
