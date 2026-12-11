@@ -352,7 +352,7 @@ public actor PolicyService {
     case .explainVerdict(let connection):
       explain(connection, on: state, at: now)
     case .exportRules:
-      exportRules(state.rules)
+      exportRules(state.rules, builtInCount: state.builtIn.table.count)
     case .importRules(let file, let rationale, let dryRun):
       importRules(
         file, on: &state, rationale: rationale, dryRun: dryRun, from: caller, claiming: client,
@@ -387,8 +387,11 @@ public actor PolicyService {
   /// than a file holds, which only a store written by another release could give, is
   /// `invalidRequest`: a file is never cut short, since leaving out a deny rule would let its
   /// traffic through wherever the file is imported.
-  private func exportRules(_ rules: [Rule]) -> Result<ControlResponse, ControlError> {
-    let export = RulesExport(exporting: rules.sorted(by: Self.listOrder))
+  private func exportRules(_ rules: [Rule], builtInCount: Int) -> Result<
+    ControlResponse, ControlError
+  > {
+    let export = RulesExport(
+      exporting: rules.sorted(by: Self.listOrder), builtInCount: builtInCount)
     guard export.file.rules.count <= RulesFile.maximumRules else {
       return .failure(
         .invalidRequest(
@@ -526,7 +529,7 @@ public actor PolicyService {
     let changes: [PolicyChange]
     let skipped: Int
     do {
-      (changes, skipped) = try Self.newRules(in: file, beside: state.rules)
+      (changes, skipped) = try Self.newRules(in: file, beside: state.allRules)
     } catch {
       return .failure(error)
     }
@@ -587,7 +590,7 @@ public actor PolicyService {
   }
 
   /// The entries of `file` to add as new rules, in order, and how many were skipped because a rule
-  /// in `rules`, or an earlier entry, has the same definition, lifetime and enabled state. Throws
+  /// in `rules`, a built-in rule among them, or an earlier entry, has the same definition, lifetime and enabled state. Throws
   /// `alreadyExists` for an entry whose definition a rule has with another lifetime or enabled
   /// state, as `addRule` would, and `invalidRequest` for two such entries in the file: an import
   /// never changes a rule, and which entry to keep is not the service's guess.

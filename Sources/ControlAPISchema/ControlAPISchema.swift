@@ -598,12 +598,17 @@ extension RulesExport: JSONSchemaDescribing {
 
   static var jsonSchema: JSONSchema {
     .openObject(
-      ["file": .ref(RulesFile.self), "leftOut": .array(of: .uuid)],
+      [
+        "file": .ref(RulesFile.self), "leftOut": .array(of: .uuid),
+        "builtInCount": .integer(from: 0, to: Int(Int32.max)),
+      ],
       required: ["file", "leftOut"]
     ).described(
       "Every rule a rules file can hold, sorted by the JSON of each entry, and the ids of the "
         + "rules it cannot hold, oldest first: rules of one profile and rules that last until an "
-        + "app quits or the user logs out. The file is as strict as any rules file.")
+        + "app quits or the user logs out. The built-in rules are in neither, and builtInCount "
+        + "says how many were left out; an older service does not send it. The file is as "
+        + "strict as any rules file.")
   }
 }
 
