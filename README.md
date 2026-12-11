@@ -299,8 +299,26 @@ there already.
 Nothing can remove or rewrite one: the only change is switching it on or off, with `updateRule` and
 `enabled`, which takes an `editor` (the write gate refuses a lower role; see
 [Use with AI agents](#use-with-ai-agents)). The person's switches are the one thing stored, in the policy
-database's `settings` table. This release ships the table empty; the entries land when the flow
-log has shown which programs need them.
+database's `settings` table. A host passes the product's table (`BuiltInRules.shipped`) to its
+`PolicyState`; the fake extension and the tests do not, so they list none.
+
+This release's table, in plain words (a row with two protocols, addresses or programs is two rules):
+
+- **DNS lookups** (`dns.udp`, `dns.tcp`): any program, port 53. A program could also use DNS to
+  send data out.
+- **Network address** (`dhcp`): `bootpd`, UDP ports 67 and 68, either way.
+- **This Mac** (`loopback.ipv4`, `loopback.ipv6`): any program to `127.0.0.0/8` and `::1`.
+- **Local devices** (`bonjour.ipv4`, `bonjour.ipv6`): `mDNSResponder` to the multicast addresses
+  `224.0.0.251` and `ff02::fb`, UDP port 5353.
+- **Clock** (`time`): `timed`, UDP port 123.
+- **Certificate checks** (`certificates`): `trustd`, TCP ports 80 and 443.
+- **Software update** (`softwareUpdate.softwareupdated`, `softwareUpdate.mobileassetd`): those two
+  programs, TCP ports 80 and 443.
+- **Apple push** (`applePush`): `apsd`, TCP ports 5223 and 443.
+
+Every program above is Apple's, named by its code ID (`apple/com.apple.timed`), so a program of
+anyone else on the same port is not covered. The design's ids are names in the table; on the wire
+each rule has a constant UUID (`BuiltInID`).
 
 ### The policy store at start
 

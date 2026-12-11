@@ -51,7 +51,7 @@ private typealias UnqualifiedNames = (
   // TinyBouncerService
   PolicyService, PolicyState, Caller, ProposalRecord, any PolicyStore, StoredPolicy, PolicyCommit,
   PolicyStoreIssue, InMemoryPolicyStore, StoredAuditPage, PolicyPublication, BuiltInRule,
-  BuiltInSwitch, BuiltInSwitches, BuiltInRules
+  BuiltInSwitch, BuiltInSwitches, BuiltInRules, BuiltInID
 )
 
 // Every public type of TinyBouncerStore, which the system extension imports alongside the rest.
