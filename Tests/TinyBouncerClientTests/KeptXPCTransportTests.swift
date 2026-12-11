@@ -268,6 +268,46 @@
     #expect(endpoint.accepted.withLock { $0 } == 2)
   }
 
+  /// The extension is replaced: its door and endpoints end and new ones serve. The kept
+  /// connection is dropped when it ends, and the next call goes through the door again, onto one
+  /// new connection, however many calls come at once.
+  @Test func aReplacedExtensionIsReconnectedThroughTheDoor() async throws {
+    let current = Mutex<(Endpoint, DoorListener)?>(nil)
+    func start() {
+      let endpoint = Endpoint(service: service())
+      current.withLock { $0 = (endpoint, DoorListener(endpoint: endpoint)) }
+    }
+    start()
+    let requirement = try ownRequirement()
+    let client = ControlClient(
+      transport: KeptXPCTransport(
+        timeout: .seconds(5),
+        connect: Door(
+          identifier: "com.tinybouncer.mcp", access: "mcp", requirement: requirement,
+          makeDoor: { current.withLock { $0! }.1.connection() }
+        ).connect))
+    #expect(try await client.version().productVersion == "1.2.3")
+    let old = current.withLock { $0! }
+    old.0.listener.invalidate()
+    old.1.listener.invalidate()
+    current.withLock { $0 = nil }
+    start()
+    let replacement = current.withLock { $0! }
+    // Until the end of the old connection is noticed a call may find it dead; the next does not.
+    var answered = false
+    for _ in 0..<50 where !answered {
+      answered = (try? await client.version()) != nil
+      if !answered { try await Task.sleep(for: .milliseconds(50)) }
+    }
+    #expect(answered)
+    try await withThrowingTaskGroup(of: Void.self) { group in
+      for _ in 0..<4 { group.addTask { _ = try await client.status() } }
+      try await group.waitForAll()
+    }
+    #expect(replacement.0.accepted.withLock { $0 } == 1)
+    #expect(replacement.1.asked.withLock { $0.count } == 1)
+  }
+
   /// A peer that fails the endpoint's requirement gets nothing: no request reaches the service,
   /// and the client says `unavailable`.
   @Test func aPeerThatFailsTheRequirementGetsNothing() async throws {
