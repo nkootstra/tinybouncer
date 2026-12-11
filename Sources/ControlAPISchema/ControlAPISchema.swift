@@ -45,7 +45,9 @@ var controlAPIDefinitions: [any JSONSchemaDescribing.Type] {
     VerdictExplanation.self, ExplainedRule.self, Evaluation.Verdict.self, VerdictSource.self,
     PrecedenceStep.self, PolicySnapshot.InactiveReason.self,
     RulesExport.self, RulesFile.self, RulesFile.Entry.self, RulesFile.Lifetime.self,
-    ImportOutcome.self,
+    ImportOutcome.self, ConnectionAlert.self, AlertKind.self, AlertStatus.self, AlertOutcome.self,
+    AnsweredAlert.self, AlertChoice.self, AlertVerdict.self, AlertServer.self, AlertPort.self,
+    AlertDuration.self,
   ]
 }
 
@@ -178,6 +180,13 @@ extension ControlRequest: JSONSchemaDescribing {
         ],
         ["file"]
       )
+    case .listAlerts:
+      return ([:], [])
+    case .answerAlert:
+      return (
+        ["id": .uuid, "answer": .ref(AlertChoice.self), "presenceChecked": .boolean],
+        ["id", "answer"]
+      )
     }
   }
 }
@@ -250,6 +259,8 @@ extension ControlResponse: JSONSchemaDescribing {
           case .explanation: .ref(VerdictExplanation.self)
           case .export: .ref(RulesExport.self)
           case .imported: .ref(ImportOutcome.self)
+          case .alerts: .array(of: .ref(ConnectionAlert.self))
+          case .answered: .ref(AlertOutcome.self)
           }
         var properties = [key.rawValue: value]
         if key == .audit { properties["auditPage"] = .ref(AuditPage.self) }
@@ -903,6 +914,7 @@ extension AuditEntry: JSONSchemaDescribing {
         "afterAgentAccess": .openEnumeration(AgentAccess.self),
         "added": .integer,
         "skipped": .integer,
+        "answered": .ref(AnsweredAlert.self),
       ],
       required: ["id", "at", "actor", "action", "result"]
     ).described(
@@ -910,7 +922,7 @@ extension AuditEntry: JSONSchemaDescribing {
         + "and after where a rule changed, the mode before and after where the mode changed, or "
         + "the filter state before and after where a pause began or ended, agent access before "
         + "and after where it was turned on or off; for an import, how many rules it added and "
-        + "how many entries it skipped.")
+        + "how many entries it skipped; for an answered alert, the alert and the choice.")
   }
 }
 
@@ -1043,5 +1055,147 @@ extension ProposalStatus: JSONSchemaDescribing {
 
   static var jsonSchema: JSONSchema {
     .enumeration(of: ProposalStatus.self).described("Where a proposal stands.")
+  }
+}
+
+extension ConnectionAlert: JSONSchemaDescribing {
+  static let definitionName = "ConnectionAlert"
+
+  static var jsonSchema: JSONSchema {
+    .openObject(
+      [
+        "id": .uuid,
+        "kind": .openEnumeration(AlertKind.self),
+        "status": .openEnumeration(AlertStatus.self),
+        "openedAt": .dateTime,
+        "codeID": .string,
+        "path": .string,
+        "hostname": .string,
+        "address": .string,
+        "port": .integer(from: 0, to: 65535),
+        "protocol": .ref(NetworkProtocol.self),
+        "direction": .ref(Direction.self),
+        "owner": .ref(ProcessOwner.self),
+        "places": .integer,
+        "waiting": .integer,
+        "missedFlows": .integer,
+        "issues": .array(of: .string),
+      ],
+      required: [
+        "id", "kind", "status", "openedAt", "protocol", "direction", "owner", "places", "waiting",
+        "missedFlows",
+      ]
+    ).described(
+      "A connection nobody has a rule for, which the extension holds flows for until a person "
+        + "answers. The text in it comes from the program that asked: escape it before showing it.")
+  }
+}
+
+extension AlertKind: JSONSchemaDescribing {
+  static let definitionName = "AlertKind"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: AlertKind.self).described(
+      "single: one program, place, port and protocol. summary: a program that reached more places "
+        + "than it may ask about one by one.")
+  }
+}
+
+extension AlertStatus: JSONSchemaDescribing {
+  static let definitionName = "AlertStatus"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: AlertStatus.self).described(
+      "open: flows wait for the answer. missed: nobody answered in time and the flows were let "
+        + "through.")
+  }
+}
+
+extension AlertOutcome: JSONSchemaDescribing {
+  static let definitionName = "AlertOutcome"
+
+  static var jsonSchema: JSONSchema {
+    .openObject(
+      [
+        "alertID": .uuid, "verdict": .ref(AlertVerdict.self), "rule": .ref(Rule.self),
+        "outrankedBy": .uuid, "auditID": .uuid,
+      ],
+      required: ["alertID", "verdict", "auditID"]
+    ).described(
+      "What answering an alert did: the verdict the held flows get, and the rule made, if any. "
+        + "outrankedBy names the rule that decides the connection now when another outranks the "
+        + "new one.")
+  }
+}
+
+extension AnsweredAlert: JSONSchemaDescribing {
+  static let definitionName = "AnsweredAlert"
+
+  static var jsonSchema: JSONSchema {
+    .openObject(
+      [
+        "alert": .ref(ConnectionAlert.self), "choice": .ref(AlertChoice.self),
+        "presenceChecked": .boolean,
+      ],
+      required: ["alert", "choice", "presenceChecked"]
+    ).described(
+      "An answered alert as the audit log keeps it. presenceChecked is what the client claimed: "
+        + "the service records it and never checks it.")
+  }
+}
+
+extension AlertChoice: JSONSchemaDescribing {
+  static let definitionName = "AlertChoice"
+
+  static var jsonSchema: JSONSchema {
+    .closedObject(
+      [
+        "verdict": .ref(AlertVerdict.self), "server": .ref(AlertServer.self),
+        "port": .ref(AlertPort.self), "duration": .ref(AlertDuration.self),
+      ],
+      required: ["verdict", "server", "port", "duration"]
+    ).described(
+      "A person's answer to an alert as a choice, never a rule: the service builds the rule "
+        + "from the alert's own facts.")
+  }
+}
+
+extension AlertVerdict: JSONSchemaDescribing {
+  static let definitionName = "AlertVerdict"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: AlertVerdict.self).described("Whether the connection is let through.")
+  }
+}
+
+extension AlertServer: JSONSchemaDescribing {
+  static let definitionName = "AlertServer"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: AlertServer.self).described(
+      "How much of the far end the answer covers: the host, the name's registrable domain and its "
+        + "subdomains, or any server.")
+  }
+}
+
+extension AlertPort: JSONSchemaDescribing {
+  static let definitionName = "AlertPort"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: AlertPort.self).described("The alert's port, or any port.")
+  }
+}
+
+extension AlertDuration: JSONSchemaDescribing {
+  static let definitionName = "AlertDuration"
+
+  static var jsonSchema: JSONSchema {
+    .oneOf([
+      .enumeration(["once", "untilQuit", "untilLogout", "always"]),
+      .closedObject(
+        ["hours": .integer(from: 1, to: AlertDuration.maximumHours)], required: ["hours"]),
+    ]).described(
+      "How long the answer lasts: once makes no rule; hours, until the program quits, until the "
+        + "person logs out, or always make one.")
   }
 }

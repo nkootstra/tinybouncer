@@ -116,6 +116,25 @@ let sampleOutcomes: [ChangeOutcome] = [
     proposal: newerProposal),
 ]
 
+/// An alert with every field filled, and one a newer service sends with values this version does
+/// not know.
+let sampleAlerts: [ConnectionAlert] = [
+  ConnectionAlert(
+    id: UUID(), kind: .summary, status: .missed, openedAt: createdAt,
+    codeID: CodeID("ABCDE12345/com.example.app"), path: "/Applications/Example.app/Example",
+    hostname: "api.example.com", address: InternetAddress("192.0.2.7"), port: 443,
+    protocol: .udp, direction: .incoming, owner: .system, places: 4, waiting: 2,
+    missedFlows: 3, issues: ["unsigned", "changed"]),
+  ConnectionAlert(id: UUID(), openedAt: createdAt, path: "/tmp/tool", port: nil, protocol: .icmp),
+  {
+    var alert = ConnectionAlert(
+      id: UUID(), openedAt: createdAt, hostname: "a.example.org", port: 80)
+    alert.kind = .unknown(.string("digest"))
+    alert.status = .unknown(.string("snoozed"))
+    return alert
+  }(),
+]
+
 let sampleResults: [Result<ControlResponse, ControlError>] =
   sampleStatuses.map { .success(.status($0)) } + sampleOutcomes.map { .success(.change($0)) } + [
     .success(.version(ServiceVersion(productVersion: "0.1.0"))),
@@ -133,6 +152,14 @@ let sampleResults: [Result<ControlResponse, ControlError>] =
     .success(.resolution(ProposalResolution(proposal: newerProposal, rules: []))),
     .success(.explanation(sampleExplanation)),
     .success(.explanation(newerExplanation)),
+    .success(.alerts(sampleAlerts)),
+    .success(.alerts([])),
+    .success(.answered(AlertOutcome(alertID: UUID(), verdict: .allow, auditID: UUID()))),
+    .success(
+      .answered(
+        AlertOutcome(
+          alertID: UUID(), verdict: .deny, rule: sampleRules[1], outrankedBy: UUID(),
+          auditID: UUID()))),
     .success(.export(RulesExport(exporting: sampleRules))),
     .success(.export(RulesExport(file: RulesFile(rules: [])))),
     .success(.imported(.applied([sampleRules[1], sampleRules[2]], skipped: 1, auditID: UUID()))),
@@ -261,6 +288,16 @@ let sampleAuditEntries: [AuditEntry] = [
       proposalID: sampleProposal.id)
     entry.added = 3
     entry.skipped = 1
+    return entry
+  }(),
+  {
+    var entry = AuditEntry(
+      id: UUID(), at: createdAt, actor: plainActor("person", role: .admin), action: .answerAlert,
+      result: .applied, ruleID: sampleRules[1].id, after: sampleRules[1])
+    entry.answered = AnsweredAlert(
+      alert: sampleAlerts[0],
+      choice: AlertChoice(verdict: .allow, server: .thisHost, port: .thisPort, duration: .always),
+      presenceChecked: true)
     return entry
   }(),
   {

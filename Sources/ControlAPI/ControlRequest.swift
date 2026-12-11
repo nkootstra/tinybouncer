@@ -24,6 +24,8 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
   case exportRules
   case importRules
   case setAgentAccess
+  case listAlerts
+  case answerAlert
 
   /// The least powerful role allowed to make this call.
   public var minimumRole: CallerRole {
@@ -37,6 +39,9 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
       .agent
     // A person's decision: only roles that may make any change on their own may make it.
     case .approveProposal, .rejectProposal: .editor
+    // A person's decision, and not the CLI's: a terminal alone never proves one, so only the
+    // role the app's signature gets may list or answer connection alerts.
+    case .listAlerts, .answerAlert: .admin
     }
   }
 }
@@ -123,6 +128,17 @@ public enum ControlRequest: Hashable, Sendable {
   /// and anyone else files as a proposal. Setting the value in force is `invalidRequest`.
   /// `rationale` and `dryRun` may be left out, as in `addRule`. See `AgentAccess`.
   case setAgentAccess(AgentAccess, rationale: String = "", dryRun: Bool = false)
+  /// The connection alerts the system extension holds flows for, oldest first, missed ones
+  /// included.
+  case listAlerts
+  /// Answers the open or missed alert `id` with `answer`: builds the rule it names from the
+  /// alert's own facts, makes it through the write gate on the caller's authority, publishes the
+  /// policy, and tells the extension what verdict the held flows get. `once` makes no rule.
+  /// `presenceChecked` says the client checked that a person is there; an answer for which
+  /// `AlertChoice.needsPresence` holds is `invalidRequest` without it. The service records the
+  /// claim and cannot check it. An alert that is not there, as when it timed out and was dropped
+  /// or the extension restarted, is `notFound`.
+  case answerAlert(id: UUID, answer: AlertChoice, presenceChecked: Bool = false)
 
   public var call: ControlCall {
     switch self {
@@ -146,6 +162,8 @@ public enum ControlRequest: Hashable, Sendable {
     case .exportRules: .exportRules
     case .importRules: .importRules
     case .setAgentAccess: .setAgentAccess
+    case .listAlerts: .listAlerts
+    case .answerAlert: .answerAlert
     }
   }
 
@@ -160,7 +178,7 @@ public enum ControlRequest: Hashable, Sendable {
 extension ControlRequest: Codable {
   private enum CodingKeys: String, CodingKey {
     case call, query, id, definition, lifetime, enabled, notes, rationale, dryRun, ifRevision, set
-    case mode, minutes, connection, file, agentAccess
+    case mode, minutes, connection, file, agentAccess, answer, presenceChecked
   }
 
   private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
@@ -274,6 +292,16 @@ extension ControlRequest: Codable {
         try container.decode(AgentAccess.self, forKey: .agentAccess),
         rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
         dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
+    case .listAlerts:
+      try decoder.refuseKeys(except: [CodingKeys.call])
+      self = .listAlerts
+    case .answerAlert:
+      try decoder.refuseKeys(except: [CodingKeys.call, .id, .answer, .presenceChecked])
+      self = .answerAlert(
+        id: try container.decode(UUID.self, forKey: .id),
+        answer: try container.decode(AlertChoice.self, forKey: .answer),
+        presenceChecked: try container.decodeUnlessAbsent(Bool.self, forKey: .presenceChecked)
+          ?? false)
     }
   }
 
@@ -281,7 +309,7 @@ extension ControlRequest: Codable {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(call, forKey: .call)
     switch self {
-    case .getStatus, .getVersion, .getCapabilities, .exportRules:
+    case .getStatus, .getVersion, .getCapabilities, .exportRules, .listAlerts:
       break
     case .listRules(let query):
       try container.encode(query, forKey: .query)
@@ -329,6 +357,10 @@ extension ControlRequest: Codable {
       try container.encode(access, forKey: .agentAccess)
       try container.encode(rationale, forKey: .rationale)
       try container.encode(dryRun, forKey: .dryRun)
+    case .answerAlert(let id, let answer, let presenceChecked):
+      try container.encode(id, forKey: .id)
+      try container.encode(answer, forKey: .answer)
+      try container.encode(presenceChecked, forKey: .presenceChecked)
     }
   }
 }

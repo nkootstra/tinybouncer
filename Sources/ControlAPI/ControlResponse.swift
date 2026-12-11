@@ -32,13 +32,17 @@ public enum ControlResponse: Hashable, Sendable {
   case export(RulesExport)
   /// The answer to `importRules`.
   case imported(ImportOutcome)
+  /// The answer to `listAlerts`.
+  case alerts([ConnectionAlert])
+  /// The answer to `answerAlert`.
+  case answered(AlertOutcome)
 }
 
 extension ControlResponse: Codable {
   // Visible to the package so the schema module builds one branch per key.
   package enum CodingKeys: String, CodingKey, CaseIterable {
     case status, version, capabilities, rules, rule, change, proposals, proposal, resolution
-    case audit, explanation, export
+    case audit, explanation, export, alerts, answered
     case imported = "import"
   }
 
@@ -76,6 +80,8 @@ extension ControlResponse: Codable {
       self = .explanation(try container.decode(VerdictExplanation.self, forKey: key))
     case .export: self = .export(try container.decode(RulesExport.self, forKey: key))
     case .imported: self = .imported(try container.decode(ImportOutcome.self, forKey: key))
+    case .alerts: self = .alerts(try container.decode([ConnectionAlert].self, forKey: key))
+    case .answered: self = .answered(try container.decode(AlertOutcome.self, forKey: key))
     }
   }
 
@@ -100,6 +106,8 @@ extension ControlResponse: Codable {
     case .explanation(let explanation): try container.encode(explanation, forKey: .explanation)
     case .export(let export): try container.encode(export, forKey: .export)
     case .imported(let outcome): try container.encode(outcome, forKey: .imported)
+    case .alerts(let alerts): try container.encode(alerts, forKey: .alerts)
+    case .answered(let outcome): try container.encode(outcome, forKey: .answered)
     }
   }
 }

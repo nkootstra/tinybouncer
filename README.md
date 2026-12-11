@@ -365,7 +365,9 @@ allows, never more:
 
 `operator` reads everything, makes changes that only tighten, and files every other change as a
 proposal, turning agent access on included; it cannot approve or reject a proposal, which needs
-`editor`. Whether the command line gets more is not decided yet. The app connects as `admin`
+`editor`, and it cannot list or answer connection alerts (`listAlerts`, `answerAlert`), which need
+`admin`: a terminal alone never proves a person. No MCP tool lists or answers them either. Whether
+the command line gets more is not decided yet. The app connects as `admin`
 (see [The app as a client](#the-app-as-a-client)). The MCP server, in either
 executable, is of kind `mcp`, so agent access off shuts it out.
 

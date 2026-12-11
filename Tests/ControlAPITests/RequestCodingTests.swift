@@ -331,6 +331,35 @@ func importRulesRefusesWhatACallerMayNotSay(json: String) {
   }
 }
 
+/// `answerAlert` names an alert and a choice, and `listAlerts` nothing: no rule, no program and no
+/// role can ride along, so an answer can only be built from the alert's own facts.
+@Test(arguments: [
+  #"{"call":"answerAlert"}"#,
+  #"{"call":"answerAlert","id":"6F0C6E2A-0B1D-4B8E-9C11-000000000042"}"#,
+  #"{"call":"answerAlert","id":"6F0C6E2A-0B1D-4B8E-9C11-000000000042","answer":{"verdict":"allow","server":"thisHost","port":"thisPort","duration":"once"},"definition":{}}"#,
+  #"{"call":"answerAlert","id":"6F0C6E2A-0B1D-4B8E-9C11-000000000042","answer":{"verdict":"allow","server":"thisHost","port":"thisPort","duration":"once","process":"any"}}"#,
+  #"{"call":"answerAlert","id":"6F0C6E2A-0B1D-4B8E-9C11-000000000042","answer":{"verdict":"allow","server":"example.com","port":"thisPort","duration":"once"}}"#,
+  #"{"call":"answerAlert","id":"6F0C6E2A-0B1D-4B8E-9C11-000000000042","answer":{"verdict":"allow","server":"thisHost","port":"thisPort","duration":"once"},"presenceChecked":null}"#,
+  #"{"call":"listAlerts","query":{}}"#,
+])
+func alertCallsRefuseWhatACallerMayNotSay(json: String) {
+  #expect(throws: (any Error).self) {
+    try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
+  }
+}
+
+/// Presence defaults to unchecked, so a client that forgets it cannot claim it.
+@Test func anAnswerWithoutPresenceIsUnchecked() throws {
+  let json =
+    #"{"call":"answerAlert","id":"6F0C6E2A-0B1D-4B8E-9C11-000000000042","answer":{"verdict":"deny","server":"thisHost","port":"thisPort","duration":"once"}}"#
+  let request = try JSONDecoder().decode(ControlRequest.self, from: Data(json.utf8))
+  guard case .answerAlert(_, _, let presenceChecked) = request else {
+    Issue.record("Read as \(request)")
+    return
+  }
+  #expect(!presenceChecked)
+}
+
 /// No call turns the filter off or sets it outright.
 @Test(arguments: ["stopFilter", "setFilter", "disableFilter"])
 func noCallTurnsTheFilterOff(call: String) {

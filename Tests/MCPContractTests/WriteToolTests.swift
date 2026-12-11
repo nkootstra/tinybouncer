@@ -286,6 +286,21 @@ func modeAndFilterToolsSayWhetherTheyAreDestructive(name: String, destructive: B
   #expect(validCalls.allSatisfy { !forbidden.contains($0.call) })
 }
 
+/// Connection alerts are a person's: only the app's `admin` role lists or answers them, since a
+/// held connection answered by an agent would let the agent allow its own traffic. So no tool is
+/// named for alerts, none names those calls, and none sends them.
+@Test func noToolListsOrAnswersAnAlert() async throws {
+  let tools = try await listedTools()
+  let forbidden = [ControlCall.listAlerts, .answerAlert]
+  for tool in tools.values {
+    #expect(!tool.name.contains("alert"), "\(tool.name)")
+    for call in forbidden {
+      #expect(tool.description?.contains(call.rawValue) != true, "\(tool.name)")
+    }
+  }
+  #expect(validCalls.allSatisfy { !forbidden.contains($0.call) })
+}
+
 /// No tool turns agent access on: that is a person's decision. None turns it off either, so
 /// that one agent cannot shut out the person's other agents; the switch is a person's control.
 /// Every tool is in `validCalls` with the one call it makes, so none of them makes this one.

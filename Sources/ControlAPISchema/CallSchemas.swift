@@ -61,6 +61,11 @@ package func answerSchema(of call: ControlCall) -> Data {
           + "part of the log they come from.",
         beside: ["auditPage": .ref(AuditPage.self)])
     case .explainVerdict: VerdictExplanation.jsonSchema
+    case .listAlerts:
+      list(
+        of: ConnectionAlert.self, under: .alerts,
+        "The connection alerts the extension holds flows for, oldest first.")
+    case .answerAlert: AlertOutcome.jsonSchema
     }
   return schema.document(definingReferencedFrom: controlAPIDefinitions).serialized
 }

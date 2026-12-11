@@ -250,7 +250,7 @@ public actor PolicyService {
   private static func auditAction(of request: ControlRequest) -> AuditAction? {
     switch request {
     case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule, .listProposals,
-      .getProposal, .listAudit, .explainVerdict, .exportRules:
+      .getProposal, .listAudit, .explainVerdict, .exportRules, .listAlerts:
       nil
     case .addRule: .addRule
     case .removeRule: .removeRule
@@ -262,6 +262,7 @@ public actor PolicyService {
     case .resumeFilter: .resumeFilter
     case .importRules: .importRules
     case .setAgentAccess: .setAgentAccess
+    case .answerAlert: .answerAlert
     }
   }
 
@@ -270,10 +271,10 @@ public actor PolicyService {
   private static func writes(_ request: ControlRequest) -> Bool {
     switch request {
     case .getStatus, .getVersion, .getCapabilities, .listRules, .getRule, .listProposals,
-      .getProposal, .listAudit, .explainVerdict, .exportRules:
+      .getProposal, .listAudit, .explainVerdict, .exportRules, .listAlerts:
       false
     case .addRule, .removeRule, .updateRule, .approveProposal, .rejectProposal, .setMode,
-      .pauseFilter, .resumeFilter, .importRules, .setAgentAccess:
+      .pauseFilter, .resumeFilter, .importRules, .setAgentAccess, .answerAlert:
       true
     }
   }
@@ -363,6 +364,9 @@ public actor PolicyService {
         .setAgentAccess(access), on: &state, notes: nil, rationale: rationale, dryRun: dryRun,
         from: caller, claiming: client, at: now
       ).map(ControlResponse.change)
+    case .listAlerts, .answerAlert:
+      // Answered by the next change; the extension tells the service about no alert yet.
+      .failure(.unavailable)
     }
   }
 

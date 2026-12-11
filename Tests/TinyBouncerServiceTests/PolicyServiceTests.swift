@@ -33,6 +33,11 @@ private func sampleRequest(for call: ControlCall) -> ControlRequest {
   case .importRules:
     .importRules(RulesFile(rules: [RulesFile.Entry(definition: sampleDefinition(action: .deny))]))
   case .setAgentAccess: .setAgentAccess(.off)
+  case .listAlerts: .listAlerts
+  case .answerAlert:
+    .answerAlert(
+      id: UUID(),
+      answer: AlertChoice(verdict: .deny, server: .thisHost, port: .thisPort, duration: .once))
   }
 }
 

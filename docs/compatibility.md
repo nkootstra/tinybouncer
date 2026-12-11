@@ -55,6 +55,14 @@ less than its sender meant.
   states the caps. A later version may explain a recorded connection under a key beside
   `connection`.
 - `setAgentAccess` names only `agentAccess`, `on` or `off`, besides `rationale` and `dryRun`.
+- `listAlerts` names nothing. `answerAlert` names `id`, `answer` and, optionally, `presenceChecked`;
+  `answer` names exactly `verdict`, `server`, `port` and `duration`, a choice and never a rule, so
+  no program, host or role can ride along: the service builds the rule from the alert's own facts.
+  Both need `admin`. An answer for which `AlertChoice.needsPresence` holds, an allow for ever or
+  beyond 24 hours, for a whole domain, any server or any port, is `invalidRequest` without
+  `presenceChecked: true`; the service records that claim and cannot check it. A choice whose
+  rule cannot be made (an unidentified program, a whole domain with no registrable domain, hours
+  outside 1 to 720) is `invalidRequest`, and an alert that is not there is `notFound`.
 - `importRules` names `file`, a rules file read as strictly as one on disk (see
   [Rules files](#rules-files)), besides `rationale` and `dryRun`; a profile, origin or anything
   else is an unknown field. The request, file included, must fit in the 64 KiB a request may
@@ -136,6 +144,12 @@ A client reads an answer from a newer service as far as it can.
   `status` is `proposed`.
 - A status without `agentAccess` comes from a service that does not have the switch; the CLI
   shows it as `not reported`, never as on (`humanOutputForOtherForms` in `CLITests.swift`).
+- An alert (`ConnectionAlert`), the outcome of answering one (`AlertOutcome`) and the record of
+  an answered alert in an audit entry (`AnsweredAlert`) ignore fields they do not know. An
+  alert's `kind` and `status` are `Open` values; its `protocol`, `direction` and `owner`, like the
+  choice kept in an `AnsweredAlert`, are closed, as a rule's are. The new calls and the audit
+  `action` `answerAlert` are additions: an older service answers `unsupportedCall` and an older
+  client keeps the action as unknown, so the API version stays 1.
 - Call names in `getCapabilities` that the client does not know are skipped.
 - The answer to `listAudit` is `{"audit": […]}` and, when the service has something to say about
   that part of the log, `"auditPage": {…}` beside it: `nextBefore`, the entry id to send as
@@ -164,6 +178,8 @@ read is the original or keeps the unknown part;
 `statusValuesOfAnotherTypeAreRefused`, `anExplanationByARuleNamesIt`,
 `errorsFromANewerServiceAreRead`, `errorsKeepTheirCodes` and
 `capabilitiesIgnoreCallsTheClientDoesNotKnow` in `EnvelopeTests.swift`;
+`alertCallsRefuseWhatACallerMayNotSay` and `anAnswerWithoutPresenceIsUnchecked` in
+`RequestCodingTests.swift`; `noToolListsOrAnswersAnAlert` in `WriteToolTests.swift`;
 `anAgentMakesThirtyWritesAMinute`, `theLimitIsPerVerifiedCallerAndSparesPeople` and
 `theLimitComesAfterTheRoleAndBeforeTheGate` in `WriteLimitTests.swift`;
 `offShutsTheMCPServerOutAndNobodyElse` and `theSwitchComesAfterTheRoleAndBeforeTheLimit` in

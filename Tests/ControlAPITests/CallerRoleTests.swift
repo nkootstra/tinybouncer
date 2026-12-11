@@ -26,6 +26,9 @@ private let permitted: [ControlCall: Set<CallerRole>] = [
   .exportRules: [.reader, .agent, .operator, .editor, .admin],
   .importRules: [.agent, .operator, .editor, .admin],
   .setAgentAccess: [.agent, .operator, .editor, .admin],
+  // A terminal alone never proves a person, so the CLI's `operator` cannot answer alerts.
+  .listAlerts: [.admin],
+  .answerAlert: [.admin],
 ]
 
 /// One request for each call. The switch has no default, so a new call does not compile until it
@@ -90,6 +93,13 @@ func sampleRequest(for call: ControlCall) -> ControlRequest {
           lifetime: .until(Date(timeIntervalSince1970: 1_790_000_000)))
       ]), rationale: "Shared by a colleague", dryRun: true)
   case .setAgentAccess: .setAgentAccess(.off, rationale: "Going away for the weekend", dryRun: true)
+  case .listAlerts: .listAlerts
+  case .answerAlert:
+    .answerAlert(
+      id: UUID(),
+      answer: AlertChoice(
+        verdict: .allow, server: .wholeDomain, port: .anyPort, duration: .hours(2)),
+      presenceChecked: true)
   }
 }
 
