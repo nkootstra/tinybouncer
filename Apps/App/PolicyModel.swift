@@ -31,13 +31,83 @@ final class PolicyModel {
     connection = session.connection
   }
 
+  // MARK: Checking the connection again
+
+  /// When to check the connection again by itself (`ConnectionRetry`).
+  private(set) var retry = ConnectionRetry()
+  /// The setup as the window last showed it.
+  private(set) var setup = SetupProgress()
+  @ObservationIgnored private var windowVisible = true
+  @ObservationIgnored private var retryTask: Task<Void, Never>?
+  /// Set when a check was asked for while one was under way, so it runs once that one ends.
+  @ObservationIgnored private var checkAgain = false
+
+  /// The setup changed: checks at once when it can have brought the extension up, schedules (or
+  /// stops) the next retry when whether it should answer changed, and else leaves a waiting retry
+  /// alone, so the countdown's ticks do not keep putting it off.
+  func setupChanged(to new: SetupProgress) {
+    let check = new.connectionCheck(after: setup)
+    setup = new
+    switch check {
+    case .now: checkNow()
+    case .reschedule: scheduleRetry()
+    case .leave: break
+    }
+  }
+
+  /// The window became active: checks at once.
+  func windowBecameActive() {
+    windowVisible = true
+    checkNow()
+  }
+
+  /// Whether any of the app's windows can be seen; no retries while none can.
+  func windowVisibilityChanged(visible: Bool) {
+    guard visible != windowVisible else { return }
+    windowVisible = visible
+    if visible { checkNow() } else { scheduleRetry() }
+  }
+
+  /// Starts the backoff over and checks once, or once more after the check under way.
+  private func checkNow() {
+    retry.restart()
+    retryTask?.cancel()
+    retryTask = nil
+    Task { await refresh() }
+  }
+
+  /// Waits as `ConnectionRetry` says, then checks; replaces any retry already waiting.
+  private func scheduleRetry() {
+    retryTask?.cancel()
+    retryTask = nil
+    guard
+      let wait = retry.wait(
+        after: connection, extensionServes: setup.extensionServes, windowVisible: windowVisible)
+    else { return }
+    retryTask = Task { [weak self] in
+      try? await Task.sleep(for: wait)
+      guard !Task.isCancelled else { return }
+      await self?.refresh()
+    }
+  }
+
+  /// Takes the connection state the last call left; an answer ends any retry.
+  private func noteConnection() {
+    connection = session.connection
+    if connection.isConnected {
+      retry.checked(connection)
+      retryTask?.cancel()
+      retryTask = nil
+    }
+  }
+
   /// Reads the proposals again, with what the tab shows beside them.
   func refreshProposals() async {
     guard !isReadingProposals else { return }
     isReadingProposals = true
     defer { isReadingProposals = false }
     let answer = await session.proposalBoard()
-    connection = session.connection
+    noteConnection()
     switch answer {
     case .success(let board):
       self.board = board
@@ -58,7 +128,7 @@ final class PolicyModel {
   /// Reads the rules again: one call, `listRules`.
   func refreshRules() async {
     let answer = await session.ruleRows()
-    connection = session.connection
+    noteConnection()
     switch answer {
     case .success(let rows):
       rules = rows
@@ -84,7 +154,7 @@ final class PolicyModel {
     agentAccessOutcome = await session.setAgentAccess(on ? .on : .off) { reason in
       await OwnerCheck.confirm(reason)
     }
-    connection = session.connection
+    noteConnection()
     isSwitchingAgentAccess = false
     await refresh()
   }
@@ -97,7 +167,7 @@ final class PolicyModel {
     lastDecision = await session.approve(proposal: id) { reason in
       await OwnerCheck.confirm(reason)
     }
-    connection = session.connection
+    noteConnection()
     deciding = nil
     await refreshProposals()
   }
@@ -107,21 +177,30 @@ final class PolicyModel {
     guard deciding == nil else { return }
     deciding = id
     lastDecision = await session.reject(proposal: id)
-    connection = session.connection
+    noteConnection()
     deciding = nil
     await refreshProposals()
   }
 
-  /// Reads the status again; the connection state follows from the answer.
+  /// Reads the status again; the connection state follows from the answer, and the next retry
+  /// from that. Asked for while a read is under way, it reads once more after it.
   func refresh() async {
-    guard !isRefreshing else { return }
-    isRefreshing = true
-    defer { isRefreshing = false }
-    let answer = await session.call { client in try await client.status() }
-    connection = session.connection
-    switch answer {
-    case .success(let status): self.status = status
-    case .failure: if !connection.isConnected { status = nil }
+    guard !isRefreshing else {
+      checkAgain = true
+      return
     }
+    isRefreshing = true
+    repeat {
+      checkAgain = false
+      let answer = await session.call { client in try await client.status() }
+      connection = session.connection
+      retry.checked(connection)
+      switch answer {
+      case .success(let status): self.status = status
+      case .failure: if !connection.isConnected { status = nil }
+      }
+    } while checkAgain
+    isRefreshing = false
+    scheduleRetry()
   }
 }
