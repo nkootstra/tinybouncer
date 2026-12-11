@@ -120,6 +120,9 @@ package enum Authorization<Granted: Sendable>: Sendable {
   case propose
   /// The caller may neither make the change nor propose it; `requiredRole` could.
   case refuse(requiredRole: CallerRole)
+  /// Nobody may make the change: it removes or rewrites a built-in rule, which can only be
+  /// switched on or off.
+  case protectedRule
 }
 
 /// A change the gate allowed, with the provenance the rules it makes will carry.
@@ -155,6 +158,7 @@ package func authorize(
     .apply(authorized[0])
   case .propose: .propose
   case .refuse(let role): .refuse(requiredRole: role)
+  case .protectedRule: .protectedRule
   }
 }
 
@@ -163,15 +167,31 @@ package func authorize(
 /// is refused; never some of them. The unit needs what its `effect` needs, as `authorize` for one
 /// change does. The rules it makes have `origin` when it is set, such as `import`, and otherwise
 /// the requester's: `agent` below editor, `user` from it.
+///
+/// Two things come before the effect, because the effect is truthful and still not enough:
+/// removing an allow rule tightens, so one call could take DNS away, and a new deny rule
+/// tightens, so a `high` deny with a built-in rule's own criteria would tie it and win.
+///
+/// - A change to a built-in rule other than switching it, `enabled`, is `protectedRule`, whoever
+///   asks. Switching needs `editor`: below it the caller is refused, not given a proposal.
+/// - Below `editor`, a change that leaves a rule of priority `high` in force, whatever its action,
+///   is proposed. A `normal` rule cannot outrank a `high` built-in one.
 package func authorize(
   _ changes: [PolicyChange], authority: CallerRole, requester: Caller, origin: RuleOrigin? = nil,
   on state: PolicyState
 ) -> Authorization<[AuthorizedChange]> {
-  let needed: CallerRole =
+  var needed: CallerRole =
     switch effect(of: changes, on: state) {
     case .tightening: .agent
     case .widening: .editor
     }
+  let touches = changes.map { builtInTouch(of: $0, on: state) }
+  if touches.contains(.rewrite) { return .protectedRule }
+  if touches.contains(.switching) {
+    guard authority >= .editor else { return .refuse(requiredRole: .editor) }
+    needed = .editor
+  }
+  if changes.contains(where: { leavesHighRule($0, on: state) }) { needed = .editor }
   guard authority >= needed else {
     return authority >= .agent ? .propose : .refuse(requiredRole: .agent)
   }
@@ -181,4 +201,40 @@ package func authorize(
         change: change, origin: origin ?? (requester.role >= .editor ? .user : .agent),
         createdBy: requester.identity.name)
     })
+}
+
+/// How a change touches the built-in rules.
+private enum BuiltInTouch {
+  case none
+  /// Only `enabled` of a built-in rule.
+  case switching
+  /// Removes a built-in rule or sets anything of it but `enabled`.
+  case rewrite
+}
+
+private func builtInTouch(of change: PolicyChange, on state: PolicyState) -> BuiltInTouch {
+  switch change {
+  case .removeRule(let id, _):
+    return state.builtIn.contains(id) ? .rewrite : .none
+  case .updateRule(let id, _, let set):
+    guard state.builtIn.contains(id) else { return .none }
+    return set.definition == nil && set.lifetime == nil && set.notes == nil ? .switching : .rewrite
+  case .addRule, .setMode, .pauseFilter, .resumeFilter, .setAgentAccess:
+    return .none
+  }
+}
+
+/// Whether `change` leaves an enabled rule of priority `high` in force: a new one, or an update
+/// whose result is one. Disabling is not, and a rule that is not there is not classified here.
+private func leavesHighRule(_ change: PolicyChange, on state: PolicyState) -> Bool {
+  switch change {
+  case .addRule(let new):
+    return new.definition.priority == .high
+  case .updateRule(let id, _, let set):
+    guard let rule = state.rule(id: id) else { return false }
+    let updated = set.applied(to: rule)
+    return updated.definition.priority == .high && updated.enabled
+  case .removeRule, .setMode, .pauseFilter, .resumeFilter, .setAgentAccess:
+    return false
+  }
 }

@@ -108,8 +108,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - The policy the filter decides from, published at start and after each change:
   `TinyBouncerService/PolicyPublication.swift`, `PolicyService.swift` → `PublicationTests.swift`
 - Write gate and write steps: `TinyBouncerService/PolicyGate.swift`, `PolicyService.write` →
-  `TinyBouncerServiceTests/GateTests.swift`, `GateOracleTests.swift`, `AddRuleTests.swift`,
-  `RemoveRuleTests.swift`, `UpdateRuleTests.swift`, `SetModeTests.swift`, `FilterTests.swift`
+  `TinyBouncerServiceTests/GateTests.swift`, `GateOracleTests.swift`, `BuiltInGateTests.swift`,
+  `AddRuleTests.swift`, `RemoveRuleTests.swift`, `UpdateRuleTests.swift`, `SetModeTests.swift`,
+  `FilterTests.swift`
 - Explaining a verdict: `ControlAPI/Explanation.swift`, `PolicyService.explain` →
   `TinyBouncerServiceTests/ExplainVerdictTests.swift`
 - Write limit per caller below `editor`: `TinyBouncerService/WriteLimit.swift` →
