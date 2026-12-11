@@ -157,7 +157,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   checks and their depth, each step's time and failure (`LookupTrace`): `IdentityResolver` →
   `IdentityResolverTests` (macOS only; `SandboxTests` under `sandbox-exec`)
 - Development filter, its countdown, the app's errors (`StepErrors`), first-run steps
-  (`SetupProgress`), when it activates and saves by itself (`InstallFlow`), uninstall
+  (`SetupProgress`), when it activates and saves by itself, an older extension updated to the bundled
+  one without a save (`InstallFlow`, `ExtensionVersion`), uninstall
   (`UninstallFlow`), where it runs from (`AppLocation`), the network check after a save
   (`NetworkCheck`), the window's headline, next action, header pill and development note (`HeaderPill`,
   `DevelopmentNote`) and flows table (`FlowColumns`):

@@ -103,6 +103,25 @@ final class FilterController {
     submit(.properties)
   }
 
+  /// The app became active: the extension is looked up again, which updates it when the app
+  /// bundles a newer one.
+  func becameActive() {
+    lookUp()
+  }
+
+  /// The version of the extension inside this app, from its own Info.plist.
+  private static func bundledExtensionVersion() -> ExtensionVersion? {
+    let folder = Bundle.main.bundleURL.appendingPathComponent("Contents/Library/SystemExtensions")
+    let bundles =
+      (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil))?
+      .filter { $0.pathExtension == "systemextension" } ?? []
+    guard bundles.count == 1, let info = Bundle(url: bundles[0])?.infoDictionary,
+      let short = info["CFBundleShortVersionString"] as? String,
+      let build = info["CFBundleVersion"] as? String
+    else { return nil }
+    return ExtensionVersion(short: short, build: build)
+  }
+
   // MARK: Buttons
 
   func install() {
@@ -282,10 +301,16 @@ final class FilterController {
       requests[id] = nil
       extensionState = SetupProgress.Extension(found: found)
       errors.succeeded(.lookUpExtension)
+      let command = flow.found(
+        awaitingApproval: found.contains(where: \.isAwaitingUserApproval),
+        uninstalling: extensionState == .uninstalling)
+      // An older extension than the bundled one is replaced by itself; no approval is asked for
+      // a replacement by the same team, and if macOS asks, the Setup steps show it.
       run(
-        flow.found(
-          awaitingApproval: found.contains(where: \.isAwaitingUserApproval),
-          uninstalling: extensionState == .uninstalling))
+        command
+          ?? flow.updateFound(
+            bundled: Self.bundledExtensionVersion(), running: extensionState, update: update,
+            uninstalling: uninstalling.isRunning))
     case .finished(let afterReboot):
       requests[id] = nil
       finished(kind, completesAfterReboot: afterReboot)
