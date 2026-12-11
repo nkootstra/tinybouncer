@@ -45,7 +45,7 @@ private let sampleStatuses: [FirewallStatus] = [
     filter: .off, mode: .silentDeny, extensionHealth: .degraded, productVersion: "0.1.0"),
   FirewallStatus(
     filter: .running, mode: .alert, extensionHealth: .degraded, storeIssue: .newer,
-    agentAccess: .off, productVersion: "0.1.0"),
+    agentAccess: .off, agentNarrowAllow: .on, productVersion: "0.1.0"),
   FirewallStatus(
     filter: .running, mode: .silentDeny, extensionHealth: .healthy,
     auditIssue: .unreadableEntries, productVersion: "0.1.0"),
@@ -58,6 +58,7 @@ private let sampleStatuses: [FirewallStatus] = [
     status.extensionHealth = .unknown(.string("updating"))
     status.storeIssue = .unknown(.string("locked"))
     status.agentAccess = .unknown(.string("readOnly"))
+    status.agentNarrowAllow = .unknown(.string("sometimes"))
     status.auditIssue = .unknown(.string("truncated"))
     return status
   }(),
@@ -84,6 +85,7 @@ let sampleProposal = Proposal(
     .pauseFilter(minutes: 30),
     .resumeFilter,
     .setAgentAccess(.on),
+    .setAgentNarrowAllow(.on),
   ],
   rationale: "Needed for the sample", requestedBy: "example-agent", status: .approved,
   createdAt: createdAt, expiresAt: createdAt + 86_400, resolvedBy: "person",
@@ -107,6 +109,7 @@ let sampleOutcomes: [ChangeOutcome] = [
   .applied(filter: .paused(until: createdAt + 1_800), auditID: UUID()),
   .applied(filter: .running, auditID: UUID()),
   .applied(agentAccess: .off, auditID: UUID()),
+  .applied(agentNarrowAllow: .on, auditID: UUID()),
   ChangeOutcome(
     status: .known(.applied), filter: .unknown(.object(["state": .string("stopping")]))),
   .wouldApply(.tightening),
@@ -253,6 +256,21 @@ let sampleAuditEntries: [AuditEntry] = [
     entry.afterAgentAccess = .known(.off)
     return entry
   }(),
+  {
+    var entry = AuditEntry(
+      id: UUID(), at: createdAt, actor: sampleActor, action: .setAgentNarrowAllow,
+      result: .applied)
+    entry.beforeAgentNarrowAllow = .known(.off)
+    entry.afterAgentNarrowAllow = .known(.on)
+    return entry
+  }(),
+  {
+    var entry = AuditEntry(
+      id: UUID(), at: createdAt, actor: sampleActor, action: .addRule, result: .applied,
+      ruleID: sampleRules[0].id, after: sampleRules[0])
+    entry.reason = .known(.narrowAgentAllow)
+    return entry
+  }(),
   AuditEntry(
     id: UUID(), at: createdAt, actor: sampleActor, action: .addRule, result: .rateLimited),
   {
@@ -271,6 +289,9 @@ let sampleAuditEntries: [AuditEntry] = [
     entry.actor.identity.kind = .unknown(.string("daemon"))
     entry.action = .unknown(.string("exportAudit"))
     entry.result = .unknown(.string("deferred"))
+    entry.reason = .unknown(.string("newPath"))
+    entry.beforeAgentNarrowAllow = .unknown(.string("sometimes"))
+    entry.afterAgentNarrowAllow = .unknown(.string("sometimes"))
     return entry
   }(),
 ]
@@ -336,6 +357,7 @@ private func sampleEnvelopes() throws -> [Data] {
   (.pauseFilter, ["rationale"], Proposal.maximumRationaleLength),
   (.resumeFilter, ["rationale"], Proposal.maximumRationaleLength),
   (.setAgentAccess, ["rationale"], Proposal.maximumRationaleLength),
+  (.setAgentNarrowAllow, ["rationale"], Proposal.maximumRationaleLength),
   (.explainVerdict, ["connection", "hostname"], DescribedConnection.maximumHostnameLength),
   (.explainVerdict, ["connection", "path"], DescribedConnection.maximumProcessLength),
 ])

@@ -49,7 +49,8 @@ private func client(role: CallerRole = .reader) -> ControlClient {
     try await client.status()
       == FirewallStatus(
         filter: state.filter, mode: .silentDeny, activeProfile: "Work",
-        extensionHealth: .degraded, agentAccess: .on, productVersion: "1.2.3"))
+        extensionHealth: .degraded, agentAccess: .on, agentNarrowAllow: .off,
+        productVersion: "1.2.3"))
   #expect(try await client.version() == ServiceVersion(productVersion: "1.2.3"))
   #expect(try await client.capabilities() == ServiceCapabilities(calls: Set(ControlCall.allCases)))
   #expect(try await client.rule(id: newest.id) == newest)

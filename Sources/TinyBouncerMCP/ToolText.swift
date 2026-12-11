@@ -146,6 +146,8 @@ enum ToolText {
         return "resume the filter"
       case .setAgentAccess(let access):
         return "turn agent access \(access.rawValue)"
+      case .setAgentNarrowAllow(let setting):
+        return "turn narrow allows by agents \(setting.rawValue)"
       }
     }
   }

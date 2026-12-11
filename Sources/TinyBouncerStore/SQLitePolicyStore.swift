@@ -13,10 +13,11 @@ import TinyBouncerService
 /// narrows by through an index) and the whole record as JSON in the Control API's own coding, keys
 /// sorted, so the wire coding stays the one definition of a rule. Reading checks that the columns
 /// and the JSON agree, and loading refuses the whole load on the first row it cannot read. The mode, the filter state
-/// and agent access are rows of the `settings` table, named `mode`, `filter` and `agentAccess`,
-/// their values in the same JSON coding, and so is the person's switch for each built-in rule, in
+/// and agent access are rows of the `settings` table, named `mode`, `filter`, `agentAccess` and
+/// `agentNarrowAllow`, their values in the same JSON coding, and so is the person's switch for each built-in rule, in
 /// the row `builtInSwitches`; a name this release does not know fails the load too, so an older
-/// release that finds `agentAccess` runs degraded, with agent access off.
+/// release that finds `agentAccess` runs degraded, with agent access off, and one that finds
+/// `agentNarrowAllow` runs degraded with it off.
 ///
 /// The audit table is append-only but for retention: this file holds the only SQL that touches
 /// it, no UPDATE statement on it exists, and its one DELETE statement drops the oldest rows past
@@ -411,8 +412,20 @@ public final class SQLitePolicyStore: PolicyStore {
       case .unknown: false
       }
     }
+    let narrowAllowIsKnown = [entry.beforeAgentNarrowAllow, entry.afterAgentNarrowAllow]
+      .allSatisfy { setting in
+        switch setting {
+        case nil, .known: true
+        case .unknown: false
+        }
+      }
+    let reasonIsKnown =
+      switch entry.reason {
+      case nil, .known: true
+      case .unknown: false
+      }
     guard case .known = entry.action, case .known = entry.result, roleIsKnown, modesAreKnown,
-      filtersAreKnown, accessIsKnown,
+      filtersAreKnown, accessIsKnown, narrowAllowIsKnown, reasonIsKnown,
       case .known = entry.actor.identity.kind
     else { throw place.unreadable("it holds a value this release cannot read") }
     guard entry.id.uuidString == id, seconds(entry.at) == at,
@@ -435,6 +448,8 @@ public final class SQLitePolicyStore: PolicyStore {
     case "mode": stored.mode = try place.decode(OperationMode.self, from: value)
     case "filter": stored.filter = try place.decode(FilterState.self, from: value)
     case "agentAccess": stored.agentAccess = try place.decode(AgentAccess.self, from: value)
+    case "agentNarrowAllow":
+      stored.agentNarrowAllow = try place.decode(AgentNarrowAllow.self, from: value)
     case "builtInSwitches":
       stored.builtInSwitches = try place.decode(BuiltInSwitches.self, from: value)
     default: throw place.unreadable("it is a setting this release does not know")
@@ -490,6 +505,9 @@ public final class SQLitePolicyStore: PolicyStore {
     }
     if let access = commit.agentAccess {
       settings.append([.text("agentAccess"), .text(try Self.json(access))])
+    }
+    if let setting = commit.agentNarrowAllow {
+      settings.append([.text("agentNarrowAllow"), .text(try Self.json(setting))])
     }
     if let switches = commit.builtInSwitches {
       settings.append([.text("builtInSwitches"), .text(try Self.json(switches))])

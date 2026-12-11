@@ -200,6 +200,8 @@ enum ProposalText {
       "The filter is paused for \(minutes) minutes from the approval."
     case .known(.resumeFilter): "The filter is running now."
     case .known(.setAgentAccess(let access)): "Agent access is \(access.rawValue) now."
+    case .known(.setAgentNarrowAllow(let setting)):
+      "Narrow allows by agents are \(setting.rawValue) now."
     case .known(.addRule), .known(.removeRule), .known(.updateRule), .unknown: nil
     }
   }
@@ -223,6 +225,8 @@ enum ProposalText {
         case .known(.pauseFilter(let minutes)): "pause filter \(minutes) min"
         case .known(.resumeFilter): "resume filter"
         case .known(.setAgentAccess(let access)): "turn agent access \(access.rawValue)"
+        case .known(.setAgentNarrowAllow(let setting)):
+          "turn narrow allows by agents \(setting.rawValue)"
         case .unknown: "unknown change"
         }
       }.joined(separator: ", ")
@@ -261,6 +265,11 @@ enum ProposalText {
       return "turn agent access on: AI agents may use Tiny Bouncer through its MCP server again\n"
     case .known(.setAgentAccess(.off)):
       return "turn agent access off: Tiny Bouncer answers no call from its MCP server\n"
+    case .known(.setAgentNarrowAllow(.on)):
+      return "let agents allow narrowly on their own: one program to one host and port for up to "
+        + "an hour, made at once and not shown to you first\n"
+    case .known(.setAgentNarrowAllow(.off)):
+      return "stop agents allowing on their own: every allow they ask for waits for you\n"
     case .unknown(let value):
       return "unknown change, which this version cannot read:\n  "
         + TerminalText.sanitized("\(value)", limit: 300) + "\n"

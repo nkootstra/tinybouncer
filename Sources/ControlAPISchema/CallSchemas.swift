@@ -45,7 +45,8 @@ package func answerSchema(of call: ControlCall) -> Data {
     case .listRules:
       list(of: Rule.self, under: .rules, "The rules that passed the query, oldest first.")
     case .getRule: Rule.jsonSchema
-    case .addRule, .removeRule, .updateRule, .setMode, .pauseFilter, .resumeFilter, .setAgentAccess:
+    case .addRule, .removeRule, .updateRule, .setMode, .pauseFilter, .resumeFilter, .setAgentAccess,
+      .setAgentNarrowAllow:
       ChangeOutcome.jsonSchema
     case .listProposals:
       list(

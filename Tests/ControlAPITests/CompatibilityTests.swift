@@ -11,7 +11,8 @@ import TinyBouncerCore
 // where a newer service may send a new value, the place that uses it is open.
 private let closedDefinitions: Set<String> = [
   "RequestEnvelope", "Request", "Call", "RuleQuery", "Role", "FilterState", "OperationMode",
-  "AgentAccess", "ExtensionHealth", "StoreIssue", "AuditIssue", "RuleDefinition", "ProcessMatch",
+  "AgentAccess", "AgentNarrowAllow", "ExtensionHealth", "StoreIssue", "AuditIssue",
+  "RuleDefinition", "ProcessMatch",
   "OwnerMatch",
   "RemoteMatch",
   "PortMatch",
@@ -19,7 +20,7 @@ private let closedDefinitions: Set<String> = [
   // A change is closed like a rule definition; where a proposal holds one, any value is kept.
   "PolicyChange", "ChangeStatus", "ChangeEffect", "ProposalStatus", "ProposalQuery",
   // Toward the service in a request, and part of a change in a proposal.
-  "RuleUpdate", "AuditQuery", "AuditAction", "AuditResult",
+  "RuleUpdate", "AuditQuery", "AuditAction", "AuditReason", "AuditResult",
   // What a client claims in a request envelope; an audit entry keeps the claim in an open object.
   "ClaimedClient",
   // A kind of caller; the identity that holds one keeps a value it does not know.
@@ -257,11 +258,11 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
   case .success(.status(let status)):
     status.filter.isUnknown || status.mode.isUnknown || status.extensionHealth.isUnknown
       || status.storeIssue?.isUnknown == true || status.agentAccess?.isUnknown == true
-      || status.auditIssue?.isUnknown == true
+      || status.agentNarrowAllow?.isUnknown == true || status.auditIssue?.isUnknown == true
   case .success(.change(let outcome)):
     outcome.status.isUnknown || outcome.effect?.isUnknown == true
       || outcome.mode?.isUnknown == true || outcome.filter?.isUnknown == true
-      || outcome.agentAccess?.isUnknown == true
+      || outcome.agentAccess?.isUnknown == true || outcome.agentNarrowAllow?.isUnknown == true
       || outcome.proposal?.carriesUnknown == true
   case .success(.imported(let outcome)):
     outcome.status.isUnknown || outcome.effect?.isUnknown == true
@@ -276,6 +277,8 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
         || $0.afterMode?.isUnknown == true || $0.beforeFilter?.isUnknown == true
         || $0.afterFilter?.isUnknown == true || $0.beforeAgentAccess?.isUnknown == true
         || $0.afterAgentAccess?.isUnknown == true
+        || $0.beforeAgentNarrowAllow?.isUnknown == true
+        || $0.afterAgentNarrowAllow?.isUnknown == true || $0.reason?.isUnknown == true
     }
   case .success(.explanation(let explanation)):
     explanation.verdict.isUnknown || explanation.decidedBy.isUnknown
