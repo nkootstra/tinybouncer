@@ -20,7 +20,8 @@ import os
 /// one does, the flow is held (`hold`, the system's pause verdict) and resumed with the rules'
 /// verdict once the lookup answers, or allowed (`noIdentityInTime`) after `FlowPause.timeout`,
 /// when its lookup is dropped from a full queue, when `FlowPause.capacity` flows are held already
-/// or when the filter stops. A lookup that found no identity decides the flow as an unidentified
+/// or when the filter stops. The two full cases are counted (`overflow=`) and the first is logged
+/// as an error, so an install shows whether they happen. A lookup that found no identity decides the flow as an unidentified
 /// program, matched by the rules for any program only. The queue holds at most `pendingCapacity` lookups and drops the oldest
 /// when full, so a burst of new processes cannot grow memory or a backlog. Lookups stop at the
 /// kernel's check (`kernelOnly`), reading the kernel's copy of the signature before the file's:
@@ -80,6 +81,9 @@ final class FlowMonitor: Sendable {
     /// Whether a flow was allowed because the policy service could not read its store, which is
     /// logged once as an error.
     var reportedStoreUnavailable = false
+    /// Whether a flow was allowed without its identity because too many waited for it, which is
+    /// logged once as an error.
+    var reportedOverflow = false
     var held = PausedFlows<UUID, Held>()
   }
 
@@ -145,9 +149,11 @@ final class FlowMonitor: Sendable {
     _ record: FlowRecord, facts: FlowFacts, token: AuditToken, hostname: String?,
     remote: String?, flowID: UUID, resume: @escaping @Sendable (FlowVerdict) -> Void
   ) -> Bool {
-    let (held, dropped, startDraining) = state.withLock { state in
-      guard !state.held.isStopped, state.held.count < state.held.capacity else {
-        return (false, nil as Pending?, false)
+    let (held, full, dropped, startDraining) = state.withLock { state in
+      guard !state.held.isStopped else { return (false, false, nil as Pending?, false) }
+      guard state.held.count < state.held.capacity else {
+        state.flows.countNotHeld()
+        return (false, true, nil as Pending?, false)
       }
       let sequence = state.flows.add(record)
       _ = state.held.hold(
@@ -162,11 +168,14 @@ final class FlowMonitor: Sendable {
       }
       let startDraining = !state.draining
       state.draining = true
-      return (true, dropped, startDraining)
+      return (true, false, dropped, startDraining)
     }
-    guard held else { return false }
+    guard held else {
+      if full { reportOverflow() }
+      return false
+    }
     release.asyncAfter(deadline: .now() + FlowMonitor.timeout) {
-      self.letGo(flowID, byTimeout: true)
+      self.letGo(flowID, because: .timeout)
     }
     if startDraining {
       worker.async { self.drain() }
@@ -182,15 +191,31 @@ final class FlowMonitor: Sendable {
         + FlowPause.timeout.components.attoseconds / 1_000_000_000_000_000))
 
   /// Allows a held flow without its lookup's answer, if it is still held.
-  private func letGo(_ id: UUID, byTimeout: Bool) {
+  private func letGo(_ id: UUID, because cause: UnansweredCause) {
     let taken = state.withLock { state -> Held? in
       guard let held = state.held.take(id) else { return nil }
       state.flows.settle(
         held.sequence, policy: .allowed(.noIdentityInTime, stage: .enforce), verdict: .allow)
-      state.flows.countResumedWithoutAnswer(byTimeout: byTimeout)
+      state.flows.countResumedWithoutAnswer(cause)
       return held
     }
-    if let taken { resume(taken, with: .allow) }
+    guard let taken else { return }
+    resume(taken, with: .allow)
+    if cause == .overflow { reportOverflow() }
+  }
+
+  /// Logs, the first time only, that a flow was allowed without its identity because too many
+  /// waited for it; `overflow=` in the counters counts each.
+  private func reportOverflow() {
+    guard
+      state.withLock({ state in
+        defer { state.reportedOverflow = true }
+        return !state.reportedOverflow
+      })
+    else { return }
+    logger.error(
+      "A flow was allowed without its identity: more than \(FlowMonitor.pendingCapacity) lookups were pending or \(FlowPause.capacity) flows held (reason=noIdentityInTime); later ones are only counted (overflow=)"
+    )
   }
 
   /// The least time between holding a flow and resuming it. Resuming a flow that is not paused is
@@ -228,7 +253,7 @@ final class FlowMonitor: Sendable {
     for held in taken {
       state.flows.settle(
         held.sequence, policy: .allowed(.stopped, stage: .enforce), verdict: .allow)
-      state.flows.countResumedWithoutAnswer(byTimeout: false)
+      state.flows.countResumedWithoutAnswer(.stop)
     }
     return taken
   }
@@ -266,7 +291,7 @@ final class FlowMonitor: Sendable {
   /// flow thread's work.
   private func skip(_ dropped: Pending) {
     if let id = dropped.heldID {
-      release.async { self.letGo(id, byTimeout: false) }
+      release.async { self.letGo(id, because: .overflow) }
     }
     worker.async {
       var skipped = dropped

@@ -130,17 +130,19 @@ func flowLine(record: FlowRecord, line: String) {
   counters.policyDropped = 1
   counters.flowsHeld = 5
   counters.resumedByTimeout = 1
+  counters.overflowed = 3
+  counters.resumedOnStop = 4
   counters.failures = ["gone": 1, "lookupFailed(100001)": 2, "bad\nkey": 1]
   #expect(
     FlowLine.counters(counters) == [
       "flows=10 dropped=1 hostnameMissing=4",
       "lookups=3 cached=6 skipped=0 average=1.000ms longest=2.500ms",
-      "wouldDrop=2 ruleDropped=1 held=5 timedOut=1 unanswered=0",
+      "wouldDrop=2 ruleDropped=1 held=5 timedOut=1 overflow=3 stopped=4",
       #"failures: lookupFailed(100001)=2 bad\u{A}key=1 gone=1"#,
     ])
   #expect(
     FlowLine.counters(FlowCounters()) == [
       "flows=0 dropped=0 hostnameMissing=0", "lookups=0 cached=0 skipped=0",
-      "wouldDrop=0 ruleDropped=0 held=0 timedOut=0 unanswered=0",
+      "wouldDrop=0 ruleDropped=0 held=0 timedOut=0 overflow=0 stopped=0",
     ])
 }

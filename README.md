@@ -261,14 +261,14 @@ deny it; a mode can be tightened without a person's approval, so it does not dro
 rule names a program and the connection's program was not known in time). While enforcing, a
 connection from a program the extension has not looked up yet is held until the lookup answers when
 a rule names a program, for at most 250 milliseconds, and then allowed with `noIdentityInTime`; so
-is one whose lookup is dropped because 64 are waiting, or that would be the 257th held. While
-shadowing nothing is held. When the lookup fails in a way that may pass (the process exited, its
-executable could not be read, or the system returned an error) and a rule names a program, the
-connection is allowed with `lookupFailed`. A program whose signature does not hold is matched only
-by rules for any program, so a rule that names a program, deny or allow, does not apply to it;
-unsigned code is matched by its path. The rules see the hostname the system gives and the addresses;
-no packet is read, so a connection opened by address is matched by its address only. A shadow line
-looks like this:
+is one whose lookup is dropped because 64 are waiting, or that would be the 257th held, which is
+counted as `overflow=` and logged as an error the first time. While shadowing nothing is held. When
+the lookup fails in a way that may pass (the process exited, its executable could not be read, or
+the system returned an error) and a rule names a program, the connection is allowed with
+`lookupFailed`. A program whose signature does not hold is matched only by rules for any program, so
+a rule that names a program, deny or allow, does not apply to it; unsigned code is matched by its
+path. The rules see the hostname the system gives and the addresses; no packet is read, so a
+connection opened by address is matched by its address only. A shadow line looks like this:
 
 ```text
 verdict=allow proto=tcp dir=out port=443 hostname=yes code=apple/com.apple.Safari anchor=platform lookup=cached policy=deny rule=6F0C6E2A-0B1D-4B8E-9C11-000000000042 reason=denyRule stage=shadow host=<private> remote=<private>
@@ -277,12 +277,12 @@ verdict=allow proto=tcp dir=out port=443 hostname=yes code=apple/com.apple.Safar
 The app shows the same, without the lookup's steps and executable, in its **Recent Flows** tab:
 click **Refresh** for the counters (connections seen, dropped and without a hostname; lookups with
 their average and longest time; connections a deny rule would drop while shadowing and did drop
-while enforcing, those held for their program and those let go when it was not known in time;
-failures by kind) and a table of the last 200 connections, newest
-first, with the time, the program, whether the system gave a hostname, the connection and the
-verdict. It asks the extension only when you click, and the extension answers only an app signed by
-the same team with the app's identifier. If the app cannot reach the extension it says so in that
-tab; installing, keeping and removing the filter work the same either way.
+while enforcing, those held for their program and those let go when it was not known in time, when
+too many waited (`overflow`) or when the filter stopped; failures by kind) and a table of the last
+200 connections, newest first, with the time, the program, whether the system gave a hostname, the
+connection and the verdict. It asks the extension only when you click, and the extension answers
+only an app signed by the same team with the app's identifier. If the app cannot reach the extension
+it says so in that tab; installing, keeping and removing the filter work the same either way.
 
 ### The policy store at start
 
