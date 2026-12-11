@@ -99,6 +99,8 @@ private typealias UnqualifiedAppNames = (
   AgentAccessState, NarrowAllowState, AgentAllow, AgentAllowTracker, AgentAllowArrivals,
   AgentAllowNotice,
   StatusSummary, StatusProblem, RuleColumns, RuleList,
+  AlertCard, AlertChoices, AlertSelection, AlertWords, AlertQueue, AlertArrivals, AlertNotice,
+  AlertLockout, PanelKey, AlertWatchSchedule,
   BuiltInGroup, BuiltInRow,
   BuiltInCatalog,
   BuiltInWords
