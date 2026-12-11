@@ -31,6 +31,7 @@
 		7B1D00000000000000000134 /* FlowLogListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000035 /* FlowLogListener.swift */; };
 		7B1D00000000000000000135 /* ServiceHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000036 /* ServiceHost.swift */; };
 		7B1D00000000000000000136 /* ControlListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000037 /* ControlListener.swift */; };
+		7B1D00000000000000000820 /* AlertLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000720 /* AlertLink.swift */; };
 		7B1D00000000000000000150 /* com.tinybouncer.app.extension.systemextension in Embed System Extensions */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000011 /* com.tinybouncer.app.extension.systemextension */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		7B1D00000000000000000160 /* AppLogic in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000601 /* AppLogic */; };
 		7B1D00000000000000000161 /* ExtensionLogic in Frameworks */ = {isa = PBXBuildFile; productRef = 7B1D00000000000000000602 /* ExtensionLogic */; };
@@ -129,6 +130,7 @@
 		7B1D00000000000000000035 /* FlowLogListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowLogListener.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000036 /* ServiceHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceHost.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000037 /* ControlListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlListener.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000720 /* AlertLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertLink.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000050 /* FlowLogService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowLogService.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000033 /* Extension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Extension.entitlements; sourceTree = "<group>"; };
 		7B1D00000000000000000040 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
@@ -246,6 +248,7 @@
 				7B1D00000000000000000035 /* FlowLogListener.swift */,
 				7B1D00000000000000000036 /* ServiceHost.swift */,
 				7B1D00000000000000000037 /* ControlListener.swift */,
+				7B1D00000000000000000720 /* AlertLink.swift */,
 				7B1D00000000000000000032 /* Info.plist */,
 				7B1D00000000000000000033 /* Extension.entitlements */,
 			);
@@ -456,6 +459,7 @@
 				7B1D00000000000000000134 /* FlowLogListener.swift in Sources */,
 				7B1D00000000000000000135 /* ServiceHost.swift in Sources */,
 				7B1D00000000000000000136 /* ControlListener.swift in Sources */,
+				7B1D00000000000000000820 /* AlertLink.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
