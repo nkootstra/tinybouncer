@@ -6,7 +6,7 @@ import TinyBouncerCLI
 import TinyBouncerClient
 import TinyBouncerCore
 
-// `mode set`, `filter pause`, `filter resume`, `agents off` and `agents on`.
+// `mode set`, `filter pause`, `filter resume`, `agents off`, `agents on` and `agents narrow`.
 
 private let auditID = demoRuleID(41)
 
@@ -109,6 +109,38 @@ private let settingGoldens: [WriteGolden] = [
 
       """),
   WriteGolden(
+    testDescription: "agents narrow on",
+    arguments: ["agents", "narrow", "on"],
+    outcome: .applied(agentNarrowAllow: .on, auditID: auditID), exitCode: 0,
+    text: """
+      Narrow allows by agents are on: an agent may allow one program to one host and port for up \
+      to an hour without asking you.
+      Audit entry 6F0C6E2A-0B1D-4B8E-9C11-000000000041.
+
+      """),
+  WriteGolden(
+    testDescription: "agents narrow off",
+    arguments: ["agents", "narrow", "off"],
+    outcome: .applied(agentNarrowAllow: .off), exitCode: 0,
+    text: "Narrow allows by agents are off: every allow an agent asks for waits for a person.\n"),
+  WriteGolden(
+    testDescription: "agents narrow on proposed",
+    arguments: ["agents", "narrow", "on"],
+    outcome: .proposed(filedPause, auditID: auditID), exitCode: 4,
+    text: """
+      Proposed: a person must approve this change before it takes effect; nothing changed yet.
+      Proposal 6F0C6E2A-0B1D-4B8E-9C11-000000000032 waits until 2026-09-22T14:13:20Z.
+      Audit entry 6F0C6E2A-0B1D-4B8E-9C11-000000000041.
+
+      """),
+  WriteGolden(
+    testDescription: "agents narrow off to a value this version does not know",
+    arguments: ["agents", "narrow", "off"],
+    outcome: ChangeOutcome(
+      status: .known(.applied), agentNarrowAllow: .unknown(.string("some\u{1B}[2J"))),
+    exitCode: 0,
+    text: #"Narrow allows by agents are unknown: "some\u001b[2J" now."# + "\n"),
+  WriteGolden(
     testDescription: "agents off to a value this version does not know",
     arguments: ["agents", "off"],
     outcome: ChangeOutcome(
@@ -155,7 +187,9 @@ func settingOutcomesAsJSON(_ golden: WriteGolden, terminal: Bool) async throws {
 }
 
 /// An applied answer without the mode or filter it set cannot be read.
-@Test(arguments: [["mode", "set", "alert"], ["filter", "resume"], ["agents", "off"]])
+@Test(arguments: [
+  ["mode", "set", "alert"], ["filter", "resume"], ["agents", "off"], ["agents", "narrow", "off"],
+])
 func anAppliedAnswerWithoutWhatItSetIsRefused(arguments: [String]) async {
   let (client, _) = stub(.success(.change(ChangeOutcome(status: .known(.applied)))))
   let outcome = await invoke(arguments, client: client)
@@ -182,6 +216,11 @@ func anAppliedAnswerWithoutWhatItSetIsRefused(arguments: [String]) async {
     .resumeFilter(rationale: "Done", dryRun: true)
   ),
   (["agents", "off"], .setAgentAccess(.off)),
+  (["agents", "narrow", "off"], .setAgentNarrowAllow(.off)),
+  (
+    ["agents", "narrow", "on", "--why", "Fewer prompts", "--dry-run"],
+    .setAgentNarrowAllow(.on, rationale: "Fewer prompts", dryRun: true)
+  ),
   (
     ["agents", "on", "--why", "Back from leave", "--dry-run"],
     .setAgentAccess(.on, rationale: "Back from leave", dryRun: true)
@@ -201,7 +240,8 @@ func settingCommandsSendTheRequestTheirFlagsSay(arguments: [String], expected: C
   ["mode", "set", "lockdown"], ["mode", "set"], ["mode"], ["filter"], ["filter", "pause"],
   ["filter", "pause", "--minutes", "soon"], ["filter", "off"], ["filter", "stop"],
   ["filter", "resume", "--minutes", "5"], ["agents"], ["agents", "status"],
-  ["agents", "toggle"], ["agents", "off", "on"],
+  ["agents", "toggle"], ["agents", "off", "on"], ["agents", "narrow"],
+  ["agents", "narrow", "maybe"],
 ])
 func settingUsageErrors(arguments: [String]) async throws {
   let (client, transport) = stub(.failure(.unavailable))
@@ -234,6 +274,10 @@ func demoSettingsEndWithTheirExitCodes(arguments: [String], exitCode: Int32, tex
   ([String](["agents", "off"]), Int32(0), "Agent access is off"),
   (["agents", "on"], 1, "agent access is on already"),
   (["--as", "reader", "agents", "off"], 3, "the agent role"),
+  (["agents", "narrow", "on"], 4, "Proposed:"),
+  (["--as", "editor", "agents", "narrow", "on"], 0, "Narrow allows by agents are on"),
+  (["agents", "narrow", "off"], 1, "narrow allows by agents are off already"),
+  (["--as", "reader", "agents", "narrow", "off"], 3, "the agent role"),
 ])
 func demoAgentAccessEndsWithItsExitCode(arguments: [String], exitCode: Int32, text: String) async {
   let outcome = await invoke(arguments, tool: .demo, clients: demoClients)

@@ -8,12 +8,14 @@ import UntrustedText
 enum ChangeText {
   enum Kind {
     case add, update, remove, setMode, pauseFilter, resumeFilter, setAgentAccess
+    case setAgentNarrowAllow
 
     /// The command that shows what the change acts on.
     fileprivate var check: String {
       switch self {
       case .add, .update, .remove: "tinybouncer rules list"
-      case .setMode, .pauseFilter, .resumeFilter, .setAgentAccess: "tinybouncer status"
+      case .setMode, .pauseFilter, .resumeFilter, .setAgentAccess, .setAgentNarrowAllow:
+        "tinybouncer status"
       }
     }
   }
@@ -159,6 +161,19 @@ enum ChangeText {
         case .known(.off): "Agent access is off: Tiny Bouncer answers no call from its MCP server."
         case .unknown:
           "Agent access is \(TerminalText.sanitized(access.shown(\.rawValue))) now."
+        }
+      return done + "\n" + audit(auditID)
+    case .setAgentNarrowAllow:
+      guard let setting = outcome.agentNarrowAllow else { throw .undecodableAnswer }
+      let done =
+        switch setting {
+        case .known(.on):
+          "Narrow allows by agents are on: an agent may allow one program to one host and port "
+            + "for up to an hour without asking you."
+        case .known(.off):
+          "Narrow allows by agents are off: every allow an agent asks for waits for a person."
+        case .unknown:
+          "Narrow allows by agents are \(TerminalText.sanitized(setting.shown(\.rawValue))) now."
         }
       return done + "\n" + audit(auditID)
     }
