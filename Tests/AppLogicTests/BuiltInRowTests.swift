@@ -118,3 +118,21 @@ private func list(_ session: ControlSession) async throws -> RuleList {
   #expect(
     BuiltInWords.confirmOff(row) == "Switch off the rule that lets the system set its clock?")
 }
+
+/// Every rule of the product's table has an entry in the app's catalog, under a heading the tab
+/// shows, with one plain sentence of at most 20 words; and the catalog has nothing the table has
+/// not. Rows built from the real table fall under no "Other" heading.
+@Test func everyShippedRuleHasACatalogEntry() throws {
+  let shipped = BuiltInRules.shipped
+  #expect(Set(BuiltInCatalog.entries.keys) == Set(shipped.table.map(\.id)))
+  for rule in shipped.table {
+    let entry = try #require(BuiltInCatalog.entries[rule.id])
+    #expect(BuiltInCatalog.groupOrder.contains(entry.group))
+    #expect(entry.sentence.split(separator: " ").count <= 20)
+    #expect(entry.sentence == rule.notes)
+  }
+  #expect(Set(BuiltInCatalog.entries.values.map(\.group)) == Set(BuiltInCatalog.groupOrder))
+  let list = RuleList(shipped.rules)
+  #expect(list.builtIn.map(\.title) == BuiltInCatalog.groupOrder)
+  #expect(list.builtIn.flatMap(\.rows).count == shipped.table.count)
+}
