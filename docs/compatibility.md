@@ -38,7 +38,11 @@ less than its sender meant.
   to leave a field as it is. `notes` may hold at most 1,000 Unicode scalars and `rationale` 500;
   more is `invalidRequest`, checked after the caller's role, and the schema states the same caps
   as `maxLength`. The service keeps at most 10,000 rules, as many as a rules file holds; adding
-  one more is `invalidRequest`, also checked after the caller's role.
+  one more is `invalidRequest`, also checked after the caller's role. The built-in rules (origin
+  `builtIn`) are not among those 10,000. They list and read like any rule, at revision 1 plus the
+  number of times they were switched, in every profile and `forever`. Only `enabled` of one can
+  change, with `updateRule`; removing one, or setting its definition, lifetime or notes, is
+  `invalidRequest`, and a rule whose definition a built-in rule has is `alreadyExists` naming it.
 - `explainVerdict` names only `connection`, which names only `codeID`, `path`, `hostname`,
   `address`, `port`, `protocol`, `direction` and `owner`; the last three default to `tcp`,
   `outgoing` and `me`. A `codeID` in none of the forms a rule may name (see below) is

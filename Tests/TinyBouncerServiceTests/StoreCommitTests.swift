@@ -71,12 +71,12 @@ final class SharedTestStore: PolicyStore {
 
 extension ServiceUnderTest {
   /// A service with a test clock and ids that keeps its policy in `contents`.
-  init(contents: TestStoreContents) throws {
+  init(builtIn: BuiltInRules = .shipped, contents: TestStoreContents) throws {
     let clock = clock
     let ids = ids
     service = PolicyService(
       state: PolicyState(
-        rules: [], filter: .running, mode: .alert, extensionHealth: .healthy,
+        rules: [], builtIn: builtIn, filter: .running, mode: .alert, extensionHealth: .healthy,
         productVersion: "0.1.0"),
       store: SharedTestStore(contents), now: { clock.now }, newID: { ids.next() },
       serviceSession: Self.serviceSession)

@@ -107,7 +107,9 @@ private let firstCommit = PolicyCommit(
       return entry
     }(),
   ],
-  mode: .silentDeny, filter: .paused(until: start + 600), agentAccess: .off)
+  mode: .silentDeny, filter: .paused(until: start + 600), agentAccess: .off,
+  builtInSwitches: BuiltInSwitches(
+    version: 1, switches: [id(901): BuiltInSwitch(enabled: false, count: 1)]))
 
 private func secondCommit() -> PolicyCommit {
   var updated = rule(2, .allow)
@@ -132,7 +134,13 @@ private func secondCommit() -> PolicyCommit {
         id: id(27), at: start + 600, actor: .service(session: id(502)), action: .expirePause,
         result: .expired, beforeFilter: .paused(until: start + 600), afterFilter: .running),
     ],
-    mode: .silentAllow, filter: .running, agentAccess: .on)
+    mode: .silentAllow, filter: .running, agentAccess: .on,
+    builtInSwitches: BuiltInSwitches(
+      version: 2,
+      switches: [
+        id(901): BuiltInSwitch(enabled: true, count: 2),
+        id(902): BuiltInSwitch(enabled: false, count: 1),
+      ]))
 }
 
 extension ProposalRecord {
@@ -150,7 +158,8 @@ private func expectedAfterBothCommits() -> StoredPolicy {
   return StoredPolicy(
     rules: [rule(3, .allow, createdAt: start - 60), second.updatedRules[0], second.addedRules[0]],
     proposals: [second.updatedProposals[0]] + firstCommit.addedProposals.dropFirst(),
-    mode: .silentAllow, filter: .running, agentAccess: .on)
+    mode: .silentAllow, filter: .running, agentAccess: .on,
+    builtInSwitches: second.builtInSwitches)
 }
 
 /// The audit log the two commits leave, in the order of recording.
@@ -364,6 +373,14 @@ func anUnreadableRowFailsTheWholeLoad(sql: String, table: String, row: UUID) thr
   ("UPDATE settings SET value = '\"stopping\"' WHERE name = 'filter'", "filter"),
   ("UPDATE settings SET value = '{\"pausedUntil\":\"soon\"}' WHERE name = 'filter'", "filter"),
   ("UPDATE settings SET value = '\"readOnly\"' WHERE name = 'agentAccess'", "agentAccess"),
+  (
+    "UPDATE settings SET value = '{\"version\":1}' WHERE name = 'builtInSwitches'",
+    "builtInSwitches"
+  ),
+  (
+    "UPDATE settings SET value = '{\"version\":1,\"switches\":[{\"id\":\"00000000-0000-4000-8000-000000000385\",\"enabled\":true,\"count\":-1}]}' WHERE name = 'builtInSwitches'",
+    "builtInSwitches"
+  ),
   ("INSERT INTO settings (name, value) VALUES ('theme', '\"dark\"')", "theme"),
 ])
 func anUnreadableSettingFailsTheWholeLoad(sql: String, name: String) throws {
