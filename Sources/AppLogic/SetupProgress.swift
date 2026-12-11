@@ -67,6 +67,11 @@ public struct SetupProgress: Equatable, Sendable {
     }
   }
 
+  /// Whether `found` has an enabled copy and an older one waiting to be uninstalled.
+  public static func olderCopyWaiting(in found: [Copy]) -> Bool {
+    found.contains(where: \.isEnabled) && found.contains { !$0.isEnabled && $0.isUninstalling }
+  }
+
   /// The filter configuration, as last read.
   public enum Filter: Equatable, Sendable {
     case unknown, notInstalled, off, on
@@ -127,12 +132,16 @@ public struct SetupProgress: Equatable, Sendable {
   public var update: Update
   /// The steps whose error lines are showing.
   public var failed: Set<StepErrors.Step>
+  /// Whether the look-up found an older copy still waiting to be uninstalled beside the enabled
+  /// one, as after a replacement whose clean-up macOS leaves to the next restart.
+  public var olderCopyWaiting: Bool
 
   public init(
     extensionState: Extension = .unknown, filter: Filter = .unknown, save: Save = .none,
     confirmation: Confirmation = .none, update: Update = .none,
-    failed: Set<StepErrors.Step> = []
+    failed: Set<StepErrors.Step> = [], olderCopyWaiting: Bool = false
   ) {
+    self.olderCopyWaiting = olderCopyWaiting
     self.update = update
     self.extensionState = extensionState
     self.filter = filter

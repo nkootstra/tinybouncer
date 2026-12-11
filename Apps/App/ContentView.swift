@@ -21,7 +21,7 @@ struct ContentView: View {
       WaitingProposalsSection(policy: policy, router: router)
         .padding([.horizontal, .bottom], 20)
       TabView(selection: $router.tab) {
-        SetupView(controller: controller, flows: flows)
+        SetupView(controller: controller, policy: policy, flows: flows)
           .tabItem { Label("Setup", systemImage: "checklist") }
           .tag(WindowTab.setup)
         StatusView(policy: policy)
@@ -180,6 +180,7 @@ struct ConnectionLine: View {
 /// at the bottom, and other messages apart.
 private struct SetupView: View {
   let controller: FilterController
+  let policy: PolicyModel
   let flows: RecentFlowsModel
 
   var body: some View {
@@ -247,6 +248,11 @@ private struct SetupView: View {
   /// The lines that belong to no single step.
   private var messages: [String] {
     var lines: [String] = []
+    if StaleDoor.applies(
+      policy.connection, setup: controller.progress, gaveUp: policy.retry.hasGivenUp)
+    {
+      lines.append(StaleDoor.headline + ". " + StaleDoor.detail)
+    }
     if let check = controller.networkCheck.sentence { lines.append(check) }
     if controller.filterState == .on && !controller.awaitsConfirmation {
       lines.append(

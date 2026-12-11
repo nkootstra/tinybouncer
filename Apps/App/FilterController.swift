@@ -17,6 +17,7 @@ final class FilterController {
   private(set) var filterState = SetupProgress.Filter.unknown
   private(set) var saveState = SetupProgress.Save.none
   private(set) var update = SetupProgress.Update.none
+  private(set) var olderCopyWaiting = false
   /// The network check around the last save, for the window.
   private(set) var networkCheck = NetworkCheck.Phase.idle
   private(set) var lastResult: String?
@@ -37,7 +38,8 @@ final class FilterController {
   var progress: SetupProgress {
     SetupProgress(
       extensionState: extensionState, filter: filterState, save: saveState,
-      confirmation: confirmation, update: update, failed: Set(errors.entries.map(\.step)))
+      confirmation: confirmation, update: update, failed: Set(errors.entries.map(\.step)),
+      olderCopyWaiting: olderCopyWaiting)
   }
 
   /// Whether the extension waits for the person to turn it on in System Settings.
@@ -281,6 +283,7 @@ final class FilterController {
     case .found(let found):
       requests[id] = nil
       extensionState = SetupProgress.Extension(found: found)
+      olderCopyWaiting = SetupProgress.olderCopyWaiting(in: found)
       errors.succeeded(.lookUpExtension)
       run(
         flow.found(

@@ -63,3 +63,53 @@ func theHeaderNeverContradictsTheSteps(
     ConnectionWords(.connected, setup: serving, gaveUp: retry.hasGivenUp).headline
       == "Connected to the extension")
 }
+
+private func copy(_ version: String, enabled: Bool, uninstalling: Bool) -> SetupProgress.Copy {
+  SetupProgress.Copy(
+    version: version, isEnabled: enabled, isAwaitingUserApproval: false,
+    isUninstalling: uninstalling)
+}
+
+/// The bug seen on a real Mac after an update: the extension runs, the filter is on, and the
+/// connection name stays with the old copy, which waits to be uninstalled at the next restart.
+@Test(arguments: [
+  (
+    [copy("9", enabled: true, uninstalling: false), copy("6", enabled: false, uninstalling: true)],
+    true
+  ),
+  ([copy("9", enabled: true, uninstalling: false)], false),
+  ([copy("6", enabled: false, uninstalling: true)], false),
+  ([], false),
+])
+func anOlderCopyWaitingIsSeenInTheLookUp(found: [SetupProgress.Copy], waiting: Bool) {
+  #expect(SetupProgress.olderCopyWaiting(in: found) == waiting)
+}
+
+private let stale = SetupProgress(
+  extensionState: .enabled(version: "9"), filter: .on, olderCopyWaiting: true)
+private let staleAndUpdating = SetupProgress(
+  extensionState: .enabled(version: "9"), filter: .on, update: .updating(from: "6", to: "9"),
+  olderCopyWaiting: true)
+
+@Test(arguments: [
+  (ConnectionState.notReached, stale, true, true),
+  (.notReached, stale, false, false),
+  (.notReached, serving, true, false),
+  (.notReached, staleAndUpdating, true, false),
+  (
+    .notReached,
+    SetupProgress(extensionState: .enabled(version: "9"), filter: .off, olderCopyWaiting: true),
+    true, false
+  ),
+  (.connected, stale, true, false),
+  (.refused, stale, true, false),
+  (.checking, stale, true, false),
+])
+func theRestartMessageNeedsAnOlderCopyAndFailedRetries(
+  state: ConnectionState, setup: SetupProgress, gaveUp: Bool, applies: Bool
+) {
+  #expect(StaleDoor.applies(state, setup: setup, gaveUp: gaveUp) == applies)
+  let words = ConnectionWords(state, setup: setup, gaveUp: gaveUp)
+  #expect((words.headline == StaleDoor.headline) == applies)
+  if applies { #expect(!words.isConnecting && words.detail == StaleDoor.detail) }
+}

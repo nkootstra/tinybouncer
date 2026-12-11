@@ -159,7 +159,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - Development filter, its countdown, the app's errors (`StepErrors`), first-run steps
   (`SetupProgress`), when it activates and saves by itself (`InstallFlow`), uninstall
   (`UninstallFlow`), where it runs from (`AppLocation`), the network check after a save
-  (`NetworkCheck`), the window's headline, next action, header pill and development note (`HeaderPill`,
+  (`NetworkCheck`), the restart message when the connection name went stale (`StaleDoor`), the window's headline, next action, header pill and development note (`HeaderPill`,
   `DevelopmentNote`) and flows table (`FlowColumns`):
   `ExtensionLogic`, `AppLogic` → `ExtensionLogicTests`, `AppLogicTests`; the shells in `Apps/` have
   no tests
