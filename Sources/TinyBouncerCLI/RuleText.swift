@@ -18,7 +18,7 @@ enum RuleText {
     return [
       rule.id.uuidString, definition.action.rawValue, priority(definition),
       state(enabled: rule.enabled), process(of: definition), remote(definition.remote),
-      traffic(of: definition), rule.origin.rawValue, rule.notes,
+      traffic(of: definition), origin(rule.origin), rule.notes,
     ]
   }
 
@@ -60,23 +60,31 @@ enum RuleText {
   /// the owner and lifetime the list leaves out.
   static func detail(_ rule: Rule) -> String {
     let definition = rule.definition
-    return TerminalText.table([
-      ["ID", rule.id.uuidString],
-      ["Revision", String(rule.revision)],
-      ["Action", definition.action.rawValue],
-      ["Priority", definition.priority.rawValue],
-      ["State", state(enabled: rule.enabled)],
-      ["Process", process(of: definition)],
-      ["Owner", definition.owner.rawValue],
-      ["Remote", remote(definition.remote)],
-      ["Traffic", traffic(of: definition)],
-      ["Lifetime", lifetime(rule.lifetime)],
-      ["Profile", rule.profile ?? "every profile"],
-      ["Origin", rule.origin.rawValue],
-      ["Created by", rule.createdBy],
-      ["Created at", rule.createdAt.iso8601Text],
-      ["Notes", rule.notes],
-    ])
+    return TerminalText.table(
+      [
+        ["ID", rule.id.uuidString],
+        ["Revision", String(rule.revision)],
+        ["Action", definition.action.rawValue],
+        ["Priority", definition.priority.rawValue],
+        ["State", state(enabled: rule.enabled)],
+        ["Process", process(of: definition)],
+        ["Owner", definition.owner.rawValue],
+        ["Remote", remote(definition.remote)],
+        ["Traffic", traffic(of: definition)],
+        ["Lifetime", lifetime(rule.lifetime)],
+        ["Profile", rule.profile ?? "every profile"],
+        ["Origin", origin(rule.origin)],
+        ["Created by", rule.createdBy],
+      ]
+        // A built-in rule ships with the product, not at a moment.
+        + (rule.origin == .builtIn ? [] : [["Created at", rule.createdAt.iso8601Text]])
+        + [["Notes", rule.notes]])
+  }
+
+  /// Where a rule came from, as a person reads it: `built in` for a rule that ships with the
+  /// product, the origin's own word otherwise.
+  static func origin(_ origin: RuleOrigin) -> String {
+    origin == .builtIn ? "built in" : origin.rawValue
   }
 
   /// Only high is shown in a table, so the rules that beat all others stand out.
