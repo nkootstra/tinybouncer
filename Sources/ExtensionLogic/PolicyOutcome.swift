@@ -26,12 +26,9 @@ public enum PolicyReason: String, Hashable, Sendable, Codable, CaseIterable {
   /// The system gave no direction, or a protocol the rules cannot name, so the rules were not
   /// asked and the flow is allowed.
   case notDecidable
-  /// A rule names processes and the flow was held for its code's identity, which did not come in
-  /// time; allowed without asking the rules.
+  /// A rule names processes and the flow was not looked up for want of room (the queue or the
+  /// held flows were full); allowed without asking the rules. Counted as `overflow=`.
   case noIdentityInTime
-  /// A rule names processes and the lookup of the flow's code failed for a reason that may pass,
-  /// such as the process exiting or an error from the system; allowed without asking the rules.
-  case lookupFailed
   /// The filter stopped, or started again, while the flow was held; allowed.
   case stopped
 }
@@ -77,18 +74,27 @@ public struct PolicyOutcome: Hashable, Sendable, Codable {
   }
 
   /// What `policy` decides for a flow with `facts` opened by `process`. With no `process`, as when
-  /// the lookup has not answered or failed, the rules for any program decide alone when no rule
-  /// names a process, which makes the program irrelevant; otherwise the flow is allowed for
-  /// `missing`.
+  /// the lookup failed or came too late, the flow is an unidentified program: the rules that name
+  /// no process apply to it, such as a deny for a host, and the rules that name one do not match.
   public static func decide(
-    _ facts: FlowFacts, by process: ProcessIdentity?, missing: PolicyReason,
-    policy: FlowPolicy?, stage: EnforcementStage, at now: Date
+    _ facts: FlowFacts, by process: ProcessIdentity?, policy: FlowPolicy?, stage: EnforcementStage,
+    at now: Date
   ) -> PolicyOutcome {
-    if process == nil, policy?.needsProgram(at: now) == true {
-      return .allowed(missing, stage: stage)
-    }
-    return decide(
+    decide(
       facts.connection(by: process ?? .unidentified), policy: policy, stage: stage, at: now)
+  }
+
+  /// What a flow gets when it was not looked up at all, because the lookup queue or the held flows
+  /// were full: allowed with `noIdentityInTime` without asking the rules when a rule names a
+  /// process, as the program is then unknown for want of capacity, not for want of an identity;
+  /// otherwise the program is irrelevant and the rules decide.
+  public static func decideUnlooked(
+    _ facts: FlowFacts, policy: FlowPolicy?, stage: EnforcementStage, at now: Date
+  ) -> PolicyOutcome {
+    if policy?.needsProgram(at: now) == true {
+      return .allowed(.noIdentityInTime, stage: stage)
+    }
+    return decide(facts, by: nil, policy: policy, stage: stage, at: now)
   }
 
   /// The outcome of `evaluation`: a deny rule drops the flow while enforcing; every other verdict

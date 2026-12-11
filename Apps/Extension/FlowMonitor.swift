@@ -18,12 +18,13 @@ import os
 /// asked about once its lookup answers, off the flow's thread, and never held. While enforcing,
 /// such a flow is decided at once as an unidentified program when no rule names a process; when
 /// one does, the flow is held (`hold`, the system's pause verdict) and resumed with the rules'
-/// verdict once the lookup answers, or allowed (`noIdentityInTime`) after `FlowPause.timeout`,
-/// when its lookup is dropped from a full queue, when `FlowPause.capacity` flows are held already
-/// or when the filter stops. The two full cases are counted (`overflow=`) and the first is logged
-/// as an error, so an install shows whether they happen. A lookup that found no identity decides the flow as an unidentified
-/// program, matched by the rules for any program only. The queue holds at most `pendingCapacity` lookups and drops the oldest
-/// when full, so a burst of new processes cannot grow memory or a backlog. Lookups stop at the
+/// verdict once the lookup answers, or decided as an unidentified program after
+/// `FlowPause.timeout`. It is allowed unasked (`noIdentityInTime`) when its lookup is dropped from
+/// a full queue or `FlowPause.capacity` flows are held already, both counted (`overflow=`) with
+/// the first logged as an error, and when the filter stops. A lookup that failed or found no
+/// identity decides the flow as an unidentified program, matched by the rules for any program
+/// only. The queue holds at most `pendingCapacity` lookups and drops the oldest when full, so a
+/// burst of new processes cannot grow memory or a backlog. Lookups stop at the
 /// kernel's check (`kernelOnly`), reading the kernel's copy of the signature before the file's:
 /// nothing on disk is hashed.
 ///
@@ -56,6 +57,7 @@ final class FlowMonitor: Sendable {
   /// A flow held for its identity: its record, and how to resume it.
   private struct Held: Sendable {
     var sequence: UInt64
+    var facts: FlowFacts
     /// When the flow was held, which its resume waits at least `resumeDelay` after.
     var heldAt: DispatchTime
     var resume: @Sendable (FlowVerdict) -> Void
@@ -114,13 +116,12 @@ final class FlowMonitor: Sendable {
         ProcessIdentity.needsExecutablePath(cached) && policy?.needsProgram(at: record.time) == true
         ? try? token.executablePath().get() : nil
       record.policy = PolicyOutcome.decide(
-        facts, by: ProcessIdentity(cached, executablePath: path), missing: .lookupFailed,
+        facts, by: ProcessIdentity(cached, executablePath: path),
         policy: policy, stage: stage, at: record.time)
     } else if token == nil {
       record.identity = .noToken
       record.policy = PolicyOutcome.decide(
-        facts, by: .unidentified, missing: .lookupFailed, policy: policy, stage: stage,
-        at: record.time)
+        facts, by: .unidentified, policy: policy, stage: stage, at: record.time)
     } else if stage == .enforce {
       // Not cached. When a rule names a program, wait for the lookup if the flow can be held;
       // otherwise the program does not matter, or the flow is allowed without it.
@@ -133,8 +134,8 @@ final class FlowMonitor: Sendable {
       {
         return .hold
       }
-      record.policy = PolicyOutcome.decide(
-        facts, by: nil, missing: .noIdentityInTime, policy: policy, stage: stage, at: record.time)
+      record.policy = PolicyOutcome.decideUnlooked(
+        facts, policy: policy, stage: stage, at: record.time)
     }
     // While shadowing, a flow whose identity is not cached is asked about once the lookup answers.
     let drops = stage == .enforce ? record.policy?.drops == true : developmentDrops
@@ -157,7 +158,7 @@ final class FlowMonitor: Sendable {
       }
       let sequence = state.flows.add(record)
       _ = state.held.hold(
-        Held(sequence: sequence, heldAt: .now(), resume: resume), as: flowID)
+        Held(sequence: sequence, facts: facts, heldAt: .now(), resume: resume), as: flowID)
       state.flows.countHeld()
       let dropped = state.pending.push(
         Pending(
@@ -190,17 +191,25 @@ final class FlowMonitor: Sendable {
       FlowPause.timeout.components.seconds * 1000
         + FlowPause.timeout.components.attoseconds / 1_000_000_000_000_000))
 
-  /// Allows a held flow without its lookup's answer, if it is still held.
+  /// Lets a held flow go without its lookup's answer, if it is still held. After the timeout the
+  /// rules decide it as an unidentified program, so a deny that names no process still drops it;
+  /// for the queue overflowing it is allowed without asking them, as the stop does.
   private func letGo(_ id: UUID, because cause: UnansweredCause) {
     let taken = state.withLock { state -> Held? in
-      guard let held = state.held.take(id) else { return nil }
-      state.flows.settle(
-        held.sequence, policy: .allowed(.noIdentityInTime, stage: .enforce), verdict: .allow)
-      state.flows.countResumedWithoutAnswer(cause)
-      return held
+      state.held.take(id)
     }
     guard let taken else { return }
-    resume(taken, with: .allow)
+    let outcome: PolicyOutcome =
+      cause == .timeout
+      ? PolicyOutcome.decide(
+        taken.facts, by: nil, policy: policy.current.policy, stage: .enforce, at: Date())
+      : .allowed(.noIdentityInTime, stage: .enforce)
+    let verdict: FlowVerdict = outcome.drops ? .drop : .allow
+    state.withLock { state in
+      state.flows.settle(taken.sequence, policy: outcome, verdict: verdict)
+      state.flows.countResumedWithoutAnswer(cause)
+    }
+    resume(taken, with: verdict)
     if cause == .overflow { reportOverflow() }
   }
 
@@ -297,7 +306,7 @@ final class FlowMonitor: Sendable {
       var skipped = dropped
       skipped.record.identity = .skipped
       if skipped.heldID == nil {
-        self.settleDeferred(&skipped, process: nil, missing: .noIdentityInTime)
+        self.settleDeferred(&skipped, process: nil, looked: false)
       } else {
         skipped.record.policy = .allowed(.noIdentityInTime, stage: .enforce)
       }
@@ -309,12 +318,16 @@ final class FlowMonitor: Sendable {
   /// recorded only, as the flow kept the development filter's verdict. Off the flow's thread, and
   /// outside the lock the flow's thread takes.
   private func settleDeferred(
-    _ pending: inout Pending, process: ProcessIdentity?, missing: PolicyReason
+    _ pending: inout Pending, process: ProcessIdentity?, looked: Bool = true
   ) {
     guard pending.record.policy == nil else { return }
-    let outcome = PolicyOutcome.decide(
-      pending.facts, by: process, missing: missing, policy: policy.current.policy,
-      stage: .shadow, at: pending.record.time)
+    let outcome =
+      looked
+      ? PolicyOutcome.decide(
+        pending.facts, by: process, policy: policy.current.policy, stage: .shadow,
+        at: pending.record.time)
+      : PolicyOutcome.decideUnlooked(
+        pending.facts, policy: policy.current.policy, stage: .shadow, at: pending.record.time)
     pending.record.policy = outcome
     let sequence = pending.sequence
     state.withLock { $0.flows.settle(sequence, policy: outcome) }
@@ -324,8 +337,8 @@ final class FlowMonitor: Sendable {
   /// or the stop let it go first. The rules are asked outside the lock the flow thread takes.
   private func resumeHeld(_ id: UUID, _ pending: inout Pending, process: ProcessIdentity?) {
     let outcome = PolicyOutcome.decide(
-      pending.facts, by: process, missing: .lookupFailed, policy: policy.current.policy,
-      stage: .enforce, at: pending.record.time)
+      pending.facts, by: process, policy: policy.current.policy, stage: .enforce,
+      at: pending.record.time)
     let verdict: FlowVerdict = outcome.drops ? .drop : .allow
     let taken = state.withLock { state -> Held? in
       guard let held = state.held.take(id) else { return nil }
@@ -379,7 +392,7 @@ final class FlowMonitor: Sendable {
       if let id = next.heldID {
         resumeHeld(id, &next, process: process)
       } else {
-        settleDeferred(&next, process: process, missing: .lookupFailed)
+        settleDeferred(&next, process: process)
       }
       let record = next.record
       let firstOfItsKind = state.withLock { state in
