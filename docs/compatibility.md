@@ -273,13 +273,16 @@ newer one writes.
 
 `exportRules` answers with a rules file under `file`, read as strictly as one on disk: a client
 that cannot read it fails the call with `undecodableAnswer` rather than show or save part of it.
+The built-in rules are in neither `file` nor `leftOut`, which would list the same ids every time:
+the answer's `builtInCount`, an integer a client reads as 0 when it is absent, says how many were
+left out. The file's `formatVersion` does not change, since an entry cannot say `builtIn`.
 The answer's other fields are tolerant. A file cannot hold a rule of one profile or one that lasts
 until an app quits or the user logs out, so those are left out, never widened, and named by id in
 `leftOut`. The file holds no more than 10,000 rules; a service holding more refuses the export with
 `invalidRequest` rather than cut the file short.
 
 `importRules` only adds. An entry whose definition, lifetime and enabled state a rule has already,
-or an earlier entry has, is skipped and counted in `skipped`; notes do not count. An entry whose
+a built-in rule included, or an earlier entry has, is skipped and counted in `skipped`; notes do not count. An entry whose
 definition a rule has with another lifetime or enabled state refuses the whole import with
 `alreadyExists`, as `addRule` would, and two such entries in one file refuse it with
 `invalidRequest`: the import never changes a rule and does not guess which entry is meant. A file

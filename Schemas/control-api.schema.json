@@ -2148,8 +2148,13 @@
       "type": "object"
     },
     "RulesExport": {
-      "description": "Every rule a rules file can hold, sorted by the JSON of each entry, and the ids of the rules it cannot hold, oldest first: rules of one profile and rules that last until an app quits or the user logs out. The file is as strict as any rules file.",
+      "description": "Every rule a rules file can hold, sorted by the JSON of each entry, and the ids of the rules it cannot hold, oldest first: rules of one profile and rules that last until an app quits or the user logs out. The built-in rules are in neither, and builtInCount says how many were left out; an older service does not send it. The file is as strict as any rules file.",
       "properties": {
+        "builtInCount": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
         "file": {
           "$ref": "#/$defs/RulesFile"
         },
