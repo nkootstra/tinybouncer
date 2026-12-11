@@ -35,7 +35,8 @@ struct ExportRulesCommand: ClientCommand {
     let count = RulesFileText.rules(export.file.rules.count)
     guard let path else {
       output.write(String(decoding: file, as: UTF8.self))
-      if !export.leftOut.isEmpty { output.console.standardError(RulesFileText.leftOut(export)) }
+      let notes = RulesFileText.leftOut(export) + RulesFileText.builtIn(export)
+      if !notes.isEmpty { output.console.standardError(notes) }
       return ExitStatus.success
     }
     do {
@@ -46,7 +47,7 @@ struct ExportRulesCommand: ClientCommand {
     try output.show(
       .export(export),
       text: "Wrote \(count) to \(TerminalText.sanitized(path, limit: .max)).\n"
-        + (export.leftOut.isEmpty ? "" : RulesFileText.leftOut(export)))
+        + RulesFileText.leftOut(export) + RulesFileText.builtIn(export))
     return ExitStatus.success
   }
 }
@@ -93,11 +94,21 @@ enum RulesFileText {
     count == 1 ? "1 rule" : "\(count) rules"
   }
 
-  /// Which rules an export left out, and why; ids only, which the service makes.
+  /// Which rules an export left out, and why; ids only, which the service makes. Nothing when it
+  /// left none out.
   static func leftOut(_ export: RulesExport) -> String {
-    """
-    Left out \(rules(export.leftOut.count)) that a rules file cannot hold, as it belongs to one \
-    profile or lasts until an app quits or the user logs out:
-    """ + "\n" + export.leftOut.map { "  \($0.uuidString)\n" }.joined()
+    if export.leftOut.isEmpty { return "" }
+    return """
+      Left out \(rules(export.leftOut.count)) that a rules file cannot hold, as it belongs to one \
+      profile or lasts until an app quits or the user logs out:
+      """ + "\n" + export.leftOut.map { "  \($0.uuidString)\n" }.joined()
+  }
+
+  /// That an export holds no built-in rule, which every Tiny Bouncer has; nothing when there are
+  /// none.
+  static func builtIn(_ export: RulesExport) -> String {
+    export.builtInCount == 0
+      ? ""
+      : "Left out \(rules(export.builtInCount)) built in, which every Tiny Bouncer has already.\n"
   }
 }

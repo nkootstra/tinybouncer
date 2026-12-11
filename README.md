@@ -601,13 +601,13 @@ ID                                    ACTION  PRIORITY  STATE     PROCESS       
 | --- | --- |
 | `tinybouncer status` | Whether the firewall is filtering, its mode, whether agents have access, active profile, extension health and versions |
 | `tinybouncer version` | The release the extension is and the Control API version it speaks; `--version` is the tool's own |
-| `tinybouncer rules list` | The rules, oldest first, with protocol, direction and ports in one column (`tcp out 443`) and `high` priority marked. Filter with `--action allow\|deny\|ask`, `--origin user\|alert\|agent\|import\|blocklist\|builtIn`, `--enabled` or `--disabled`; filters combine |
+| `tinybouncer rules list` | The rules, oldest first, with protocol, direction and ports in one column (`tcp out 443`) and `high` priority marked. A [built-in rule](#built-in-rules) shows `built in` as its origin. Filter with `--action allow\|deny\|ask`, `--origin user\|alert\|agent\|import\|blocklist\|builtIn`, `--enabled` or `--disabled`; filters combine |
 | `tinybouncer rules show <id>` | Every field of one rule, with the revision that `rules update` and `rules remove` need, and the owner and lifetime the list leaves out |
 | `tinybouncer rules add --file <path>` | Add the rule in a JSON file (`-` for standard input), or propose it when it would let more traffic through |
-| `tinybouncer rules update <id> --if-revision <n>` | Change a rule: `--enable`, `--disable`, `--notes <text>`, or `--file` with a JSON `set` object; proposed when it would let more traffic through |
-| `tinybouncer rules remove <id> --if-revision <n>` | Remove a rule, or propose removing it when that would let more traffic through |
+| `tinybouncer rules update <id> --if-revision <n>` | Change a rule: `--enable`, `--disable`, `--notes <text>`, or `--file` with a JSON `set` object; proposed when it would let more traffic through. For a built-in rule only `--enable` and `--disable` are possible, and the command line, which is an `operator`, is refused them |
+| `tinybouncer rules remove <id> --if-revision <n>` | Remove a rule, or propose removing it when that would let more traffic through; a built-in rule cannot be removed |
 | `tinybouncer rules explain --host <name> \| --ip <addr> --port <n>` | What the firewall would do with a connection now and why: the deciding rule, mode or filter, the rules that lost and the step each lost on, and the rules not in force that would cover it. Describe the app with `--app <code ID or /path>`, and the traffic with `--protocol tcp\|udp`, `--direction out\|in` and `--owner me\|system\|otherUser`; exits 0 whatever the verdict |
-| `tinybouncer rules export [--output <path>]` | The rules as a `.tinybouncer-rules` file, on standard output or in `<path>`; see [Rules files](#rules-files) |
+| `tinybouncer rules export [--output <path>]` | The rules as a `.tinybouncer-rules` file, on standard output or in `<path>`; see [Rules files](#rules-files). Built-in rules are left out, and the command says how many |
 | `tinybouncer rules import <path>` | Add the new rules of a `.tinybouncer-rules` file at once, or propose them all as one change when any would let more traffic through |
 | `tinybouncer mode set <mode>` | Set the mode, `silentDeny`, `alert` or `silentAllow`: made at once toward `silentDeny`, proposed otherwise |
 | `tinybouncer filter pause --minutes <n>` | Allow every connection for 1 to 1440 minutes; proposed unless the firewall gives you a person's role |
