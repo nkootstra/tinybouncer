@@ -202,8 +202,10 @@ nscurl https://example.com
 ```
 
 fails while the filter is on. In the first test install `curl https://example.com` failed too,
-while resolving the name. The filter drops only connections the system names as `example.com` or
-a subdomain and allows every connection whose hostname it is not told.
+while resolving the name. In shadow, the default stage, the filter drops only connections the system
+names as `example.com` or a subdomain and allows every connection whose hostname it is not told; a
+build with `TinyBouncerEnforcePolicy` on enforces deny rules instead. The Setup tab says which: it
+reads the stage from the recent flows, so click Refresh on Recent Flows first.
 
 ### Watch the log
 
