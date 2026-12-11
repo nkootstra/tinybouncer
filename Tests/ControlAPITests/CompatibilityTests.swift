@@ -30,13 +30,17 @@ private let closedDefinitions: Set<String> = [
   "VerdictSource", "PrecedenceStep", "InactiveReason",
   // A rules file is closed both ways, in an export as on disk.
   "RulesFile", "RulesFileEntry", "RulesFileLifetime",
+  // An answer to an alert is a choice sent toward the service and kept in the audit log; the
+  // kinds and statuses an alert holds are open values where it uses them.
+  "AlertChoice", "AlertVerdict", "AlertServer", "AlertPort", "AlertDuration", "AlertKind",
+  "AlertStatus",
 ]
 private let openDefinitions: Set<String> = [
   "ResponseEnvelope", "Response", "ControlError", "Status", "Version", "Capabilities", "Rule",
   "ChangeOutcome", "Proposal", "ProposalResolution", "AuditEntry", "AuditActor", "AuditPage",
   "CallerIdentity", "CallerUser", "CallerCode", "CallerObserved", "CallerExecutable",
   "VerdictExplanation", "ExplainedRule",
-  "RulesExport", "ImportOutcome",
+  "RulesExport", "ImportOutcome", "ConnectionAlert", "AlertOutcome", "AnsweredAlert",
 ]
 
 private func definitions() throws -> [String: JSON] {
@@ -279,7 +283,10 @@ private func carriesUnknown(_ envelope: ResponseEnvelope) -> Bool {
         || $0.afterAgentAccess?.isUnknown == true
         || $0.beforeAgentNarrowAllow?.isUnknown == true
         || $0.afterAgentNarrowAllow?.isUnknown == true || $0.reason?.isUnknown == true
+        || $0.answered.map { $0.alert.kind.isUnknown || $0.alert.status.isUnknown } == true
     }
+  case .success(.alerts(let alerts)):
+    alerts.contains { $0.kind.isUnknown || $0.status.isUnknown }
   case .success(.explanation(let explanation)):
     explanation.verdict.isUnknown || explanation.decidedBy.isUnknown
       || explanation.mode.isUnknown || explanation.filter.isUnknown
