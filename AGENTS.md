@@ -77,6 +77,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 
 - Matching, precedence: `TinyBouncerCore/Matching.swift`, `Decision.swift` →
   `TinyBouncerCoreTests`
+- What makes an allow narrow enough for an agent to make alone: `TinyBouncerCore/NarrowAllow.swift` →
+  `NarrowAllowTests.swift`
 - Blocklist entries and matching: `TinyBouncerCore/Blocklist.swift` → `BlocklistTests.swift`
 - Blocklist text, its formats and caps: `TinyBouncerCore/BlocklistFile.swift` →
   `BlocklistFileTests.swift`
