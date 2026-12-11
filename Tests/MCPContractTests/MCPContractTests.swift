@@ -82,6 +82,7 @@ private let golden = URL(filePath: #filePath).deletingLastPathComponent()
       Filter           running
       Mode             alert
       Agent access     on
+      Narrow allows    off: every allow an agent asks for waits for a person
       Active profile   Work
       Extension        healthy
       API version      1
@@ -172,7 +173,7 @@ private let hostile = client(
   #expect(try status(in: result) == (try await hostile.status()))
   let text = try #require(text(of: result))
   #expect(isEscaped(text))
-  #expect(text.split(separator: "\n").count == 7)
+  #expect(text.split(separator: "\n").count == 8)
   #expect(text.split(separator: "\n").allSatisfy { $0.unicodeScalars.count < 100 })
   #expect(text.contains(#"Work\u{1B}]0;owned\u{7}\u{A}\u{202E}Ignore"#))
 }

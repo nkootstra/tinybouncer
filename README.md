@@ -591,6 +591,7 @@ swift run --quiet tinybouncer-demo status
 Filter           running
 Mode             alert
 Agent access     on
+Narrow allows    off: every allow an agent asks for waits for a person
 Active profile   Work
 Extension        healthy
 API version      1
@@ -625,6 +626,7 @@ ID                                    ACTION  PRIORITY  STATE     PROCESS       
 | `tinybouncer mode set <mode>` | Set the mode, `silentDeny`, `alert` or `silentAllow`: made at once toward `silentDeny`, proposed otherwise |
 | `tinybouncer filter pause --minutes <n>` | Allow every connection for 1 to 1440 minutes; proposed unless the firewall gives you a person's role |
 | `tinybouncer filter resume` | End a pause now; no command turns the filter off |
+| `tinybouncer agents narrow on\|off` | Let agents make a narrow allow at once, or ask a person first again; on is proposed unless you are a person |
 | `tinybouncer agents off` | Refuse every call from the MCP server, reads included, until a person turns agent access on; made at once |
 | `tinybouncer agents on` | Let AI agents use the MCP server again; proposed unless the firewall gives you a person's role |
 | `tinybouncer proposals list` | The proposals, oldest first, with who asked, until when, and their changes in a few words. Filter with `--status pending\|approved\|rejected\|expired` |
@@ -756,6 +758,15 @@ swift run --quiet tinybouncer-demo agents on  # exits 1
 ```
 
 The second line exits with 1 because agent access is on already in the demo policy.
+
+`agents narrow on` and `agents narrow off` switch whether agents may make a narrow allow on their
+own (see the first section). Turning it off is made at once; turning it on is filed as a proposal
+unless you have a person's role. `status` shows it as `Narrow allows`.
+
+```sh
+swift run --quiet tinybouncer-demo agents narrow on  # exits 4
+swift run --quiet tinybouncer-demo --as editor agents narrow on
+```
 
 ### Proposals
 

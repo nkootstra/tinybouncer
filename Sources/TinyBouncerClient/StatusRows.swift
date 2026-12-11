@@ -19,6 +19,7 @@ extension FirewallStatus {
       ],
       ["Mode", mode.shown(\.rawValue)],
       ["Agent access", agentAccessText],
+      ["Narrow allows", narrowAllowText],
       ["Active profile", activeProfile ?? "none"],
       ["Extension", extensionHealth.shown(\.rawValue)],
     ]
@@ -37,6 +38,18 @@ extension FirewallStatus {
     case .known(.off) where storeIssue != nil: "off: the saved policy was not read"
     case .known(.off): "off: the MCP server is refused"
     case let access?: access.shown(\.rawValue)
+    }
+  }
+
+  /// Whether an agent may make a narrow allow without a person; an older service that does not
+  /// report it is never shown as on.
+  private var narrowAllowText: String {
+    switch agentNarrowAllow {
+    case nil: "not reported"
+    case .known(.off) where storeIssue != nil: "off: the saved policy was not read"
+    case .known(.off): "off: every allow an agent asks for waits for a person"
+    case .known(.on): "on: an agent may allow one program to one host and port for up to an hour"
+    case let setting?: setting.shown(\.rawValue)
     }
   }
 
