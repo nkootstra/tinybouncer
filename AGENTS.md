@@ -142,6 +142,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `SQLitePolicyStore.swift` → `PolicyStoreTests.swift`; what the extension logs of it at start:
   `StoreProbe.swift` → `StoreProbeTests.swift`
 - Code ID forms: `TinyBouncerCore/CodeID.swift` → `TinyBouncerCoreTests/CodeIDTests.swift`
+- An alert answer as a rule, whether it needs the person present, the registrable domain:
+  `TinyBouncerCore/AlertChoice.swift` → `TinyBouncerCoreTests/AlertChoiceTests.swift`
 - Code identity, identity issues and their severity, interpreters, the identity cache and its
   shared, locked form, which lookup path settles (`LookupPath`): `Identity` → `IdentityTests`
 - Audit token to code identity, from the kernel's copy of the signature or else the file's, its
