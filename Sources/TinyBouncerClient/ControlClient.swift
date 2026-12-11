@@ -219,6 +219,22 @@ public struct ControlClient: Sendable {
     return outcome
   }
 
+  /// Turns on or off that agents may allow narrowly on their own (`AgentNarrowAllow`). Off is
+  /// applied at once for every caller allowed to write; on gives agents power, so a caller below a
+  /// person files it as a proposal. An `applied` outcome carries the setting now.
+  ///
+  /// Throws `ControlError.invalidRequest` when it is `setting` already, and
+  /// `ControlError.tooManyProposals` as `addRule` does.
+  public func setAgentNarrowAllow(
+    _ setting: AgentNarrowAllow, rationale: String = "", dryRun: Bool = false
+  ) async throws(ControlError) -> ChangeOutcome {
+    guard
+      case .change(let outcome) = try await send(
+        .setAgentNarrowAllow(setting, rationale: rationale, dryRun: dryRun))
+    else { throw .undecodableAnswer }
+    return outcome
+  }
+
   /// The audit entries that pass `query`, newest first: 100 unless `query.limit` says otherwise;
   /// and what the service says about the part of the log they come from, such as how many entries
   /// in it cannot be read. Throws `ControlError.invalidRequest` for a limit below 1 or above 1,000.

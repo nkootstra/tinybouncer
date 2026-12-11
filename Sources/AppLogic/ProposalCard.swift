@@ -129,6 +129,8 @@ public enum ProposalWords {
     case .known(.resumeFilter): "resume the filter"
     case .known(.setAgentAccess(.on)): "turn agent access on"
     case .known(.setAgentAccess(.off)): "turn agent access off"
+    case .known(.setAgentNarrowAllow(.on)): "let agents allow narrowly"
+    case .known(.setAgentNarrowAllow(.off)): "stop agents allowing on their own"
     case .unknown: "make a change this app cannot read"
     }
   }
@@ -219,6 +221,15 @@ public enum ProposalWords {
       return ChangeCard(
         title: "Turn agent access off", fields: [],
         note: "Tiny Bouncer answers no call from its MCP server.")
+    case .known(.setAgentNarrowAllow(.on)):
+      return ChangeCard(
+        title: "Let agents allow narrowly", fields: [],
+        note: "An agent may then allow one program to reach one host on one port for up to an "
+          + "hour without asking you first. Anything wider still waits for you.")
+    case .known(.setAgentNarrowAllow(.off)):
+      return ChangeCard(
+        title: "Stop agents allowing on their own", fields: [],
+        note: "Every allow an agent asks for waits for you.")
     case .unknown(let value):
       return ChangeCard(
         title: "A change this app cannot read",

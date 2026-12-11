@@ -28,7 +28,8 @@ var controlAPIDefinitions: [any JSONSchemaDescribing.Type] {
     RequestEnvelope.self, ControlRequest.self, ControlCall.self, RuleQuery.self, CallerRole.self,
     ResponseEnvelope.self, ControlResponse.self, ControlError.self, FirewallStatus.self,
     FilterState.self,
-    OperationMode.self, AgentAccess.self, ExtensionHealth.self, StoreIssue.self, AuditIssue.self,
+    OperationMode.self, AgentAccess.self, AgentNarrowAllow.self, ExtensionHealth.self,
+    StoreIssue.self, AuditIssue.self,
     ServiceVersion.self,
     ServiceCapabilities.self,
     Rule.self, RuleDefinition.self, ProcessMatch.self, OwnerMatch.self, RemoteMatch.self,
@@ -37,7 +38,8 @@ var controlAPIDefinitions: [any JSONSchemaDescribing.Type] {
     RuleLifetime.self, RuleOrigin.self, ChangeOutcome.self, ChangeStatus.self,
     ChangeEffect.self, Proposal.self, ProposalStatus.self, PolicyChange.self,
     ProposalQuery.self, ProposalResolution.self, RuleUpdate.self, AuditQuery.self,
-    AuditEntry.self, AuditAction.self, AuditResult.self, AuditActor.self, AuditPage.self,
+    AuditEntry.self, AuditAction.self, AuditReason.self, AuditResult.self, AuditActor.self,
+    AuditPage.self,
     CallerIdentity.self, CallerIdentity.Kind.self, CallerIdentity.User.self,
     CallerIdentity.Code.self, CallerIdentity.Observed.self, CallerIdentity.Executable.self,
     ClaimedClient.self,
@@ -167,6 +169,14 @@ extension ControlRequest: JSONSchemaDescribing {
           "rationale": .string(atMost: Proposal.maximumRationaleLength), "dryRun": .boolean,
         ],
         ["agentAccess"]
+      )
+    case .setAgentNarrowAllow:
+      return (
+        [
+          "agentNarrowAllow": .ref(AgentNarrowAllow.self),
+          "rationale": .string(atMost: Proposal.maximumRationaleLength), "dryRun": .boolean,
+        ],
+        ["agentNarrowAllow"]
       )
     case .explainVerdict:
       return (["connection": .ref(DescribedConnection.self)], ["connection"])
@@ -343,6 +353,7 @@ extension FirewallStatus: JSONSchemaDescribing {
         "extensionHealth": .openEnumeration(ExtensionHealth.self),
         "storeIssue": .openEnumeration(StoreIssue.self),
         "agentAccess": .openEnumeration(AgentAccess.self),
+        "agentNarrowAllow": .openEnumeration(AgentNarrowAllow.self),
         "auditIssue": .openEnumeration(AuditIssue.self),
         "apiVersion": .integer,
         "productVersion": .string,
@@ -377,6 +388,16 @@ extension AgentAccess: JSONSchemaDescribing {
   static var jsonSchema: JSONSchema {
     .enumeration(of: AgentAccess.self).described(
       "Whether the MCP server may use the Control API. Changes no verdict.")
+  }
+}
+
+extension AgentNarrowAllow: JSONSchemaDescribing {
+  static let definitionName = "AgentNarrowAllow"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: AgentNarrowAllow.self).described(
+      "Whether an agent may make a narrow allow rule without a person: one program, one host, "
+        + "one port, at most an hour. Changes no verdict by itself.")
   }
 }
 
@@ -691,6 +712,8 @@ extension PolicyChange: JSONSchemaDescribing {
           break
         case .setAgentAccess:
           properties["agentAccess"] = .ref(AgentAccess.self)
+        case .setAgentNarrowAllow:
+          properties["agentNarrowAllow"] = .ref(AgentNarrowAllow.self)
         }
         return .closedObject(properties, required: properties.keys.sorted())
       }
@@ -734,6 +757,7 @@ extension ChangeOutcome: JSONSchemaDescribing {
         "mode": .openEnumeration(OperationMode.self),
         "filter": .openUnion(FilterState.self),
         "agentAccess": .openEnumeration(AgentAccess.self),
+        "agentNarrowAllow": .openEnumeration(AgentNarrowAllow.self),
         "proposal": .ref(Proposal.self),
         "auditID": .uuid,
       ],
@@ -901,6 +925,9 @@ extension AuditEntry: JSONSchemaDescribing {
         "afterFilter": .openUnion(FilterState.self),
         "beforeAgentAccess": .openEnumeration(AgentAccess.self),
         "afterAgentAccess": .openEnumeration(AgentAccess.self),
+        "beforeAgentNarrowAllow": .openEnumeration(AgentNarrowAllow.self),
+        "afterAgentNarrowAllow": .openEnumeration(AgentNarrowAllow.self),
+        "reason": .openEnumeration(AuditReason.self),
         "added": .integer,
         "skipped": .integer,
       ],
@@ -1027,6 +1054,15 @@ extension AuditAction: JSONSchemaDescribing {
 
   static var jsonSchema: JSONSchema {
     .enumeration(of: AuditAction.self).described("What a recorded write was.")
+  }
+}
+
+extension AuditReason: JSONSchemaDescribing {
+  static let definitionName = "AuditReason"
+
+  static var jsonSchema: JSONSchema {
+    .enumeration(of: AuditReason.self).described(
+      "Why the write gate let a change be made, besides the caller's role.")
   }
 }
 
