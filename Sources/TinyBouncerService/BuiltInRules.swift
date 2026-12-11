@@ -103,16 +103,17 @@ public struct BuiltInRules: Hashable, Sendable {
   /// moment, so it is the start of the epoch and lists oldest first.
   public static let createdAt = Date(timeIntervalSince1970: 0)
 
-  /// The table this release ships.
+  /// The table this release ships: `allow` rules of priority `high`, each naming Apple platform
+  /// code by its code ID (`apple/<signing id>`) or any program, with a fixed remote, port and
+  /// protocol, and never a host, so third-party code cannot inherit it.
   ///
-  /// EMPTY until the real table lands: its entries are written from what the flow log shows on
-  /// real Macs, not from memory. Each entry is an `allow` rule of priority `high` that names
-  /// Apple platform code by its code ID (`apple/<signing id>`) or any program, with a fixed
-  /// remote, port and protocol, and never a host, so third-party code cannot inherit it. The DNS
-  /// entry is open: a lookup is attributed to the program that asked, not to mDNSResponder, so its
-  /// shape (any program, port 53, the system's resolvers) waits for the flow sample. Entries need
-  /// constant ids, one test each, and a bump of `version` when the table changes.
-  public static let shipped = BuiltInRules(version: 1, table: [])
+  /// A rule holds one program, one remote and one protocol, so a row of the design that has two
+  /// is two rules with ids that say so (`dns.udp`, `dns.tcp`); `BuiltInID` names each. Each
+  /// entry needs a constant id, one test, and a bump of `version` when the table changes.
+  public static let shipped = BuiltInRules(version: 1, table: BuiltInTable.entries)
+
+  /// No built-in rules: what `PolicyState` has unless its host passes `shipped`.
+  public static let none = BuiltInRules(version: 1, table: [])
 
   /// Raised whenever the table changes.
   public let version: Int

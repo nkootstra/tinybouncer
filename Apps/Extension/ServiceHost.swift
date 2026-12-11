@@ -61,7 +61,7 @@ final class ServiceHost: Sendable {
     let storeLogger = Logger(subsystem: "com.tinybouncer", category: "store")
     // What the store does not hold yet: a new store starts in alert mode, filter running.
     let state = PolicyState(
-      rules: [], filter: .running, mode: .alert, extensionHealth: .healthy,
+      rules: [], builtIn: .shipped, filter: .running, mode: .alert, extensionHealth: .healthy,
       productVersion: productVersion)
     guard
       let support = FileManager.default.urls(

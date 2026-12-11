@@ -84,7 +84,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `TinyBouncerCoreTests/RuleCodingTests.swift`
 - Built-in rules (compiled-in table, the person's switches in the store):
   `TinyBouncerService/BuiltInRules.swift`, `PolicyState.swift` →
-  `TinyBouncerServiceTests/BuiltInRuleTests.swift`, `TinyBouncerStoreTests/PolicyStoreTests.swift`
+  `TinyBouncerServiceTests/BuiltInRuleTests.swift`, `TinyBouncerStoreTests/PolicyStoreTests.swift`;
+  the shipped table, `BuiltInTable.swift` → `ShippedBuiltInTests.swift`
 - Verdict and its explanation, expiry, modes: `TinyBouncerCore/PolicySnapshot.swift` →
   `TinyBouncerCoreTests/SnapshotTests.swift`, `OrderIndependenceTests.swift`
 - Roles and each call's minimum role: `ControlAPI/CallerRole.swift`, `ControlRequest.swift` →
