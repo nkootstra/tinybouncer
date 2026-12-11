@@ -12,6 +12,9 @@ public enum PersonChange: Hashable, Sendable {
   /// Allow every connection for `minutes`, from 1 to `PolicyChange.maximumPauseMinutes`.
   case pause(minutes: Int)
   case resume
+  /// Switch the built-in rule `id`, last read at `revision`, on or off. `sentence` is what the app
+  /// says of it, escaped already.
+  case switchBuiltIn(id: UUID, revision: Int, on: Bool, sentence: String)
 
   /// The pauses the menu-bar item offers, in minutes.
   public static let pauseChoices = [5, 15, 30, 60]
@@ -26,6 +29,10 @@ public enum PersonChange: Hashable, Sendable {
       "pause the filter for \(FilterWords.minutes(minutes)), allowing every connection"
     case .resume:
       "resume the filter"
+    case .switchBuiltIn(_, _, let on, let sentence):
+      on
+        ? BuiltInWords.onReason(sentence)
+        : "switch off a built-in rule: \(sentence)"
     }
   }
 
@@ -35,6 +42,8 @@ public enum PersonChange: Hashable, Sendable {
     case .setMode(let mode): "The mode is \(ModeWords.title(mode).lowercased()) now."
     case .pause(let minutes): "The filter is paused for \(FilterWords.minutes(minutes))."
     case .resume: "The filter runs again."
+    case .switchBuiltIn(_, _, let on, _):
+      "The built-in rule is \(on ? "on" : "off") now."
     }
   }
 
@@ -45,6 +54,9 @@ public enum PersonChange: Hashable, Sendable {
     case .setMode(let mode): try await client.setMode(mode, dryRun: dryRun)
     case .pause(let minutes): try await client.pauseFilter(minutes: minutes, dryRun: dryRun)
     case .resume: try await client.resumeFilter(dryRun: dryRun)
+    case .switchBuiltIn(let id, let revision, let on, _):
+      try await client.updateRule(
+        id: id, ifRevision: revision, set: RuleUpdate(enabled: on), dryRun: dryRun)
     }
   }
 }

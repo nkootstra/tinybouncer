@@ -104,7 +104,11 @@ final class ServiceHost: Sendable {
       logger.fault("Service started but did not answer getStatus")
       return
     }
-    let count: Int? = if case .success(.rules(let rules)) = rules { rules.count } else { nil }
+    // The person's own rules: the built-in ones ship with the product and are not counted.
+    let count: Int? =
+      if case .success(.rules(let rules)) = rules { rules.count { $0.origin != .builtIn } } else {
+        nil
+      }
     let line = ServiceLog.started(status: firewall, rules: count)
     if line.degraded {
       logger.fault("\(line.text, privacy: .public)")

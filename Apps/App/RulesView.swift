@@ -1,9 +1,10 @@
 import AppLogic
 import SwiftUI
 
-/// The rules the extension holds, read only, oldest first: what is in force. Read when the tab
-/// opens, when the connection comes up or goes, and on Refresh. Every cell a caller could have
-/// chosen is escaped in AppLogic and shown verbatim.
+/// The rules the extension holds: the person's own, read only, oldest first, and below them the
+/// built-in rules, each with an On/Off switch and nothing else to change. Read when the tab opens,
+/// when the connection comes up or goes, and on Refresh. Every cell a caller could have chosen is
+/// escaped in AppLogic and shown verbatim.
 struct RulesView: View {
   let policy: PolicyModel
 
@@ -13,7 +14,7 @@ struct RulesView: View {
         Text(
           policy.rulesProblem
             ?? (policy.connection.isConnected
-              ? "The rules the extension holds, oldest first. Read only."
+              ? BuiltInWords.yoursTitle + ", oldest first. Read only."
               : policy.connectionWords.headline)
         )
         .foregroundStyle(.secondary)
@@ -46,9 +47,103 @@ struct RulesView: View {
         TableColumn("Notes") { Text(verbatim: $0.notes).font(.callout.monospaced()) }
           .width(min: 80, ideal: 160)
       }
+      .frame(minHeight: 120)
+      if policy.connection.isConnected {
+        BuiltInSection(policy: policy)
+      }
     }
     .padding(.top, 8)
     // Read again when the connection comes up or goes, so the tab follows the header.
     .task(id: policy.connection.isConnected) { await policy.refreshRules() }
+  }
+}
+
+/// The "Built in" section: a lock, one plain sentence and a switch for each rule, under the
+/// headings the app keeps (`BuiltInCatalog`). Switching off asks for a confirming sentence first;
+/// switching on goes through the owner's Touch ID or password unless the service calls it
+/// tightening, as every change a person makes does.
+private struct BuiltInSection: View {
+  let policy: PolicyModel
+  @State private var switchingOff: BuiltInRow?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Label(BuiltInWords.title, systemImage: "lock.fill")
+        .font(.headline)
+      Text(BuiltInWords.explainer)
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+      if policy.builtInGroups.isEmpty {
+        Text(BuiltInWords.none)
+          .foregroundStyle(.secondary)
+      } else {
+        List {
+          ForEach(policy.builtInGroups) { group in
+            Section(group.title) {
+              ForEach(group.rows) { row in
+                BuiltInRowView(row: row, disabled: policy.isChanging) { on in
+                  if on {
+                    Task { await policy.switchBuiltIn(row, on: true) }
+                  } else {
+                    switchingOff = row
+                  }
+                }
+              }
+            }
+          }
+        }
+        .frame(minHeight: 100, maxHeight: 240)
+      }
+      if let outcome = policy.changeOutcome {
+        DecisionLine(outcome: outcome)
+      }
+    }
+    .confirmationDialog(
+      switchingOff.map(BuiltInWords.confirmOff) ?? "",
+      isPresented: Binding(
+        get: { switchingOff != nil }, set: { if !$0 { switchingOff = nil } }),
+      titleVisibility: .visible,
+      presenting: switchingOff
+    ) { row in
+      Button(BuiltInWords.offButton, role: .destructive) {
+        Task { await policy.switchBuiltIn(row, on: false) }
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: { _ in
+      Text(BuiltInWords.offConsequence)
+    }
+  }
+}
+
+private struct BuiltInRowView: View {
+  let row: BuiltInRow
+  let disabled: Bool
+  /// Called with what the person asked for; the switch itself shows the service's state, read
+  /// again afterwards.
+  let choose: @MainActor @Sendable (Bool) -> Void
+
+  var body: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 10) {
+      Image(systemName: "lock")
+        .foregroundStyle(.secondary)
+        .accessibilityHidden(true)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(verbatim: row.sentence)
+        Text(verbatim: "\(row.columns.program), \(row.columns.traffic)")
+          .font(.caption.monospaced())
+          .foregroundStyle(.secondary)
+          .truncationMode(.middle)
+      }
+      Spacer()
+      Toggle(
+        isOn: Binding(get: { row.isOn }, set: choose)
+      ) {
+        Text(verbatim: row.sentence)
+      }
+      .labelsHidden()
+      .disabled(disabled)
+      .accessibilityValue(row.state)
+    }
   }
 }
