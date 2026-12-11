@@ -279,11 +279,12 @@ func clashingEntriesRefuseTheWholeImport(dryRun: Bool) async throws {
     return
   }
   #expect(outcome.proposal?.id == TestIDs.id(1))
-  // From connections of their own, so that a hundred in a row stay within the write limit.
+  // From callers of their own (a name each), so that a hundred in a row stay within the write limit.
   for number in 2...Proposal.maximumPending {
     _ = try await service.send(
       .addRule(NewRule(definition: definition(.allow, "p\(number).example"))),
-      as: Caller(role: .agent, name: "example-agent", session: TestIDs.id(10_000 + number)))
+      as: Caller(
+        role: .agent, name: "example-agent-\(number)", session: TestIDs.id(10_000 + number)))
   }
   for dryRun in [true, false] {
     #expect(
