@@ -99,6 +99,15 @@ public actor PolicyService {
       state.adopt(stored)
       auditIsDamaged = stored.unreadableAuditEntries > 0
       issue = nil
+      // Neither lifetime survives a restart: whatever ran the program or the session is gone. Kept
+      // in memory even if the store refuses the removal, and tried again at the next start.
+      let loaded = state
+      state.endRules(
+        lasting: [.untilQuit, .untilLogout], where: { _ in true }, at: now(),
+        serviceSession: serviceSession, newID: newID)
+      let ended = state.changes(since: loaded)
+      if !ended.isEmpty { try? store.commit(ended) }
+      state.forgetAudit()
     } catch {
       state.degrade()
       issue =
@@ -244,6 +253,53 @@ public actor PolicyService {
       alertAnswered?(outcome)
     }
     return result
+  }
+
+  // MARK: Rules that end with a program or a session
+
+  /// Removes the `untilQuit` rules of the program `process` names: those whose process is its code
+  /// ID or its path. Called by the extension when the last process running that program has
+  /// exited, since the rule is for the program and not for one run of it; a rule for any program
+  /// never ends this way. Each removal is recorded as done by the service, committed to the store
+  /// and published before this returns. If the store refuses, nothing is removed and the next
+  /// call tries again. Returns how many rules ended.
+  @discardableResult
+  public func programQuit(_ process: ProcessIdentity) -> Int {
+    endRules(lasting: [.untilQuit]) { rule in
+      switch rule.definition.process {
+      case .any: false
+      case .codeID(let codeID): process.codeID == codeID
+      case .path(let path): process.path == path
+      }
+    }
+  }
+
+  /// Removes every `untilLogout` rule. Called by the extension when the person whose session the
+  /// rules were made in logs out. Recorded, committed and published as `programQuit` is.
+  @discardableResult
+  public func userLoggedOut() -> Int {
+    endRules(lasting: [.untilLogout]) { _ in true }
+  }
+
+  private func endRules(lasting ended: Set<RuleLifetime>, where matches: (Rule) -> Bool) -> Int {
+    guard storeIssue == nil else { return 0 }
+    let now = now()
+    var next = state
+    let count = next.endRules(
+      lasting: ended, where: matches, at: now, serviceSession: serviceSession, newID: newID)
+    guard count > 0 else { return 0 }
+    do {
+      try store.commit(next.changes(since: state))
+    } catch {
+      return 0
+    }
+    next.forgetAudit()
+    state = next
+    if let publish {
+      generation += 1
+      publish(Self.publication(of: state, generation: generation, storeIssue: nil))
+    }
+    return count
   }
 
   // MARK: Alerts
