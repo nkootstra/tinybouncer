@@ -190,6 +190,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - The rules' verdict for a flow, what drops it, shadow and enforce, the snapshot holder:
   `ExtensionLogic/PolicyOutcome.swift`, `FlowFacts.swift`, `FlowPolicy.swift` → `FlowPolicyTests`
 - Flows held for their identity, resumed exactly once: `PausedFlows.swift` → `PausedFlowsTests`
+- Open connection alerts, joining flows, their limits and the memory of missed ones, no clock:
+  `ExtensionLogic/AlertBoard.swift` → `AlertBoardTests`
 - Public type names: `NameClashTests`, which does not compile on a clash
 
 ## Rules that must hold
