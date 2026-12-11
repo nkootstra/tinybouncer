@@ -11,6 +11,7 @@ private let demoStatus = """
   Filter           running
   Mode             alert
   Agent access     on
+  Narrow allows    off: every allow an agent asks for waits for a person
   Active profile   Work
   Extension        healthy
   API version      1
@@ -490,6 +491,7 @@ private let unusualRule = Rule(
     Filter           paused until 2026-09-21T15:13:20Z
     Mode             silentDeny
     Agent access     not reported
+    Narrow allows    not reported
     Active profile   none
     Extension        degraded
     API version      1
@@ -507,6 +509,7 @@ private let unusualRule = Rule(
     Filter           running
     Mode             alert
     Agent access     off: the saved policy was not read
+    Narrow allows    not reported
     Active profile   none
     Extension        degraded
     Saved policy     not read: written by a newer Tiny Bouncer; reinstall it
@@ -525,6 +528,7 @@ private let unusualRule = Rule(
     Filter           running
     Mode             alert
     Agent access     off: the MCP server is refused
+    Narrow allows    not reported
     Active profile   none
     Extension        healthy
     Audit log        damaged: some entries cannot be read; the rules still apply
