@@ -75,9 +75,12 @@ private struct HeaderView: View {
         Text(controller.progress.headline)
           .font(.headline)
           .foregroundStyle(.secondary)
-        Text("Development build: the filter drops connections to example.com and allows the rest.")
-          .font(.callout)
-          .foregroundStyle(.tertiary)
+        Text(
+          "Development build: the filter drops only example.com and its subdomains; the rules it"
+            + " holds are not enforced yet."
+        )
+        .font(.callout)
+        .foregroundStyle(.tertiary)
         ConnectionLine(state: policy.connection, words: policy.connectionWords)
         if policy.status.map(StatusSummary.init)?.isDegraded == true {
           Label(
