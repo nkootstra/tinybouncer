@@ -583,7 +583,7 @@ ID                                    ACTION  PRIORITY  STATE     PROCESS       
 | --- | --- |
 | `tinybouncer status` | Whether the firewall is filtering, its mode, whether agents have access, active profile, extension health and versions |
 | `tinybouncer version` | The release the extension is and the Control API version it speaks; `--version` is the tool's own |
-| `tinybouncer rules list` | The rules, oldest first, with protocol, direction and ports in one column (`tcp out 443`) and `high` priority marked. Filter with `--action allow\|deny\|ask`, `--origin user\|alert\|agent\|import\|blocklist`, `--enabled` or `--disabled`; filters combine |
+| `tinybouncer rules list` | The rules, oldest first, with protocol, direction and ports in one column (`tcp out 443`) and `high` priority marked. Filter with `--action allow\|deny\|ask`, `--origin user\|alert\|agent\|import\|blocklist\|builtIn`, `--enabled` or `--disabled`; filters combine |
 | `tinybouncer rules show <id>` | Every field of one rule, with the revision that `rules update` and `rules remove` need, and the owner and lifetime the list leaves out |
 | `tinybouncer rules add --file <path>` | Add the rule in a JSON file (`-` for standard input), or propose it when it would let more traffic through |
 | `tinybouncer rules update <id> --if-revision <n>` | Change a rule: `--enable`, `--disable`, `--notes <text>`, or `--file` with a JSON `set` object; proposed when it would let more traffic through |

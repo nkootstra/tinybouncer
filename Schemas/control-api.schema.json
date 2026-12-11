@@ -2098,7 +2098,8 @@
         "alert",
         "agent",
         "import",
-        "blocklist"
+        "blocklist",
+        "builtIn"
       ],
       "type": "string"
     },
