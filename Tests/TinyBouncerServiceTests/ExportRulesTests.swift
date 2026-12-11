@@ -102,3 +102,32 @@ func exportIsARead(role: CallerRole) async throws {
       == .failure(.invalidRequest(reason: "10001 rules; a rules file holds at most 10000")))
   #expect(try await export(Array(many.dropFirst())).map { _ in true } == .success(true))
 }
+
+/// A rules file cannot say `builtIn`, and every Tiny Bouncer has them, so they are in neither the
+/// file nor `leftOut`: they are counted, whether on or off. Without any the count is 0.
+@Test func builtInRulesAreCountedAndLeftOutOfTheFile() async throws {
+  let service = ServiceUnderTest(rules: [rules[0]], builtIn: testBuiltIns)
+  _ = try await service.send(
+    .updateRule(
+      id: testBuiltIns.table[0].id, ifRevision: 1, set: RuleUpdate(enabled: false)), as: .editor)
+  guard case .success(.export(let export)) = try await service.send(.exportRules, as: .reader)
+  else {
+    Issue.record("No export")
+    return
+  }
+  #expect(export.file.rules.count == 1)
+  #expect(export.leftOut.isEmpty)
+  #expect(export.builtInCount == 2)
+  guard
+    case .success(.export(let none)) = try await ServiceUnderTest(rules: [rules[0]]).send(
+      .exportRules, as: .reader)
+  else { return }
+  #expect(none.builtInCount == 0)
+}
+
+/// A service from before built-in rules does not send the count: it reads as 0.
+@Test func theCountMayBeAbsent() throws {
+  let json = #"{"file":{"format":"tinybouncer-rules","formatVersion":1,"rules":[]},"leftOut":[]}"#
+  let export = try JSONDecoder().decode(RulesExport.self, from: Data(json.utf8))
+  #expect(export == RulesExport(file: RulesFile(rules: []), leftOut: [], builtInCount: 0))
+}

@@ -293,7 +293,10 @@ cannot override them, with origin `builtIn`, and they name a program by its code
 so third-party code cannot inherit them. They are compiled into the product, not stored: a macOS
 release that renames a daemon is fixed by an app update, and a service that cannot read its store
 still has every one, on. They list with the person's rules (`listRules`, `getRule`) and decide
-verdicts that `explainVerdict` names. They do not count toward the 10,000 rules the firewall keeps.
+verdicts that `explainVerdict` names. They do not count toward the 10,000 rules the firewall keeps,
+and they are left out of an exported rules file, which cannot say `builtIn`: the export answers with
+how many it left out, `builtInCount`. Importing an entry that repeats one skips it, as for any rule
+there already.
 Nothing can remove or rewrite one: the only change is switching it on or off, with `updateRule` and
 `enabled`, which takes an `editor` (the write gate refuses a lower role; see
 [Use with AI agents](#use-with-ai-agents)). The person's switches are the one thing stored, in the policy

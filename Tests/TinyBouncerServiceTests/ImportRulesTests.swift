@@ -331,3 +331,31 @@ func clashingEntriesRefuseTheWholeImport(dryRun: Bool) async throws {
   #expect(try second.file.encoded() == first.file.encoded())
   #expect(second.leftOut == [])
 }
+
+/// A file entry that repeats a built-in rule follows the rule for any rule: skipped when its
+/// definition, lifetime and enabled state are the rule's, `alreadyExists` naming the built-in
+/// rule when another state is asked for. A file holding only such entries has nothing new.
+@Test func anEntryThatRepeatsABuiltInRuleIsSkippedOrRefused() async throws {
+  let builtIn = testBuiltIns.table[0]
+  let same = RulesFile.Entry(definition: builtIn.definition)
+  let service = ServiceUnderTest(builtIn: testBuiltIns)
+  #expect(
+    try await service.send(
+      .importRules(RulesFile(rules: [same, entry(.deny, "a.example")]), rationale: "Both"),
+      as: person)
+      == .success(
+        .imported(
+          .applied(
+            [made(entry(.deny, "a.example"), id: 1, by: person)], skipped: 1,
+            auditID: TestIDs.id(2)))))
+  #expect(
+    try await service.send(
+      .importRules(RulesFile(rules: [same]), rationale: "Only the built-in"), as: person)
+      == .failure(
+        .invalidRequest(reason: "nothing to import: every rule in the file is there already")))
+  var off = same
+  off.enabled = false
+  #expect(
+    try await service.send(.importRules(RulesFile(rules: [off]), rationale: "Off"), as: person)
+      == .failure(.alreadyExists(ruleID: builtIn.id)))
+}

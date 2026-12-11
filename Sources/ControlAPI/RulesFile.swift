@@ -86,8 +86,9 @@ public struct RulesFile: Hashable, Sendable {
 
 extension RulesExport {
   /// `rules` as `exportRules` answers with them: every rule a file can hold, in the order of
-  /// their entries' JSON, and the ids of the others in the order given.
-  package init(exporting rules: [Rule]) {
+  /// their entries' JSON, and the ids of the others in the order given; `builtInCount` built-in
+  /// rules are not in `rules` and are only counted.
+  package init(exporting rules: [Rule], builtInCount: Int = 0) {
     var entries: [(json: Data, entry: RulesFile.Entry)] = []
     var leftOut: [UUID] = []
     let encoder = JSONEncoder()
@@ -102,7 +103,8 @@ extension RulesExport {
       entries.append((json, entry))
     }
     entries.sort { $0.json.lexicographicallyPrecedes($1.json) }
-    self.init(file: RulesFile(rules: entries.map(\.entry)), leftOut: leftOut)
+    self.init(
+      file: RulesFile(rules: entries.map(\.entry)), leftOut: leftOut, builtInCount: builtInCount)
   }
 }
 

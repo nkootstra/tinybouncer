@@ -249,36 +249,46 @@ extension ServiceCapabilities: Codable {
 /// imported, or one that lasts until an app quits or the user logs out, which a file cannot tie to
 /// an app or a login; those are left out, never widened, and listed in `leftOut`, oldest first.
 ///
-/// On the wire: `{"file": {…}, "leftOut": ["…"]}`. Fields this version does not know are ignored,
-/// but `file` is read as strictly as any rules file: a file this version cannot read fails the
-/// call, never shown in part.
+/// The built-in rules are in neither: every Tiny Bouncer already has them, and a file cannot say
+/// `builtIn`. `builtInCount` says how many were left out, so a client can tell why a list of rules
+/// and a file differ.
+///
+/// On the wire: `{"file": {…}, "leftOut": ["…"], "builtInCount": 12}`. Fields this version does not
+/// know are ignored, and `builtInCount`, which a service from before built-in rules does not send,
+/// reads as 0; but `file` is read as strictly as any rules file: a file this version cannot read
+/// fails the call, never shown in part.
 public struct RulesExport: Hashable, Sendable {
   public var file: RulesFile
   /// The rules `file` cannot hold.
   public var leftOut: [UUID]
+  /// How many built-in rules were left out of `file`, and are not in `leftOut` either.
+  public var builtInCount: Int
 
-  public init(file: RulesFile, leftOut: [UUID] = []) {
+  public init(file: RulesFile, leftOut: [UUID] = [], builtInCount: Int = 0) {
     self.file = file
     self.leftOut = leftOut
+    self.builtInCount = builtInCount
   }
 }
 
 extension RulesExport: Codable {
   private enum CodingKeys: String, CodingKey {
-    case file, leftOut
+    case file, leftOut, builtInCount
   }
 
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     self.init(
       file: try container.decode(RulesFile.self, forKey: .file),
-      leftOut: try container.decode([UUID].self, forKey: .leftOut))
+      leftOut: try container.decode([UUID].self, forKey: .leftOut),
+      builtInCount: try container.decodeIfPresent(Int.self, forKey: .builtInCount) ?? 0)
   }
 
   public func encode(to encoder: any Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(file, forKey: .file)
     try container.encode(leftOut, forKey: .leftOut)
+    try container.encode(builtInCount, forKey: .builtInCount)
   }
 }
 
