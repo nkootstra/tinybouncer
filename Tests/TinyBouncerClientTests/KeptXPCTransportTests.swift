@@ -19,6 +19,10 @@
     let accepted = Mutex(0)
     let handled = Mutex(0)
     private let service: PolicyService?
+    /// Every connection it accepted, so `end()` can end them as a replaced extension's do.
+    private let connections = Mutex<[Accepted]>([])
+    /// Unchecked: NSXPCConnection may be used from any thread.
+    private struct Accepted: @unchecked Sendable { let connection: NSXPCConnection }
 
     /// - Parameters:
     ///   - service: Answers every request; nil never answers.
@@ -32,6 +36,13 @@
     }
 
     deinit { listener.invalidate() }
+
+    /// Ends the listener and every connection it accepted, the way they end when the extension
+    /// that serves them is replaced. Ending only the listener leaves accepted connections working.
+    func end() {
+      listener.invalidate()
+      for accepted in connections.withLock({ $0 }) { accepted.connection.invalidate() }
+    }
 
     func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection)
       -> Bool
@@ -48,6 +59,7 @@
           identity: CallerIdentity(
             kind: .mcp, name: "tinybouncer-mcp",
             session: UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", session))!)))
+      connections.withLock { $0.append(Accepted(connection: connection)) }
       connection.resume()
       return true
     }
@@ -288,7 +300,7 @@
         ).connect))
     #expect(try await client.version().productVersion == "1.2.3")
     let old = current.withLock { $0! }
-    old.0.listener.invalidate()
+    old.0.end()
     old.1.listener.invalidate()
     current.withLock { $0 = nil }
     start()
