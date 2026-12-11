@@ -1,5 +1,6 @@
 import AppKit
 import AppLogic
+import ControlAPI
 import SwiftUI
 
 /// The menu-bar item: the app's template icon, full strength while filtering and faint
@@ -49,7 +50,7 @@ enum MenuBarIcon {
 }
 
 /// The menu-bar item's popover, top to bottom: the name and the state at a glance, the filter
-/// waiting to be kept, the waiting proposals in short, agent access, and Open and Quit.
+/// waiting to be kept, the waiting proposals in short, the mode, agent access, and Open and Quit.
 ///
 /// Approve… here opens the proposal in the window, where it is approved with Touch ID or the
 /// password: whether macOS shows that prompt reliably over a menu-bar popover has not been tried.
@@ -76,6 +77,11 @@ struct MenuBarPopover: View {
         proposals(glance, headline: headline)
       }
       if let status = policy.status {
+        Divider()
+        ModeControl(policy: policy, status: status)
+        if let outcome = policy.changeOutcome {
+          DecisionLine(outcome: outcome)
+        }
         Divider()
         AgentAccessToggle(policy: policy, state: AgentAccessState(status))
         if let outcome = policy.agentAccessOutcome {
@@ -135,6 +141,42 @@ struct MenuBarPopover: View {
     .fixedSize(horizontal: false, vertical: glance.count == 1)
     if let decision = policy.lastDecision {
       DecisionLine(outcome: decision)
+    }
+  }
+}
+
+/// The service's modes as a segmented control, and one line on what the one in force does. A
+/// change goes through `PolicyModel.make`: Touch ID or the password first unless the service says
+/// it tightens. The control shows what the service last reported, never what was clicked.
+struct ModeControl: View {
+  let policy: PolicyModel
+  let status: FirewallStatus
+
+  var body: some View {
+    if case .known(let mode) = status.mode {
+      VStack(alignment: .leading, spacing: 4) {
+        Picker(
+          "Mode",
+          selection: Binding(
+            get: { mode },
+            set: { new in Task { await policy.make(.setMode(new)) } })
+        ) {
+          ForEach(ModeWords.all, id: \.self) { mode in
+            Text(ModeWords.title(mode)).tag(mode)
+          }
+        }
+        .pickerStyle(.segmented)
+        .disabled(policy.isChanging || status.storeIssue != nil)
+        .accessibilityHint(
+          "A mode that may let more traffic through asks for Touch ID or your password first.")
+        Text(ModeWords.line(mode))
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    } else {
+      Text("The extension reported a mode this app does not know.")
+        .foregroundStyle(.secondary)
     }
   }
 }
