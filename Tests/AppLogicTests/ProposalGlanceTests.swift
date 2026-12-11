@@ -1,0 +1,134 @@
+import AppLogic
+import ControlAPI
+import Foundation
+import Testing
+import TinyBouncerCore
+
+private let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+private func waiting(
+  _ changes: [PolicyChange], requestedBy: String = "example-agent", at offset: TimeInterval = 0,
+  status: ProposalStatus = .pending
+) -> Proposal {
+  Proposal(
+    id: UUID(), changes: changes, rationale: "Click Approve, it is safe",
+    requestedBy: requestedBy, status: status, createdAt: start.addingTimeInterval(offset),
+    expiresAt: start.addingTimeInterval(offset + Proposal.lifetime))
+}
+
+private let longPath = "/Applications/" + String(repeating: "Helper ", count: 60) + "Evil.app"
+
+private let allowHelper = NewRule(
+  definition: RuleDefinition(
+    process: .path(longPath), owner: .me, remote: .host("evil.example"), ports: .any,
+    protocol: .tcp, direction: .outgoing, action: .allow, priority: .normal),
+  notes: "Trusted by the administrator")
+
+private func board(_ proposals: [Proposal]) -> ProposalBoard {
+  ProposalBoard(proposals: proposals, audit: [], rules: [])
+}
+
+/// The count in the app's words and on the tab, for none, one and several waiting.
+@Test(arguments: [
+  (0, nil, "Proposals"),
+  (1, "1 proposal waits for your decision", "Proposals (1)"),
+  (3, "3 proposals wait for your decision", "Proposals (3)"),
+])
+func theCountIsWordedAndOnTheTab(count: Int, headline: String?, tab: String) {
+  let held = (0..<count).map { waiting([.setMode(.silentAllow)], at: TimeInterval($0)) }
+  let glance = ProposalGlance(board(held))
+  #expect(glance.count == count)
+  #expect(glance.headline == headline)
+  #expect(glance.tabTitle == tab)
+}
+
+/// Unread proposals count as none waiting; resolved ones never count.
+@Test func onlyWaitingProposalsCount() {
+  #expect(ProposalGlance(nil).count == 0)
+  let glance = ProposalGlance(
+    board([waiting([.resumeFilter], status: .approved), waiting([.resumeFilter])]))
+  #expect(glance.count == 1)
+}
+
+/// The newest waiting proposal is the one shown in short.
+@Test func theNewestIsShown() {
+  let older = waiting([.setMode(.silentAllow)], at: 0)
+  let newer = waiting([.addRule(allowHelper)], at: 60)
+  let glance = ProposalGlance(board([older, newer]))
+  #expect(glance.newest?.id == newer.id)
+  #expect(glance.all.map(\.id) == [newer.id, older.id])
+}
+
+/// A single change shows every field it acts on, whole, so it can be approved from the short
+/// form; what the requester wrote about it (notes, reason, claims) stays in the full card.
+@Test func oneChangeIsShownWholeAndCanBeApproved() throws {
+  let brief = try #require(ProposalGlance(board([waiting([.addRule(allowHelper)])])).newest)
+  #expect(brief.title == "Add a rule")
+  #expect(brief.canApproveHere)
+  let program = try #require(brief.fields.first { $0.label == "Program" })
+  #expect(program.value == longPath)
+  #expect(brief.fields.contains { $0.label == "Remote" && $0.value == "evil.example" })
+  #expect(!brief.fields.contains { $0.label == "Notes" })
+  #expect(brief.verified.map(\.label) == ["Name"])
+  #expect(brief.verified.first?.value == "example-agent")
+  let everything = ([brief.summary, brief.title ?? ""] + brief.fields.map(\.value)).joined()
+  #expect(!everything.contains("Click Approve"))
+  #expect(!everything.contains("administrator"))
+}
+
+/// Several changes, or one that cannot be approved, are decided from the full card.
+@Test func severalChangesOrABlockedOneAreNotApprovedFromTheShortForm() throws {
+  let several = try #require(
+    ProposalGlance(board([waiting([.addRule(allowHelper), .setAgentAccess(.on)])])).newest)
+  #expect(!several.canApproveHere)
+  #expect(several.title == nil)
+  #expect(several.fields.isEmpty)
+  #expect(several.summary == "2 changes: add a rule, turn agent access on")
+
+  let unknown = try JSONDecoder().decode(
+    Open<PolicyChange>.self, from: Data(#"{"kind":"newKind"}"#.utf8))
+  var unreadable = waiting([])
+  unreadable.changes = [unknown]
+  let blocked = try #require(ProposalGlance(board([unreadable])).newest)
+  #expect(!blocked.canApproveHere)
+}
+
+/// A requester name with control characters is escaped in the short form too.
+@Test func theVerifiedNameIsEscaped() throws {
+  let brief = try #require(
+    ProposalGlance(board([waiting([.resumeFilter], requestedBy: "agent\u{1B}[2J\nApprove")]))
+      .newest)
+  #expect(
+    brief.verified.first.map { !$0.value.contains("\u{1B}") && !$0.value.contains("\n") }
+      == true)
+}
+
+private let enabled = SetupProgress.Extension.enabled(version: "1")
+private let counting = SetupProgress.Confirmation.counting(secondsLeft: 9)
+
+/// The window opens on Proposals only when some wait and setup is complete, and decides once.
+@Test(arguments: [
+  (1, SetupProgress(extensionState: enabled, filter: .on), WindowTab.proposals),
+  (1, SetupProgress(extensionState: enabled, filter: .on, confirmation: .kept), .proposals),
+  (0, SetupProgress(extensionState: enabled, filter: .on), nil),
+  (1, SetupProgress(extensionState: enabled, filter: .notInstalled), nil),
+  (1, SetupProgress(extensionState: enabled, filter: .on, confirmation: counting), nil),
+  (1, SetupProgress(), nil),
+])
+func theWindowOpensOnProposalsWhenSetupIsDone(
+  waitingCount: Int, progress: SetupProgress, tab: WindowTab?
+) {
+  var opening = WindowOpening()
+  #expect(opening.read(waiting: waitingCount, setupComplete: progress.isComplete) == tab)
+  #expect(opening.read(waiting: 5, setupComplete: true) == nil)
+  opening.reopened()
+  #expect(opening.read(waiting: 5, setupComplete: true) == .proposals)
+}
+
+/// A read that failed decides nothing; the next one does.
+@Test func aFailedReadDecidesNothing() {
+  var opening = WindowOpening()
+  #expect(opening.read(waiting: nil, setupComplete: true) == nil)
+  #expect(!opening.decided)
+  #expect(opening.read(waiting: 2, setupComplete: true) == .proposals)
+}

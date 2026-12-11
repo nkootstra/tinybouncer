@@ -3,12 +3,13 @@ import AppLogic
 import SwiftUI
 
 /// The app's one window: the name, the setup state and the connection to the extension at the
-/// top, then Setup (the steps, one primary action, and the messages), Status, Proposals, Rules and
-/// Recent flows in their own tabs.
+/// top, the waiting proposals under it while any wait, then Setup (the steps, one primary action,
+/// and the messages), Status, Proposals, Rules and Recent flows in their own tabs.
 struct ContentView: View {
   let controller: FilterController
   let flows: RecentFlowsModel
   let policy: PolicyModel
+  @Bindable var router: WindowRouter
   @State private var confirmsUninstall = false
 
   var body: some View {
@@ -16,22 +17,35 @@ struct ContentView: View {
       HeaderView(controller: controller, policy: policy) { confirmsUninstall = true }
         .padding([.horizontal, .top], 20)
         .padding(.bottom, 12)
-      TabView {
+      WaitingProposalsSection(policy: policy, router: router)
+        .padding([.horizontal, .bottom], 20)
+      TabView(selection: $router.tab) {
         SetupView(controller: controller)
           .tabItem { Label("Setup", systemImage: "checklist") }
+          .tag(WindowTab.setup)
         StatusView(policy: policy)
           .tabItem { Label("Status", systemImage: "gauge.with.dots.needle.33percent") }
+          .tag(WindowTab.status)
         ProposalsView(policy: policy)
-          .tabItem { Label("Proposals", systemImage: "tray.full") }
+          .tabItem { Label(ProposalGlance(policy.board).tabTitle, systemImage: "tray.full") }
+          .tag(WindowTab.proposals)
         RulesView(policy: policy)
           .tabItem { Label("Rules", systemImage: "list.bullet") }
+          .tag(WindowTab.rules)
         RecentFlowsView(flows: flows)
           .tabItem { Label("Recent Flows", systemImage: "list.bullet.rectangle") }
+          .tag(WindowTab.recentFlows)
       }
       .padding([.horizontal, .bottom], 20)
     }
     .frame(minWidth: 680, minHeight: 560)
-    .task { await policy.refresh() }
+    .task {
+      router.windowOpened()
+      await policy.refresh()
+      await policy.refreshProposals()
+      router.proposalsRead(
+        waiting: policy.board?.pending.count, setupComplete: controller.progress.isComplete)
+    }
     // The connection is checked again when setup can have brought the extension up, when the
     // app becomes active, and on a backoff while it should answer and the app can be seen.
     .onChange(of: controller.progress, initial: true) { _, progress in
