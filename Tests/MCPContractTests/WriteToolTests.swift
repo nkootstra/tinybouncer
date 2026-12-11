@@ -407,3 +407,72 @@ private func importing(
       == "Error invalidRequest: the request was refused: nothing to import: every rule in the "
       + "file is there already.\n")
 }
+
+// MARK: Narrow allows
+
+private let narrowAllowDefinition: Value = [
+  "process": ["codeID": "ABCDE12345/com.example.sync"], "owner": "me",
+  "remote": ["host": "upload.example.com"], "ports": ["443"], "protocol": "tcp",
+  "direction": "outgoing", "action": "allow", "priority": "normal",
+]
+
+private func narrowState(_ setting: AgentNarrowAllow) -> PolicyState {
+  PolicyState(
+    rules: [], filter: .running, mode: .silentDeny, agentNarrowAllow: setting,
+    extensionHealth: .healthy, productVersion: "0.1.0")
+}
+
+/// The description says plainly when an allow applies at once and that otherwise it is a
+/// proposal; update_rule says the same of an agent's own rule. Neither names the setting's call.
+@Test func theWriteToolsSayWhenAnAllowAppliesAtOnce() async throws {
+  let tools = try await listedTools()
+  let add = try #require(tools["add_rule"]?.description)
+  for phrase in [
+    "narrow allows by agents", "applied at once too", "one program by code ID",
+    "exactly one port", "at most one hour", "filed as a proposal",
+  ] {
+    #expect(add.contains(phrase), "add_rule lacks: \(phrase)")
+  }
+  #expect(try #require(tools["update_rule"]?.description).contains("narrow allow"))
+}
+
+/// With the setting on, a narrow allow is applied at once and the result says so, with what it
+/// allows and until when; a wider one is a proposal, as before. With it off, the same allow waits.
+/// The dry run says it would be applied.
+@Test func theResultSaysWhichHappened() async throws {
+  let client = deterministic(narrowState(.on))
+  let lifetime: Value = ["until": .string((fixedNow + 1800).formatted(.iso8601))]
+  let applied = try await change(
+    "add_rule", ["definition": narrowAllowDefinition, "lifetime": lifetime], on: client)
+  #expect(applied.outcome.status == .known(.applied))
+  let rule = try #require(applied.outcome.rule)
+  #expect(rule.origin == .agent)
+  #expect(
+    text(of: applied.result) == """
+      Applied at once, as a narrow allow: added rule \(rule.id.uuidString). \
+      ABCDE12345/com.example.sync may reach upload.example.com tcp out 443 until \
+      \((fixedNow + 1800).formatted(.iso8601)). The person can see it in Tiny Bouncer and undo \
+      it; nothing wider was allowed.
+
+      """)
+
+  var wide = narrowAllowDefinition.objectValue ?? [:]
+  wide["ports"] = "any"
+  let proposed = try await change(
+    "add_rule", ["definition": .object(wide), "lifetime": lifetime], on: client)
+  #expect(proposed.outcome.status == .known(.proposed))
+  #expect(text(of: proposed.result)?.hasPrefix("Filed as proposal") == true)
+
+  let dry = try await change(
+    "add_rule",
+    [
+      "definition": narrowAllowDefinition, "lifetime": lifetime, "dryRun": true,
+    ], on: deterministic(narrowState(.on)))
+  #expect(dry.outcome.status == .known(.wouldApply))
+  #expect(text(of: dry.result)?.contains("narrow allow that a person has allowed") == true)
+
+  let off = try await change(
+    "add_rule", ["definition": narrowAllowDefinition, "lifetime": lifetime],
+    on: deterministic(narrowState(.off)))
+  #expect(off.outcome.status == .known(.proposed))
+}
