@@ -573,7 +573,8 @@ them a **Built in** section lists the [built-in rules](#built-in-rules), a lock 
 sentence each under headings the app keeps, read only except an On/Off switch. Switching one off
 asks you to confirm in a sentence and is sent at once; switching one on lets more traffic through,
 so it asks for Touch ID or the password first, as approving does. Built-in rules are not in the
-rule count the menu-bar item shows. This release ships no built-in rules, so the section says so.
+rule count the menu-bar item shows. The section groups the rules under headings such as Name lookups, This Mac and Software
+updates, with the sentence the app keeps for each.
 
 The Status tab also has the **Agent access** switch, which shows what the extension last reported,
 never what was clicked. Turning it off is sent at once; turning it on, after `tinybouncer agents off`

@@ -82,12 +82,44 @@ public enum BuiltInCatalog {
   }
 
   /// The headings in the order the tab shows them; a group that no rule belongs to is not shown.
-  public static let groupOrder: [String] = []
+  public static let groupOrder: [String] = [
+    "Name lookups", "Network address", "This Mac", "Local network devices", "Clock",
+    "Certificate checks", "Software updates", "Push notifications",
+  ]
 
-  /// EMPTY until the service's table has entries (`BuiltInRules.shipped`): each entry here is
-  /// written beside one there, keyed by the same constant id, with the group from `groupOrder`
-  /// and a sentence a person understands without knowing what a daemon is.
-  public static let entries: [UUID: Entry] = [:]
+  /// One entry for each rule of the service's table (`BuiltInRules.shipped`), keyed by the same
+  /// constant id (`BuiltInID`, which this module cannot import), with the group from `groupOrder`
+  /// and a sentence a person understands without knowing what a daemon is. A rule the table splits
+  /// in two (by protocol, address or program) has two entries with the same sentence.
+  public static let entries: [UUID: Entry] = {
+    func id(_ number: Int) -> UUID {
+      UUID(uuidString: String(format: "5C0B7A10-0000-4000-8000-%012d", number))!
+    }
+    let lookups = Entry(
+      group: "Name lookups",
+      sentence:
+        "DNS lookups, which every app needs. Note: a program could also use DNS to send data out.")
+    let inside = Entry(group: "This Mac", sentence: "Connections that stay inside this Mac.")
+    let devices = Entry(
+      group: "Local network devices",
+      sentence: "Finding printers, speakers and other devices on the local network.")
+    let updates = Entry(group: "Software updates", sentence: "macOS updates and system assets.")
+    return [
+      id(1): lookups, id(2): lookups,
+      id(3): Entry(
+        group: "Network address", sentence: "Getting a network address from the router."),
+      id(4): inside, id(5): inside,
+      id(6): devices, id(7): devices,
+      id(8): Entry(group: "Clock", sentence: "Keeping the clock right."),
+      id(9): Entry(
+        group: "Certificate checks",
+        sentence: "Checking that websites' certificates have not been revoked."),
+      id(10): updates, id(11): updates,
+      id(12): Entry(
+        group: "Push notifications",
+        sentence: "Apple's push notifications for apps and Messages."),
+    ]
+  }()
 
   /// The heading of a rule the table does not know.
   public static let otherGroup = "Other"
