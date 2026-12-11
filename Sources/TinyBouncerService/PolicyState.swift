@@ -39,9 +39,11 @@ public struct PolicyState: Hashable, Sendable {
   /// The Tiny Bouncer release the service reports, such as `0.1.0`.
   public var productVersion: String
 
+  /// `builtIn` is `.none` unless the host passes the product's table (`BuiltInRules.shipped`),
+  /// so a fake or a test never has the product's rules in its lists.
   public init(
     rules: [Rule],
-    builtIn: BuiltInRules = .shipped,
+    builtIn: BuiltInRules = .none,
     proposals: [ProposalRecord] = [],
     filter: FilterState,
     mode: OperationMode,

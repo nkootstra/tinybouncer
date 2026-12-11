@@ -61,7 +61,7 @@ struct ServiceUnderTest {
   let service: PolicyService
 
   init(
-    rules: [Rule] = [], builtIn: BuiltInRules = .shipped, proposals: [ProposalRecord] = [],
+    rules: [Rule] = [], builtIn: BuiltInRules = .none, proposals: [ProposalRecord] = [],
     mode: OperationMode = .alert, filter: FilterState = .running, agentAccess: AgentAccess = .on
   ) {
     let clock = clock
