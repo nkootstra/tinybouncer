@@ -491,6 +491,28 @@ public struct PolicyState: Hashable, Sendable {
     filter = .running
   }
 
+  /// Removes every rule of the lifetimes in `ended` for which `matches` holds, recording each as
+  /// done by the service itself in `serviceSession`: `removeRule` with the result `expired`, the
+  /// rule as it was in `before`. Returns how many it removed. Built-in rules are `forever` and
+  /// never go.
+  @discardableResult
+  mutating func endRules(
+    lasting ended: Set<RuleLifetime>, where matches: (Rule) -> Bool, at now: Date,
+    serviceSession: UUID, newID: () -> UUID
+  ) -> Int {
+    let going = rules.filter { ended.contains($0.lifetime) && matches($0) }
+    guard !going.isEmpty else { return 0 }
+    let ids = Set(going.map(\.id))
+    rules.removeAll { ids.contains($0.id) }
+    for rule in going {
+      record(
+        AuditEntry(
+          id: newID(), at: now, actor: .service(session: serviceSession), action: .removeRule,
+          result: .expired, ruleID: rule.id, before: rule))
+    }
+    return going.count
+  }
+
   /// The index of proposal `id`, which must be pending.
   private func pendingIndex(of id: UUID) throws(ControlError) -> Int {
     guard let index = proposals.firstIndex(where: { $0.id == id }) else { throw .notFound }

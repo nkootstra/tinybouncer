@@ -148,7 +148,8 @@ A client reads an answer from a newer service as far as it can.
   an answered alert in an audit entry (`AnsweredAlert`) ignore fields they do not know. An
   alert's `kind` and `status` are `Open` values; its `protocol`, `direction` and `owner`, like the
   choice kept in an `AnsweredAlert`, are closed, as a rule's are. The new calls and the audit
-  `action` `answerAlert` are additions: an older service answers `unsupportedCall` and an older
+  `action` `answerAlert` are additions, and so is the result `expired` on a `removeRule` entry the
+  service makes when an `untilQuit` or `untilLogout` rule ends: an older service answers `unsupportedCall` and an older
   client keeps the action as unknown, so the API version stays 1.
 - Call names in `getCapabilities` that the client does not know are skipped.
 - The answer to `listAudit` is `{"audit": […]}` and, when the service has something to say about

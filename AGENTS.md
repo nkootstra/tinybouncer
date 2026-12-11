@@ -117,6 +117,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - Answering connection alerts: the alerts the extension registers (`registerAlert`, `withdrawAlert`,
   `onAlertAnswered`), the rule an answer makes through the gate, then publish, then resume:
   `TinyBouncerService/PolicyService.swift` → `TinyBouncerServiceTests/AlertTests.swift`
+- Rules that end with a program or a session (`programQuit`, `userLoggedOut`, the restart):
+  `TinyBouncerService/PolicyService.swift` → `TinyBouncerServiceTests/LifetimeEndTests.swift`
 - Explaining a verdict: `ControlAPI/Explanation.swift`, `PolicyService.explain` →
   `TinyBouncerServiceTests/ExplainVerdictTests.swift`
 - Write limit per caller below `editor`: `TinyBouncerService/WriteLimit.swift` →
