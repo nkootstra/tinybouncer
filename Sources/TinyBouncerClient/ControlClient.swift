@@ -219,6 +219,31 @@ public struct ControlClient: Sendable {
     return outcome
   }
 
+  /// The connection alerts the extension holds flows for, oldest first, missed ones included.
+  /// Needs `admin`: `ControlError.notPermitted` below it.
+  public func alerts() async throws(ControlError) -> [ConnectionAlert] {
+    guard case .alerts(let alerts) = try await send(.listAlerts) else {
+      throw .undecodableAnswer
+    }
+    return alerts
+  }
+
+  /// Answers alert `id` with `answer`: the service makes the rule it names from the alert's own
+  /// facts, publishes it, and the held flows get the verdict. Pass `presenceChecked` only after
+  /// checking that a person is there (Touch ID or password), which `answer.needsPresence` says is
+  /// needed. Needs `admin`. Throws `ControlError.notFound` for an alert that is gone,
+  /// `ControlError.invalidRequest` for an answer that cannot be a rule or needs a presence check
+  /// that was not claimed, and `ControlError.storeUnavailable` when the answer could not be kept.
+  public func answerAlert(id: UUID, answer: AlertChoice, presenceChecked: Bool = false)
+    async throws(ControlError) -> AlertOutcome
+  {
+    guard
+      case .answered(let outcome) = try await send(
+        .answerAlert(id: id, answer: answer, presenceChecked: presenceChecked))
+    else { throw .undecodableAnswer }
+    return outcome
+  }
+
   /// The audit entries that pass `query`, newest first: 100 unless `query.limit` says otherwise;
   /// and what the service says about the part of the log they come from, such as how many entries
   /// in it cannot be read. Throws `ControlError.invalidRequest` for a limit below 1 or above 1,000.

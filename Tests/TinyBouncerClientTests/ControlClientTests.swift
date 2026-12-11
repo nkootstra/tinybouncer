@@ -193,6 +193,12 @@ func systemClientIsUnavailable(kind: CallerKind) async {
   await #expect(throws: ControlError.unavailable) { try await client.approveProposal(id: id(1)) }
   await #expect(throws: ControlError.unavailable) { try await client.rejectProposal(id: id(1)) }
   await #expect(throws: ControlError.unavailable) { try await client.audit() }
+  await #expect(throws: ControlError.unavailable) { try await client.alerts() }
+  await #expect(throws: ControlError.unavailable) {
+    try await client.answerAlert(
+      id: id(1),
+      answer: AlertChoice(verdict: .deny, server: .thisHost, port: .thisPort, duration: .once))
+  }
   await #expect(throws: ControlError.unavailable) { try await client.setMode(.silentDeny) }
   await #expect(throws: ControlError.unavailable) { try await client.pauseFilter(minutes: 5) }
   await #expect(throws: ControlError.unavailable) { try await client.resumeFilter() }
@@ -276,6 +282,23 @@ func fakeServesModeChanges(caller: CallerKind) async throws {
   #expect(try await client.status().mode == .known(.silentDeny))
   await #expect(throws: ControlError.invalidRequest(reason: "the mode is silentDeny already")) {
     try await client.setMode(.silentDeny)
+  }
+}
+
+/// The fake holds no alerts, and no executable may list or answer one: each is refused for its
+/// role before the service looks at the alert.
+@Test func fakeRefusesAlertsBelowAdmin() async throws {
+  for kind in CallerKind.allCases {
+    await #expect(throws: ControlError.notPermitted(requiredRole: .known(.admin))) {
+      try await ControlClient.fake(kind).alerts()
+    }
+  }
+  let admin = ControlClient.fake(caller(.admin, name: "app"))
+  #expect(try await admin.alerts().isEmpty)
+  await #expect(throws: ControlError.notFound) {
+    try await admin.answerAlert(
+      id: id(1),
+      answer: AlertChoice(verdict: .deny, server: .thisHost, port: .thisPort, duration: .once))
   }
 }
 
