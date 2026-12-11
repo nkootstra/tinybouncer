@@ -201,6 +201,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - Flows held for their identity, resumed exactly once: `PausedFlows.swift` → `PausedFlowsTests`
 - Open connection alerts, joining flows, their limits and the memory of missed ones, no clock:
   `ExtensionLogic/AlertBoard.swift` → `AlertBoardTests`
+- Holding flows for an answer (enforce stage, an app connected, a program identified; 30 s TCP, 8 s
+  UDP, 128 held; no answer allows and logs), what the service is told of the board: `AlertPolicy`,
+  `AlertHold`, `AlertRegistry` → `AlertHoldTests`; the shell is `Apps/Extension/FlowMonitor.swift`
 - Public type names: `NameClashTests`, which does not compile on a clash
 
 ## Rules that must hold
