@@ -1,9 +1,14 @@
+import Foundation
+
 /// Totals since the extension started, kept for every flow, including those `RecentFlows` no
 /// longer holds.
 public struct FlowCounters: Hashable, Sendable, Codable {
   /// Most distinct failure keys counted apart; later ones are counted under `otherFailures`.
   public static let maximumFailureKeys = 32
   public static let otherFailures = "other"
+
+  /// When counting began, the extension's start; nil from an extension that does not say.
+  public var countingSince: Date?
 
   public var flowsSeen = 0
   public var flowsDropped = 0
@@ -37,9 +42,9 @@ public struct FlowCounters: Hashable, Sendable, Codable {
 
   mutating func countFailure(_ key: String) {
     if failures[key] == nil, failures.count >= Self.maximumFailureKeys {
-      failures[Self.otherFailures, default: 0] += 1
+      failures[Self.otherFailures, default: 0].countOne()
     } else {
-      failures[key, default: 0] += 1
+      failures[key, default: 0].countOne()
     }
   }
 }
@@ -62,9 +67,14 @@ public struct RecentFlows: Sendable {
   /// The sequence number the next record gets; record `n` is at `slots[n % capacity]`.
   private var nextSequence: UInt64 = 0
 
-  /// `capacity` below one keeps one record.
-  public init(capacity: Int = defaultCapacity) {
+  /// `capacity` below one keeps one record. `since` is when counting began, for the app to say
+  /// over what period the counters run; `counters` are the totals to carry on from.
+  public init(
+    capacity: Int = defaultCapacity, since: Date? = nil, counters: FlowCounters = FlowCounters()
+  ) {
     self.capacity = max(capacity, 1)
+    self.counters = counters
+    self.counters.countingSince = since ?? counters.countingSince
     slots.reserveCapacity(self.capacity)
   }
 
@@ -73,15 +83,15 @@ public struct RecentFlows: Sendable {
   @discardableResult
   public mutating func add(_ record: FlowRecord) -> UInt64 {
     let sequence = nextSequence
-    nextSequence += 1
+    nextSequence &+= 1
     if slots.count < capacity {
       slots.append(record)
     } else {
       slots[Int(sequence % UInt64(capacity))] = record
     }
-    counters.flowsSeen += 1
-    if record.verdict == .drop { counters.flowsDropped += 1 }
-    if !record.hasHostname { counters.hostnameMissing += 1 }
+    counters.flowsSeen.countOne()
+    if record.verdict == .drop { counters.flowsDropped.countOne() }
+    if !record.hasHostname { counters.hostnameMissing.countOne() }
     count(record.identity, lookupMicroseconds: record.lookupMicroseconds)
     if let policy = record.policy { count(policy) }
     return sequence
@@ -93,7 +103,7 @@ public struct RecentFlows: Sendable {
   public mutating func settle(
     _ sequence: UInt64, policy: PolicyOutcome, verdict: FlowVerdict? = nil
   ) {
-    if verdict == .drop { counters.flowsDropped += 1 }
+    if verdict == .drop { counters.flowsDropped.countOne() }
     count(policy)
     guard let index = index(of: sequence) else { return }
     if let verdict { slots[index].verdict = verdict }
@@ -102,28 +112,28 @@ public struct RecentFlows: Sendable {
 
   /// A flow was held for its code's identity.
   public mutating func countHeld() {
-    counters.flowsHeld += 1
+    counters.flowsHeld.countOne()
   }
 
   /// A held flow was let go without the lookup's answer.
   public mutating func countResumedWithoutAnswer(_ cause: UnansweredCause) {
     switch cause {
-    case .timeout: counters.resumedByTimeout += 1
-    case .overflow: counters.overflowed += 1
-    case .stop: counters.resumedOnStop += 1
+    case .timeout: counters.resumedByTimeout.countOne()
+    case .overflow: counters.overflowed.countOne()
+    case .stop: counters.resumedOnStop.countOne()
     }
   }
 
   /// A flow that would have been held was allowed at once: `FlowPause.capacity` flows were held.
   public mutating func countNotHeld() {
-    counters.overflowed += 1
+    counters.overflowed.countOne()
   }
 
   private mutating func count(_ policy: PolicyOutcome) {
     if policy.drops {
-      counters.policyDropped += 1
+      counters.policyDropped.countOne()
     } else if policy.reason == .denyRule {
-      counters.policyWouldDrop += 1
+      counters.policyWouldDrop.countOne()
     }
   }
 
@@ -162,18 +172,20 @@ public struct RecentFlows: Sendable {
     switch identity {
     case .pending: return
     case .skipped:
-      counters.lookupsSkipped += 1
+      counters.lookupsSkipped.countOne()
       return
     default: break
     }
     if let failure = identity.failureKey { counters.countFailure(failure) }
     if identity == .noToken { return }
     if let microseconds = lookupMicroseconds {
-      counters.lookups += 1
-      counters.lookupMicrosecondsTotal += max(microseconds, 0)
+      counters.lookups.countOne()
+      counters.lookupMicrosecondsTotal =
+        counters.lookupMicrosecondsTotal.addingReportingOverflow(max(microseconds, 0))
+          .overflow ? .max : counters.lookupMicrosecondsTotal + max(microseconds, 0)
       counters.lookupMicrosecondsMax = max(counters.lookupMicrosecondsMax, microseconds)
     } else {
-      counters.cacheHits += 1
+      counters.cacheHits.countOne()
     }
   }
 }
@@ -216,4 +228,11 @@ public enum UnansweredCause: Sendable {
   case overflow
   /// The filter stopped.
   case stop
+}
+
+extension Int {
+  /// Adds one, staying at `Int.max` rather than trapping: a counter must never stop the filter.
+  fileprivate mutating func countOne() {
+    if self < .max { self += 1 }
+  }
 }

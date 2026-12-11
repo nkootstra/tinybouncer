@@ -146,3 +146,31 @@ func flowLine(record: FlowRecord, line: String) {
       "wouldDrop=0 ruleDropped=0 held=0 timedOut=0 overflow=0 stopped=0",
     ])
 }
+
+@Test func snapshotCarriesWhenCountingBeganAndOldOnesLackIt() throws {
+  let began = Date(timeIntervalSince1970: 1_800_000_000)
+  let snapshot = RecentFlows(since: began).snapshot
+  #expect(try FlowSnapshot.decoded(from: snapshot.encoded()).counters.countingSince == began)
+
+  // An extension from before the field: the same snapshot without the key still reads, with no start.
+  let old = try JSONSerialization.jsonObject(with: RecentFlows().snapshot.encoded())
+  let json = try JSONSerialization.data(withJSONObject: old)
+  #expect(try FlowSnapshot.decoded(from: json).counters.countingSince == nil)
+}
+
+/// A counter at its limit stays there rather than trapping the filter.
+@Test func countersSaturateInsteadOfTrapping() {
+  var full = FlowCounters()
+  full.flowsSeen = .max
+  full.flowsDropped = .max
+  full.cacheHits = .max
+  full.lookupMicrosecondsTotal = .max
+  var flows = RecentFlows(counters: full)
+  flows.add(flow(1, verdict: .drop))
+  flows.add(flow(2))
+  flows.complete(flows.add(flow(3)), identity: resolvedApp, lookupMicroseconds: 5)
+  #expect(flows.counters.flowsSeen == .max)
+  #expect(flows.counters.flowsDropped == .max)
+  #expect(flows.counters.cacheHits == .max)
+  #expect(flows.counters.lookupMicrosecondsTotal == .max)
+}
