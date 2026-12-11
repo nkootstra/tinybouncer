@@ -120,6 +120,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `ControlAPI/AgentNarrowAllow.swift`, `PolicyService.swift` →
   `TinyBouncerServiceTests/AgentNarrowAllowSettingTests.swift`; the gate's path for a narrow agent
   allow, with its deny check: `PolicyGate.swift` → `NarrowAgentAllowTests.swift`
+- Answering connection alerts: the alerts the extension registers (`registerAlert`, `withdrawAlert`,
+  `onAlertAnswered`), the rule an answer makes through the gate, then publish, then resume:
+  `TinyBouncerService/PolicyService.swift` → `TinyBouncerServiceTests/AlertTests.swift`
 - Explaining a verdict: `ControlAPI/Explanation.swift`, `PolicyService.explain` →
   `TinyBouncerServiceTests/ExplainVerdictTests.swift`
 - Write limit per caller below `editor`: `TinyBouncerService/WriteLimit.swift` →
