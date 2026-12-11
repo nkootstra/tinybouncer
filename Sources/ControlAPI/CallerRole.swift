@@ -7,11 +7,12 @@ public enum CallerRole: String, Hashable, Sendable, Codable, CaseIterable, Compa
   case reader
   /// A reader that can also file proposals and make changes that only tighten policy.
   case agent
-  /// An agent that can also answer connection alerts.
+  /// Today the same as `agent` for rules. It cannot answer connection alerts: a terminal alone
+  /// never proves a person, so answering is for `admin` only.
   case `operator`
   /// Can make any rule or mode change.
   case editor
-  /// Can also change settings and roles, and uninstall.
+  /// Can also change settings and roles, answer connection alerts, and uninstall.
   case admin
 
   public static func < (lhs: CallerRole, rhs: CallerRole) -> Bool {
