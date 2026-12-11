@@ -130,10 +130,11 @@ func anythingButTighteningIsNotSentUnasked(effect: ChangeEffect?, asked: Int) as
   for mode in ModeWords.all {
     #expect(
       ModeWords.line(mode).hasSuffix(
-        "Not enforced by this build yet: its filter drops only example.com and its"
-          + " subdomains."))
+        "This build does not enforce modes yet: it allows and logs such connections."))
+    #expect(!ModeWords.line(mode).contains("waits"))
   }
   #expect(
     PersonChange.setMode(.silentAllow).reason
       == "change the mode to allow unknown, which may let more traffic through")
+  #expect(ModeWords.all.map(ModeWords.title) == ["Alert", "Allow unknown", "Deny unknown"])
 }

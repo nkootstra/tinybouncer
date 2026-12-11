@@ -57,23 +57,23 @@ public enum ModeWords {
   /// The segment's title.
   public static func title(_ mode: OperationMode) -> String {
     switch mode {
-    case .alert: "Ask"
+    case .alert: "Alert"
     case .silentAllow: "Allow unknown"
     case .silentDeny: "Deny unknown"
     }
   }
 
-  /// One line on what `mode` does, and that this build does not enforce it yet: the development
-  /// extension drops one test hostname and allows the rest, whatever the mode.
+  /// One line on what `mode` is meant to do, and that this build does not enforce it yet: the
+  /// development extension drops only by a deny rule and allows and logs the rest, whatever the
+  /// mode.
   public static func line(_ mode: OperationMode) -> String {
     let does =
       switch mode {
-      case .alert: "A connection no rule covers waits while you are asked."
-      case .silentAllow: "A connection no rule covers is allowed without asking."
-      case .silentDeny: "A connection no rule covers is denied without asking."
+      case .alert: "Meant to ask you about a connection no rule covers."
+      case .silentAllow: "Meant to allow a connection no rule covers."
+      case .silentDeny: "Meant to deny a connection no rule covers."
       }
-    return does
-      + " Not enforced by this build yet: its filter drops only example.com and its subdomains."
+    return does + " " + ProposalWords.modeNote
   }
 }
 
