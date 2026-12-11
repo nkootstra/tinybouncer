@@ -1,10 +1,12 @@
 import ControlAPI
+import Foundation
 import TinyBouncerCore
 
 // The write gate: the one way a change reaches the policy. A change is classified by `effect`,
 // `authorize` decides from that and the caller's role whether it is made, filed as a proposal or
 // refused, and only an `AuthorizedChange`, which only `authorize` can make, is applied by
-// `PolicyState.apply`.
+// `PolicyState.apply`. One exception to "widening waits for a person" exists, below: a narrow allow
+// from an agent, when a person has turned that on.
 
 /// Whether `change` can only take traffic away from what `state` allows.
 ///
@@ -139,11 +141,17 @@ package struct AuthorizedChange: Sendable {
   package let origin: RuleOrigin
   /// The `createdBy` of every rule the change makes.
   package let createdBy: String
+  /// Why the gate let it through when that was not the caller's role: set only on the narrow agent
+  /// allow path, and recorded in the audit log.
+  package let reason: AuditReason?
 
-  fileprivate init(change: PolicyChange, origin: RuleOrigin, createdBy: String) {
+  fileprivate init(
+    change: PolicyChange, origin: RuleOrigin, createdBy: String, reason: AuditReason? = nil
+  ) {
     self.change = change
     self.origin = origin
     self.createdBy = createdBy
+    self.reason = reason
   }
 }
 
@@ -153,14 +161,32 @@ package struct AuthorizedChange: Sendable {
 /// passes theirs, while the rules keep the provenance of the caller that asked. `agent` and
 /// `operator` make tightening changes and propose widening ones; `editor` and `admin` make every
 /// change; `reader` is refused.
+///
+/// One exception to a widening change waiting for a person, the narrow agent allow: when `now` is
+/// given, a person has turned on `AgentNarrowAllow`, and `requester` asks for itself below `editor`,
+/// an `addRule`, or an `updateRule` of the requester's own agent rule, is made at once when the rule
+/// that results is a narrow allow (`RuleDefinition.isNarrowAllow`) and no enabled rule that denies
+/// or asks may cover the one connection it allows (`RuleDefinition.mayCover(narrowAllow:)`). Everything else stays a proposal. Without `now` the path
+/// is closed.
 package func authorize(
-  _ change: PolicyChange, authority: CallerRole, requester: Caller, on state: PolicyState
+  _ change: PolicyChange, authority: CallerRole, requester: Caller, on state: PolicyState,
+  at now: Date? = nil
 ) -> Authorization<AuthorizedChange> {
   switch authorize([change], authority: authority, requester: requester, on: state) {
   case .apply(let authorized):
     // One change in, one out: `authorize` below grants each change it is given.
     .apply(authorized[0])
-  case .propose: .propose
+  case .propose:
+    if let now,
+      allowsNarrowly(change, authority: authority, requester: requester, on: state, at: now)
+    {
+      .apply(
+        AuthorizedChange(
+          change: change, origin: .agent, createdBy: requester.identity.name,
+          reason: .narrowAgentAllow))
+    } else {
+      .propose
+    }
   case .refuse(let role): .refuse(requiredRole: role)
   case .protectedRule: .protectedRule
   }
@@ -241,5 +267,49 @@ private func leavesHighRule(_ change: PolicyChange, on state: PolicyState) -> Bo
   case .removeRule, .setMode, .pauseFilter, .resumeFilter, .setAgentAccess,
     .setAgentNarrowAllow:
     return false
+  }
+}
+
+/// Whether `change` is one an agent may make on its own: see `authorize`. Fails closed: anything
+/// not listed here is not.
+private func allowsNarrowly(
+  _ change: PolicyChange, authority: CallerRole, requester: Caller, on state: PolicyState,
+  at now: Date
+) -> Bool {
+  // The caller asks for itself, as an agent, and is below the roles that may widen anything.
+  guard state.agentNarrowAllow == .on, authority == requester.role, authority >= .agent,
+    authority < .editor
+  else { return false }
+  let definition: RuleDefinition
+  let lifetime: RuleLifetime
+  switch change {
+  case .addRule(let new):
+    definition = new.definition
+    lifetime = new.lifetime
+  case .updateRule(let id, let ifRevision, let set):
+    // Only a rule this requester made as an agent: a person's rule is never rewritten this way.
+    guard let rule = state.rule(id: id), !state.builtIn.contains(id), rule.revision == ifRevision,
+      rule.origin == .agent, rule.createdBy == requester.identity.name
+    else { return false }
+    let updated = set.applied(to: rule)
+    definition = updated.definition
+    lifetime = updated.lifetime
+  case .removeRule, .setMode, .pauseFilter, .resumeFilter, .setAgentAccess, .setAgentNarrowAllow:
+    return false
+  }
+  guard definition.isNarrowAllow(lifetime: lifetime, at: now) else { return false }
+  return !isHeldBack(definition, on: state, at: now)
+}
+
+/// Whether an enabled rule that denies or asks, and has not ended, may cover the one connection
+/// `definition`, a narrow allow, lets through. A narrow allow ranks above a broader deny rule, so
+/// without this an agent could undo a block a person made. Conservative, as
+/// `RuleDefinition.mayCover(narrowAllow:)` is: a rule about a path, a helper, or the other of name
+/// and address counts, and so does a rule of another profile.
+private func isHeldBack(_ definition: RuleDefinition, on state: PolicyState, at now: Date) -> Bool {
+  state.allRules.contains { rule in
+    guard rule.definition.action != .allow, rule.enabled else { return false }
+    if case .until(let end) = rule.lifetime, end <= now { return false }
+    return rule.definition.mayCover(narrowAllow: definition)
   }
 }
