@@ -46,8 +46,12 @@ final class ServiceHost: Sendable {
     let host = ServiceHost()
     DispatchQueue.global(qos: .utility).async {
       let service = makeService(productVersion: productVersion)
-      host.ready.set(service)
-      Task { await logStarted(service) }
+      Task {
+        // Before anyone can answer an alert: the answer resumes the flows held for it.
+        await service.onAlertAnswered { FlowMonitor.shared.alertAnswered($0) }
+        host.ready.set(service)
+        await logStarted(service)
+      }
     }
     return host
   }
