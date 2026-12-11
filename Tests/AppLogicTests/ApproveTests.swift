@@ -11,7 +11,7 @@ import TinyBouncerService
 /// Only what can widen access waits for the owner to confirm.
 @Test(arguments: [
   (PersonAction.approve, true), (.reject, false), (.turnAgentAccessOn, true),
-  (.turnAgentAccessOff, false),
+  (.turnAgentAccessOff, false), (.turnNarrowAllowOn, true), (.turnNarrowAllowOff, false),
 ])
 func onlyWideningActionsNeedAPerson(action: PersonAction, needed: Bool) {
   #expect(action.requiresPresence == needed)

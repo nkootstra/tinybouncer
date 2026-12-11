@@ -92,7 +92,8 @@ private typealias UnqualifiedAppNames = (
   SetupProgress, InstallFlow, UninstallFlow, ExtensionRequestFailure, AppLocation, NetworkCheck,
   FlowColumns, ConnectionState, ControlSession, DetailField, RuleWords, ChangeCard, ProposalCard,
   ProposalWords, ProposalBoard, DecisionOutcome, ControlErrorText, PersonAction, PresenceReason,
-  AgentAccessState, StatusSummary, StatusProblem, RuleColumns, RuleList, BuiltInGroup, BuiltInRow,
+  AgentAccessState, NarrowAllowState, StatusSummary, StatusProblem, RuleColumns, RuleList,
+  BuiltInGroup, BuiltInRow,
   BuiltInCatalog,
   BuiltInWords
 )
