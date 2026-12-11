@@ -233,6 +233,14 @@ private let presenceRows: [PresenceRow] = [
   #expect(AlertQueue([alert()]).queueWords == nil)
 }
 
+@Test func theDockBadgeCountsAlertsAndProposalsTogether() {
+  let queue = AlertQueue([alert(1), alert(2), alert(3, status: .missed)])
+  #expect(queue.badge(withProposals: 3) == "5")
+  #expect(queue.badge(withProposals: 0) == "2")
+  #expect(AlertQueue.empty.badge(withProposals: 1) == "1")
+  #expect(AlertQueue.empty.badge(withProposals: 0) == nil)
+}
+
 @Test func onlyNewAlertsAreAnnouncedAndNotTheFirstRead() {
   var arrivals = AlertArrivals()
   #expect(arrivals.read(AlertQueue([alert(1)])).isEmpty)

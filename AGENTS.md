@@ -210,6 +210,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   lockout and keys, answering (`AlertCard`, `AlertChoices`, `AlertSelection`, `AlertQueue`,
   `AlertLockout`, `PanelKey`, `ControlSession.answer`): `AppLogic/Alert*.swift` →
   `AlertCardTests`, `AlertAnswerTests`
+- The alert panel, its model and the wait for changes are shells in `Apps/App` (`AlertPanelController`,
+  `AlertModel`, `AlertWakeClient`): no tests; their decisions are the `Alert*` types above
 - Public type names: `NameClashTests`, which does not compile on a clash
 
 ## Rules that must hold

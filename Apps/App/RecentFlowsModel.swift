@@ -129,7 +129,7 @@ enum FlowLogClient {
 
   /// The Mach service name the embedded extension declares under `NEMachServiceName`; the system
   /// registers that name for the extension.
-  private static func machServiceName() -> String? {
+  static func machServiceName() -> String? {
     let url = Bundle.main.bundleURL.appending(
       path: "Contents/Library/SystemExtensions/\(extensionBundleName)")
     let keys = Bundle(url: url)?.object(forInfoDictionaryKey: "NetworkExtension") as? [String: Any]

@@ -4,24 +4,28 @@ import ControlAPI
 import SwiftUI
 
 /// The menu-bar item: the app's template icon, full strength while filtering and faint
-/// otherwise, and the number of proposals waiting beside it.
+/// otherwise, and the number of proposals and connection alerts waiting beside it.
 struct MenuBarLabel: View {
   let controller: FilterController
   let policy: PolicyModel
+  let alerts: AlertModel
   let router: WindowRouter
   @Environment(\.openWindow) private var openWindow
 
   var body: some View {
     let status = policy.menuBarStatus(filter: controller.filterState)
     let waiting = ProposalGlance(policy.board).count
+    let count = alerts.queue.menuBarCount.flatMap(Int.init) ?? 0
     HStack(spacing: 3) {
       Image(nsImage: status.isFiltering ? MenuBarIcon.full : MenuBarIcon.faint)
-      if waiting > 0 {
-        Text(String(waiting)).monospacedDigit()
+      if waiting + count > 0 {
+        Text(String(waiting + count)).monospacedDigit()
       }
     }
     .accessibilityElement(children: .ignore)
-    .accessibilityLabel(status.accessibilityLabel(waiting: waiting))
+    .accessibilityLabel(
+      status.accessibilityLabel(waiting: waiting) + alerts.queue.accessibilitySuffix
+    )
     // The item lives as long as the app, so it can open the window for a notification too.
     .onAppear { router.openWindow = { openWindow(id: "main") } }
   }
