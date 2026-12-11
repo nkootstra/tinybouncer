@@ -469,7 +469,7 @@ public actor PolicyService {
     } catch {
       return .failure(error)
     }
-    switch authorize(change, authority: caller.role, requester: caller, on: state) {
+    switch authorize(change, authority: caller.role, requester: caller, on: state, at: now) {
     case .refuse(let role):
       // Reached by an agent switching a built-in rule: refused, not proposed, and recorded, as
       // every refusal of the gate is.

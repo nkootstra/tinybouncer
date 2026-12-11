@@ -39,6 +39,14 @@ exposed through that one API, and each client (the `tinybouncer` command-line to
   MCP server, reads included. Turning it off tightens and is made at once; turning it on again
   needs a person: `tinybouncer agents off` and `agents on`. When the saved policy cannot be read,
   agent access is off.
+- **A person can let agents allow narrowly.** Off by default. With it on, an agent's allow rule is
+  made at once instead of proposed when it is a *narrow allow*: one program by code ID, one exact
+  host or one address, one port, `tcp` or `udp`, outgoing, normal priority, ending within an hour
+  of the request, and no enabled deny or ask rule may cover that connection (a rule about a path, a
+  helper, a name where the allow names an address, or an address where it names a host counts,
+  since one connection can carry both). Every other allow still waits for a person. Each narrow allow is audited as the agent's with the reason
+  `narrowAgentAllow`. Only a person turns it on (a proposal for anyone else); anyone who may write
+  turns it off. When the saved policy cannot be read, it is off.
 - **The audit log says who, and how sure it is.** Each entry records the caller in three tiers:
   verified by the host (kind, name, a session per connection, and the user and code signature),
   observed by the host, best effort (path, process id, the programs that started it, whether it
@@ -710,6 +718,8 @@ that may let more traffic through is filed as a proposal that a person must appr
 exits with 4. `--why <text>` says why, for the person who reads the proposal; `--dry-run` says
 whether the change would be made or proposed, and changes nothing. `rules update` and `rules remove`
 take the revision `rules show` reports, and change nothing if the rule has changed since.
+The one exception is a narrow allow from a caller below `editor` while a person has allowed agents
+to allow narrowly (see the first section): it is made at once.
 
 A caller below `editor`, such as an agent or this tool running as one, may make at most 30 changes,
 dry runs included, in any minute. The next is refused with exit code 6 and when to try again, and
@@ -1011,7 +1021,8 @@ enables a deny rule or turns a rule into a deny rule) is applied at once, unless
 of `high` priority in force: below `editor` such a rule, whatever its action, is filed as a proposal,
 because a `high` deny with a [built-in rule](#built-in-rules)'s own criteria would tie it and win.
 Built-in rules cannot be removed or rewritten by anyone, and switching one needs `editor`: an agent
-that tries is refused, not given a proposal. Anything else is filed as a proposal that a person approves or rejects in Tiny Bouncer; the tool returns it with status
+that tries is refused, not given a proposal. While a person has turned on agents' narrow allows, an
+`add_rule` for a narrow allow (see the first section) is applied at once too. Anything else is filed as a proposal that a person approves or rejects in Tiny Bouncer; the tool returns it with status
 `proposed`, as a success rather than an error, and its text tells the agent to have the user
 review it rather than retry. Each takes a
 `rationale`, shown to that person as the agent's own words, and `dryRun`, which says which of the
