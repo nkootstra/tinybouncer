@@ -14,8 +14,9 @@ public enum PolicyReason: String, Hashable, Sendable, Codable, CaseIterable {
   case denyRule
   /// An allow rule matched.
   case allowRule
-  /// The verdict is `ask`, from an ask rule or from `alert` mode. Nobody can be asked yet, so the
-  /// flow is allowed.
+  /// The verdict is `ask`, from an ask rule or from `alert` mode. While shadowing, or before the
+  /// flow is held for an answer, this is the reason: the flow is allowed, and the line says what
+  /// would have been asked.
   case ask
   /// No rule decided, or an ask rule did, and the mode said allow.
   case modeAllow
@@ -31,6 +32,20 @@ public enum PolicyReason: String, Hashable, Sendable, Codable, CaseIterable {
   case noIdentityInTime
   /// The filter stopped, or started again, while the flow was held; allowed.
   case stopped
+  /// The verdict is `ask`, the stage is `enforce`, and no app is connected to ask a person, so
+  /// the flow is allowed unasked.
+  case noAppToAsk
+  /// The verdict is `ask` and the flow could not be held for an answer: its program is not
+  /// identified, it cannot be paused, the place was asked about lately and nobody answered, too
+  /// many alerts or held flows are open; allowed unasked.
+  case askNotHeld
+  /// The flow was held for a person's answer, which did not come in time: allowed
+  /// (`AlertPolicy.onNoAnswer`).
+  case noAnswer
+  /// The person answered the alert the flow was held for: allow.
+  case answeredAllow
+  /// The person answered the alert the flow was held for: deny. The flow is dropped.
+  case answeredDeny
 }
 
 /// What the rules decided for one flow: the verdict, the rule behind it, why, and whether the

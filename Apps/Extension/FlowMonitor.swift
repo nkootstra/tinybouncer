@@ -1,3 +1,4 @@
+import ControlAPI
 import ExtensionLogic
 import Foundation
 import Identity
@@ -27,6 +28,12 @@ import os
 /// burst of new processes cannot grow memory or a backlog. Lookups stop at the
 /// kernel's check (`kernelOnly`), reading the kernel's copy of the signature before the file's:
 /// nothing on disk is hashed.
+///
+/// In `enforce`, a flow the rules answer `ask` for is held on an alert, in a second pool
+/// (`AlertHold`), when an app is connected to answer (`AlertLink`) and its program is identified;
+/// the person's answer resumes it (`alertAnswered`), and so does the end of its wait, which allows
+/// it (`AlertPolicy.onNoAnswer`). Every other `ask` is allowed and its line says why
+/// (`PolicyReason.noAppToAsk`, `askNotHeld`); while shadowing nothing is held.
 ///
 /// One line per flow goes to the log, category `flow`: when the cache answered at debug level,
 /// otherwise at info level when the lookup finishes. The first failure of each kind is also logged
@@ -87,6 +94,10 @@ final class FlowMonitor: Sendable {
     /// logged once as an error.
     var reportedOverflow = false
     var held = PausedFlows<UUID, Held>()
+    /// Flows held for a person's answer, and the alerts they wait on.
+    var asked = AlertHold<Held>()
+    /// What the policy service has been told of the alerts.
+    var registry = AlertRegistry()
   }
 
   private let resolver = CodeResolver()
@@ -115,13 +126,22 @@ final class FlowMonitor: Sendable {
       let path =
         ProcessIdentity.needsExecutablePath(cached) && policy?.needsProgram(at: record.time) == true
         ? try? token.executablePath().get() : nil
-      record.policy = PolicyOutcome.decide(
-        facts, by: ProcessIdentity(cached, executablePath: path),
-        policy: policy, stage: stage, at: record.time)
+      let process = ProcessIdentity(cached, executablePath: path)
+      let outcome = PolicyOutcome.decide(
+        facts, by: process, policy: policy, stage: stage, at: record.time)
+      switch ask(
+        record, outcome, facts: facts, process: process, flowID: flowID, resume: resume,
+        hostname: hostname, remote: remote)
+      {
+      case .held: return .hold
+      case .allowedAndRecorded: return .verdict(.allow)
+      case .decided(let outcome): record.policy = outcome
+      }
     } else if token == nil {
       record.identity = .noToken
-      record.policy = PolicyOutcome.decide(
+      let outcome = PolicyOutcome.decide(
         facts, by: .unidentified, policy: policy, stage: stage, at: record.time)
+      record.policy = Self.unasked(outcome, appConnected: AlertLink.shared.isAppConnected)
     } else if stage == .enforce {
       // Not cached. When a rule names a program, wait for the lookup if the flow can be held;
       // otherwise the program does not matter, or the flow is allowed without it.
@@ -245,20 +265,23 @@ final class FlowMonitor: Sendable {
     let taken = state.withLock { state in
       let taken = Self.letGoAll(&state)
       state.held = PausedFlows()
+      state.asked = AlertHold()
       return taken
     }
     for held in taken { held.resume(.allow) }
+    AlertLink.shared.changed()
   }
 
   /// Allows every held flow, at once, and holds none from now on: the filter is stopping.
   func stop() {
     let taken = state.withLock { Self.letGoAll(&$0) }
     for held in taken { held.resume(.allow) }
+    AlertLink.shared.changed()
   }
 
   /// Takes every held flow, recorded as allowed for `stopped`, and holds none from now on.
   private static func letGoAll(_ state: inout State) -> [Held] {
-    let taken = state.held.stop()
+    let taken = state.held.stop() + state.asked.stop()
     for held in taken {
       state.flows.settle(
         held.sequence, policy: .allowed(.stopped, stage: .enforce), verdict: .allow)
@@ -336,22 +359,163 @@ final class FlowMonitor: Sendable {
   /// Resumes a held flow with the rules' verdict now that its lookup answered, unless the timeout
   /// or the stop let it go first. The rules are asked outside the lock the flow thread takes.
   private func resumeHeld(_ id: UUID, _ pending: inout Pending, process: ProcessIdentity?) {
-    let outcome = PolicyOutcome.decide(
+    var outcome = PolicyOutcome.decide(
       pending.facts, by: process, policy: policy.current.policy, stage: .enforce,
       at: pending.record.time)
+    // A flow the rules ask about goes from this pool to the one for answers under one lock, with
+    // no resume between, and keeps the time it was first held.
+    let decision = AskDecision.decide(
+      outcome, appConnected: AlertLink.shared.isAppConnected, canResume: true,
+      identified: Self.isIdentified(process))
+    if case .unasked(let reason) = decision { outcome = outcome.with(reason: reason) }
+    let connection = process.flatMap { pending.facts.connection(by: $0) }
+    let socketProtocol = pending.facts.socketProtocol
+    let time = pending.record.time
+    let moved = decision == .hold && connection != nil
+    if decision == .hold, !moved { outcome = outcome.with(reason: .askNotHeld) }
     let verdict: FlowVerdict = outcome.drops ? .drop : .allow
-    let taken = state.withLock { state -> Held? in
-      guard let held = state.held.take(id) else { return nil }
+    let (taken, heldAt) = state.withLock { state -> (Held?, DispatchTime?) in
+      guard let held = state.held.take(id) else { return (nil, nil) }
+      if moved, let connection {
+        switch state.asked.hold(held, as: id, connection: connection, at: time, newID: UUID()) {
+        case .held: return (nil, held.heldAt)
+        case .notHeld: outcome = outcome.with(reason: .askNotHeld)
+        }
+      }
       state.flows.settle(held.sequence, policy: outcome, verdict: verdict)
-      return held
+      return (held, nil)
     }
-    if let taken {
-      pending.record.policy = outcome
+    pending.record.policy = outcome
+    if let heldAt {
+      startWait(of: id, heldAt: heldAt, socketProtocol: socketProtocol)
+      AlertLink.shared.changed()
+    } else if let taken {
       pending.record.verdict = verdict
       resume(taken, with: verdict)
     } else {
       pending.record.policy = .allowed(.noIdentityInTime, stage: .enforce)
     }
+  }
+
+  // MARK: Flows held for a person's answer
+
+  /// What `ask` made of a flow.
+  private enum Asked {
+    /// The flow is held for an answer; the monitor resumes it exactly once.
+    case held
+    /// The flow is decided now, by this outcome, and the caller records it.
+    case decided(PolicyOutcome)
+    /// The flow was recorded and logged here, allowed: it could not be held after all.
+    case allowedAndRecorded
+  }
+
+  /// A program the rules can be told to name: a code ID or an executable path.
+  private static func isIdentified(_ process: ProcessIdentity?) -> Bool {
+    process.map { $0.codeID != nil || $0.path != nil } ?? false
+  }
+
+  /// The outcome of a flow that cannot be asked about: an `ask` becomes the reason it was not.
+  private static func unasked(_ outcome: PolicyOutcome, appConnected: Bool) -> PolicyOutcome {
+    switch AskDecision.decide(
+      outcome, appConnected: appConnected, canResume: false, identified: false)
+    {
+    case .unasked(let reason): outcome.with(reason: reason)
+    case .notAsked, .wouldAsk, .hold: outcome
+    }
+  }
+
+  /// A flow whose rules said `ask`, in the `enforce` stage with an app connected to answer and
+  /// the program identified, is held on an alert; anything else is decided by `outcome`, an
+  /// `ask` that was not put to anyone carrying the reason (`PolicyReason.noAppToAsk`,
+  /// `askNotHeld`). The flow is allowed in every such case. While shadowing nothing is held:
+  /// the line says what would have been asked (`reason=ask`).
+  private func ask(
+    _ record: FlowRecord, _ outcome: PolicyOutcome, facts: FlowFacts, process: ProcessIdentity?,
+    flowID: UUID, resume: (@Sendable (FlowVerdict) -> Void)?, hostname: String?, remote: String?
+  ) -> Asked {
+    let decision = AskDecision.decide(
+      outcome, appConnected: AlertLink.shared.isAppConnected, canResume: resume != nil,
+      identified: Self.isIdentified(process))
+    switch decision {
+    case .notAsked, .wouldAsk: return .decided(outcome)
+    case .unasked(let reason): return .decided(outcome.with(reason: reason))
+    case .hold: break
+    }
+    guard let process, let resume, let connection = facts.connection(by: process) else {
+      return .decided(outcome.with(reason: .askNotHeld))
+    }
+    var record = record
+    record.policy = nil
+    let held = Held(sequence: 0, facts: facts, heldAt: .now(), resume: resume)
+    let isHeld = state.withLock { state -> Bool in
+      let sequence = state.flows.add(record)
+      var held = held
+      held.sequence = sequence
+      switch state.asked.hold(
+        held, as: flowID, connection: connection, at: record.time, newID: UUID())
+      {
+      case .held:
+        state.flows.countHeld()
+        return true
+      case .notHeld:
+        state.flows.settle(
+          sequence, policy: outcome.with(reason: .askNotHeld), verdict: .allow)
+        return false
+      }
+    }
+    guard isHeld else {
+      record.policy = outcome.with(reason: .askNotHeld)
+      record.verdict = .allow
+      log(record, hostname: hostname, remote: remote, level: .info)
+      return .allowedAndRecorded
+    }
+    startWait(of: flowID, heldAt: held.heldAt, socketProtocol: facts.socketProtocol)
+    AlertLink.shared.changed()
+    return .held
+  }
+
+  /// Lets a flow held for an answer go, allowed (`AlertPolicy.onNoAnswer`), when its wait ends.
+  private func startWait(of flowID: UUID, heldAt: DispatchTime, socketProtocol: Int32) {
+    let wait = AlertPolicy.wait(for: socketProtocol)
+    let seconds = wait.components.seconds
+    release.asyncAfter(deadline: heldAt + .seconds(Int(seconds))) {
+      self.letGoUnanswered(flowID)
+    }
+  }
+
+  /// Resumes a flow nobody answered for, if it is still held: allowed and logged.
+  private func letGoUnanswered(_ flowID: UUID) {
+    let taken = state.withLock { state -> Held? in
+      guard let held = state.asked.leave(flowID, at: Date()) else { return nil }
+      state.flows.settle(
+        held.sequence, policy: .allowed(.noAnswer, stage: .enforce),
+        verdict: AlertPolicy.onNoAnswer)
+      state.flows.countResumedWithoutAnswer(.timeout)
+      return held
+    }
+    guard let taken else { return }
+    resume(taken, with: AlertPolicy.onNoAnswer)
+    AlertLink.shared.changed()
+  }
+
+  /// The person answered alert `outcome.alertID`; the rule it made, if any, is published already.
+  /// Resumes every flow held on it with the person's verdict. Runs on the policy service, so it
+  /// only takes the lock and hands the resumes to `release`.
+  func alertAnswered(_ outcome: AlertOutcome) {
+    let policy = PolicyOutcome.answered(outcome.verdict, rule: outcome.rule?.id)
+    let verdict: FlowVerdict = outcome.verdict == .deny ? .drop : .allow
+    let taken = state.withLock { state -> [Held] in
+      let taken = state.asked.answered(outcome.alertID)
+      for held in taken { state.flows.settle(held.sequence, policy: policy, verdict: verdict) }
+      return taken
+    }
+    for held in taken { resume(held, with: verdict) }
+    AlertLink.shared.changed()
+  }
+
+  /// What the service has to be told so its alerts match the board's, remembered as told.
+  func alertPlan() -> AlertRegistry.Plan {
+    state.withLock { state in state.registry.plan(for: state.asked.alerts) }
   }
 
   /// The recent flows and counters, for the app.
