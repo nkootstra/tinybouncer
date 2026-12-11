@@ -81,11 +81,12 @@ private func rule(_ action: RuleAction, _ host: String) -> NewRule {
 
 /// What the command line, `operator`, may do (provisional): read everything, make tightening
 /// changes, and file every widening one as a proposal, turning agent access on included. It may
-/// not approve or reject a proposal, which needs `editor`.
+/// not approve or reject a proposal, which needs `editor`, nor list or answer connection alerts,
+/// which need `admin`: a terminal alone never proves a person.
 @Test func theCommandLineIsAnOperatorThatCannotApprove() async throws {
   #expect(
     Set(ControlCall.allCases.filter { $0.minimumRole > .operator })
-      == [.approveProposal, .rejectProposal])
+      == [.approveProposal, .rejectProposal, .listAlerts, .answerAlert])
 
   let connection = try command(to: service(agentAccess: .off))
   // Agent access off does not shut a command out: it is not the MCP server.

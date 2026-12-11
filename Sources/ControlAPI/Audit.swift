@@ -57,6 +57,9 @@ public struct AuditEntry: Identifiable, Hashable, Sendable {
   public var added: Int?
   /// For an import: the entries it left out because a rule or an earlier entry has them already.
   public var skipped: Int?
+  /// For `answerAlert`: the alert, the choice and the presence the client claimed. The rule the
+  /// answer made, if any, is in `ruleID` and `after`.
+  public var answered: AnsweredAlert?
   private var storedAt: WholeSecondDate
 
   public init(
@@ -84,7 +87,7 @@ public struct AuditEntry: Identifiable, Hashable, Sendable {
 extension AuditEntry: Codable {
   private enum CodingKeys: String, CodingKey {
     case id, actor, action, result, ruleID, proposalID, before, after, beforeMode, afterMode
-    case beforeFilter, afterFilter, beforeAgentAccess, afterAgentAccess, added, skipped
+    case beforeFilter, afterFilter, beforeAgentAccess, afterAgentAccess, added, skipped, answered
     case beforeAgentNarrowAllow, afterAgentNarrowAllow, reason
     case storedAt = "at"
   }
@@ -116,6 +119,7 @@ extension AuditEntry: Codable {
     reason = try container.decodeUnlessAbsent(Open<AuditReason>.self, forKey: .reason)
     added = try container.decodeUnlessAbsent(Int.self, forKey: .added)
     skipped = try container.decodeUnlessAbsent(Int.self, forKey: .skipped)
+    answered = try container.decodeUnlessAbsent(AnsweredAlert.self, forKey: .answered)
   }
 
   public func encode(to encoder: any Encoder) throws {
@@ -140,6 +144,7 @@ extension AuditEntry: Codable {
     try container.encodeIfPresent(reason, forKey: .reason)
     try container.encodeIfPresent(added, forKey: .added)
     try container.encodeIfPresent(skipped, forKey: .skipped)
+    try container.encodeIfPresent(answered, forKey: .answered)
   }
 }
 
@@ -229,6 +234,9 @@ public enum AuditAction: String, Hashable, Sendable, Codable, CaseIterable {
   case setAgentAccess
   /// Agents' narrow allows turned on or off.
   case setAgentNarrowAllow
+  /// A person answered a connection alert, with a rule or, for `once`, without one. The entry's
+  /// `answered` holds the alert and the choice.
+  case answerAlert
 }
 
 /// Why the write gate let a change be made, besides the caller's role. A newer service may add
