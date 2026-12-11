@@ -596,6 +596,15 @@ Beside it, in the Status tab and the menu-bar item, is the **Agents may allow na
 which works the same way for [narrow allows by agents](#design-rules): off by default, turning it on
 asks for Touch ID or the password, turning it off is sent at once.
 
+When an agent makes a narrow allow on its own, the app tells you in a system notification with an
+**Undo** button, naming the program, the host, the port and how long, escaped, and the menu-bar item
+lists every one still in force with the minutes left and its own Undo. Undo removes the rule at
+once and asks for no Touch ID, since it only takes traffic away. The app finds them by reading the
+agent's enabled rules on each poll, which stays right when a rule is removed elsewhere, and the
+audit log only for a rule it has not seen: the entry with the reason `narrowAgentAllow` tells a
+rule made on its own from one you approved. A notice is posted once per rule, also for one made
+while the app was closed that is still in force.
+
 ## Try the command-line tool
 
 The `tinybouncer` the development app embeds, `/Applications/Tiny Bouncer.app/Contents/MacOS/tinybouncer`,
