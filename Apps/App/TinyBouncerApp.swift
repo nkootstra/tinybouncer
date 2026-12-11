@@ -24,6 +24,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     controller.launched()
+    policy.startWatching { [unowned self] in proposalsRead() }
+  }
+
+  /// After each read of the proposals, whatever the window shows.
+  private func proposalsRead() {
+    router.proposalsRead(
+      waiting: policy.board?.pending.count, setupComplete: controller.progress.isComplete)
   }
 
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

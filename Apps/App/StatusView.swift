@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What the extension reports about the policy: the connection, any problem in plain words with
 /// what the person can do, the filter and mode, and the switch for agent access. Read when the tab
-/// opens, on Refresh, and every `ProposalsView.interval` while it is open.
+/// opens, on Refresh, and while the app runs (`PolicyModel.startWatching`).
 struct StatusView: View {
   let policy: PolicyModel
 
@@ -40,12 +40,7 @@ struct StatusView: View {
       }
       .formStyle(.grouped)
     }
-    .task {
-      while !Task.isCancelled {
-        await policy.refresh()
-        try? await Task.sleep(for: ProposalsView.interval)
-      }
-    }
+    .onAppear { policy.lookNow() }
   }
 }
 
