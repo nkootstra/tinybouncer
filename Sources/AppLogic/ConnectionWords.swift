@@ -18,7 +18,11 @@ public struct ConnectionWords: Equatable, Sendable {
       isConnecting = state == .checking
       return
     }
-    if case .updating = setup.update {
+    if StaleDoor.applies(state, setup: setup, gaveUp: gaveUp) {
+      headline = StaleDoor.headline
+      detail = StaleDoor.detail
+      isConnecting = false
+    } else if case .updating = setup.update {
       headline = ConnectionState.checking.headline
       detail = "The filter is being updated; the app connects once the new extension runs."
       isConnecting = true
