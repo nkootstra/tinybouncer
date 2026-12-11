@@ -124,26 +124,31 @@ final class PolicyModel {
     }
   }
 
-  /// The rules as last read, for the read-only Rules tab.
+  /// The person's own rules as last read, for the read-only Rules tab.
   private(set) var rules: [RuleColumns] = []
+  /// The built-in rules as last read, under their headings, each with a switch.
+  private(set) var builtInGroups: [BuiltInGroup] = []
   /// Why the rules could not be read, in the app's words, when the extension answered; without
   /// a connection the tab shows `connectionWords` as they are now.
   private(set) var rulesProblem: String?
 
-  /// How many rules the last read found; nil when it failed or none was made.
+  /// How many rules of the person's own the last read found, built-in rules not counted; nil when
+  /// it failed or none was made.
   private(set) var ruleCount: Int?
 
   /// Reads the rules again: one call, `listRules`.
   func refreshRules() async {
-    let answer = await session.ruleRows()
+    let answer = await session.ruleList()
     noteConnection()
     switch answer {
-    case .success(let rows):
-      rules = rows
-      ruleCount = rows.count
-      rulesProblem = rows.isEmpty ? "The extension holds no rules." : nil
+    case .success(let list):
+      rules = list.yours
+      builtInGroups = list.builtIn
+      ruleCount = list.count
+      rulesProblem = list.isEmpty ? "The extension holds no rules." : nil
     case .failure(let error):
       rules = []
+      builtInGroups = []
       ruleCount = nil
       rulesProblem =
         connection.isConnected
@@ -231,6 +236,14 @@ final class PolicyModel {
     noteConnection()
     isChanging = false
     await refresh()
+  }
+
+  /// Switches the built-in rule `row` on or off as `make` does any change (a dry run, then the
+  /// owner's Touch ID or password unless it only tightens), and reads the rules again so the
+  /// switch shows what the service says. The view asks the person to confirm switching off first.
+  func switchBuiltIn(_ row: BuiltInRow, on: Bool) async {
+    await make(row.switching(on: on))
+    await refreshRules()
   }
 
   // MARK: Watching

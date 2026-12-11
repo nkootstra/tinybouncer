@@ -549,8 +549,13 @@ the person can do for the reason it gives, such as installing the newer release 
 file. Nothing in the app can repair the file, since the extension refuses every change then. Audit
 log entries that cannot be read are reported as such: the rules still apply.
 
-The **Rules** tab lists the rules the extension holds, read only, with each cell a caller could have
-chosen escaped as in Proposals; changing rules stays with `tinybouncer rules` and proposals.
+The **Rules** tab lists the person's own rules, read only, with each cell a caller could have
+chosen escaped as in Proposals; changing rules stays with `tinybouncer rules` and proposals. Below
+them a **Built in** section lists the [built-in rules](#built-in-rules), a lock and one plain
+sentence each under headings the app keeps, read only except an On/Off switch. Switching one off
+asks you to confirm in a sentence and is sent at once; switching one on lets more traffic through,
+so it asks for Touch ID or the password first, as approving does. Built-in rules are not in the
+rule count the menu-bar item shows. This release ships no built-in rules, so the section says so.
 
 The Status tab also has the **Agent access** switch, which shows what the extension last reported,
 never what was clicked. Turning it off is sent at once; turning it on, after `tinybouncer agents off`

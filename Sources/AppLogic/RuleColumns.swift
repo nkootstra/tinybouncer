@@ -2,7 +2,7 @@ import ControlAPI
 import Foundation
 import TinyBouncerCore
 
-/// A rule as one row of the read-only Rules table: what it does, to which program, where, which
+/// A rule as one row of the read-only Rules table, or the detail of a built-in rule: what it does, to which program, where, which
 /// traffic, how long, and whether it is on. Every cell a caller could have chosen, such as a path,
 /// a hostname or a note, is escaped and capped, as in `RuleWords`.
 public struct RuleColumns: Identifiable, Hashable, Sendable {
@@ -35,8 +35,9 @@ public struct RuleColumns: Identifiable, Hashable, Sendable {
 }
 
 extension ControlSession {
-  /// The rules, oldest first, as the service lists them: one call, `listRules`.
-  public func ruleRows() async -> Result<[RuleColumns], ControlError> {
-    await call { client in try await client.rules().map(RuleColumns.init) }
+  /// The rules as the Rules tab lists them: one call, `listRules`, oldest first, split into the
+  /// person's own and the built-in ones.
+  public func ruleList() async -> Result<RuleList, ControlError> {
+    await call { client in RuleList(try await client.rules()) }
   }
 }
