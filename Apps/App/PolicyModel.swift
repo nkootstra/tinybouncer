@@ -263,6 +263,53 @@ final class PolicyModel {
     await refreshRules()
   }
 
+  // MARK: Narrow allows an agent made on its own
+
+  /// The narrow allows in force that agents made without asking, as last read: the agent's
+  /// enabled rules, and the audit log only for a rule not placed yet (`AgentAllowTracker`). The
+  /// rules list is the cheapest read that stays right when someone removes a rule elsewhere, and
+  /// the audit says which of the agent's rules a person approved.
+  private(set) var agentAllows: [AgentAllow] = []
+  /// The rule an undo is being sent for; one at a time.
+  private(set) var undoing: UUID?
+  /// What came of the last undo.
+  private(set) var undoOutcome: DecisionOutcome?
+  @ObservationIgnored private var allowTracker = AgentAllowTracker()
+
+  /// Reads the narrow allows again: `listRules`, and `listAudit` only when a rule is new. A
+  /// failed read leaves what was read before, so nothing is announced twice.
+  func refreshAgentAllows() async {
+    let now = Date()
+    guard case .success(let rules) = await session.agentRules() else {
+      noteConnection()
+      return
+    }
+    if allowTracker.needsAudit(for: rules, at: now),
+      case .success(let audit) = await session.recentAudit(at: now)
+    {
+      allowTracker.place(rules, among: audit.entries, complete: audit.complete, at: now)
+    }
+    noteConnection()
+    agentAllows = allowTracker.active(in: rules, at: now)
+  }
+
+  /// Removes a narrow allow the person did not want: one call, no Touch ID, since it only takes
+  /// traffic away; then reads the allows again.
+  func undo(_ allow: AgentAllow) async {
+    await undo(rule: allow.id, revision: allow.revision)
+  }
+
+  /// `undo(_:)` for a rule a notification names.
+  func undo(rule id: UUID, revision: Int) async {
+    // One at a time: a second one waits its turn rather than being dropped.
+    while undoing != nil { try? await Task.sleep(for: .milliseconds(100)) }
+    undoing = id
+    undoOutcome = await session.undo(rule: id, revision: revision)
+    noteConnection()
+    undoing = nil
+    await refreshAgentAllows()
+  }
+
   // MARK: Watching
 
   @ObservationIgnored private var schedule = PollingSchedule()
@@ -281,7 +328,10 @@ final class PolicyModel {
     watcher = Task { [weak self] in
       while !Task.isCancelled, let self {
         await refreshProposals()
-        if connection.isConnected { await refresh() }
+        if connection.isConnected {
+          await refreshAgentAllows()
+          await refresh()
+        }
         afterEachRead()
         guard let wait = schedule.next(after: connection) else { return }
         let sleeper = Task { _ = try? await Task.sleep(for: wait) }

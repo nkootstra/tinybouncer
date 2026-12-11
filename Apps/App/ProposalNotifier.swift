@@ -12,7 +12,13 @@ import Foundation
 @MainActor
 final class ProposalNotifier: NSObject, UNUserNotificationCenterDelegate {
   private nonisolated static let proposalKey = "proposal"
+  private nonisolated static let allowRuleKey = "allowRule"
+  private nonisolated static let allowRevisionKey = "allowRevision"
+  private nonisolated static let allowCategory = "agentAllow"
+  private nonisolated static let undoAction = "undo"
   private let router: WindowRouter
+  /// Removes the narrow allow a notification's Undo names: rule and revision.
+  var undo: (@MainActor (UUID, Int) -> Void)?
 
   init(router: WindowRouter) {
     self.router = router
@@ -22,7 +28,55 @@ final class ProposalNotifier: NSObject, UNUserNotificationCenterDelegate {
   /// Becomes the notification center's delegate; called before launching finishes, so a click
   /// that launched the app is delivered.
   func register() {
-    UNUserNotificationCenter.current().delegate = self
+    let center = UNUserNotificationCenter.current()
+    center.delegate = self
+    // Undo removes a rule, which only takes traffic away, so it asks for no authentication.
+    center.setNotificationCategories([
+      UNNotificationCategory(
+        identifier: Self.allowCategory,
+        actions: [UNNotificationAction(identifier: Self.undoAction, title: "Undo", options: [])],
+        intentIdentifiers: [])
+    ])
+  }
+
+  /// Posts a notice for each narrow allow an agent made without asking, whatever is in front: a
+  /// person did not approve it, and the window does not list it. Asks for permission first if
+  /// never asked.
+  func post(_ notices: [AgentAllowNotice]) {
+    guard !notices.isEmpty else { return }
+    let center = UNUserNotificationCenter.current()
+    Task {
+      guard await Self.mayPost(center) else { return }
+      for notice in notices {
+        let content = UNMutableNotificationContent()
+        content.title = notice.title
+        content.body = notice.body
+        content.sound = .default
+        if let rule = notice.rule, let revision = notice.revision {
+          content.categoryIdentifier = Self.allowCategory
+          content.userInfo = [
+            Self.allowRuleKey: rule.uuidString, Self.allowRevisionKey: revision,
+          ]
+        }
+        try? await center.add(
+          UNNotificationRequest(
+            identifier: notice.rule?.uuidString ?? UUID().uuidString, content: content,
+            trigger: nil))
+      }
+    }
+  }
+
+  private nonisolated static func mayPost(_ center: UNUserNotificationCenter) async -> Bool {
+    switch await center.notificationSettings().authorizationStatus {
+    case .notDetermined:
+      return (try? await center.requestAuthorization(options: [.alert, .sound])) == true
+    case .authorized, .provisional, .ephemeral:
+      return true
+    case .denied:
+      return false
+    @unknown default:
+      return false
+    }
   }
 
   /// Whether the window is in front, where the person sees new proposals without a notice.
@@ -35,18 +89,7 @@ final class ProposalNotifier: NSObject, UNUserNotificationCenterDelegate {
     guard !notices.isEmpty, !windowIsInFront else { return }
     let center = UNUserNotificationCenter.current()
     Task {
-      let settings = await center.notificationSettings()
-      switch settings.authorizationStatus {
-      case .notDetermined:
-        guard (try? await center.requestAuthorization(options: [.alert, .sound])) == true
-        else { return }
-      case .authorized, .provisional, .ephemeral:
-        break
-      case .denied:
-        return
-      @unknown default:
-        return
-      }
+      guard await Self.mayPost(center) else { return }
       for notice in notices {
         let content = UNMutableNotificationContent()
         content.title = notice.title
@@ -74,10 +117,18 @@ final class ProposalNotifier: NSObject, UNUserNotificationCenterDelegate {
   nonisolated func userNotificationCenter(
     _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
   ) async {
-    let id = (response.notification.request.content.userInfo[Self.proposalKey] as? String)
-      .flatMap(UUID.init(uuidString:))
+    let info = response.notification.request.content.userInfo
+    let id = (info[Self.proposalKey] as? String).flatMap(UUID.init(uuidString:))
+    let allow = (info[Self.allowRuleKey] as? String).flatMap(UUID.init(uuidString:))
+    let revision = info[Self.allowRevisionKey] as? Int
     await MainActor.run {
-      router.present(.proposals, focus: id)
+      if response.actionIdentifier == Self.undoAction, let allow, let revision {
+        undo?(allow, revision)
+      } else if allow != nil {
+        router.present()
+      } else {
+        router.present(.proposals, focus: id)
+      }
     }
   }
 }

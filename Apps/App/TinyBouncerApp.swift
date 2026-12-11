@@ -35,14 +35,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   let router = WindowRouter()
   private lazy var notifier = ProposalNotifier(router: router)
   private var arrivals = ProposalArrivals()
+  private var allowArrivals = AgentAllowArrivals()
 
   func applicationWillFinishLaunching(_ notification: Notification) {
     notifier.register()
+    // Before the launch's responses arrive: a click on Undo may be what launched the app.
+    notifier.undo = { [unowned self] rule, revision in
+      Task {
+        await policy.undo(rule: rule, revision: revision)
+        if let outcome = policy.undoOutcome, !outcome.succeeded {
+          notifier.post([.undoFailed(message: outcome.message)])
+        }
+      }
+    }
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     controller.launched()
     watchBoard()
+    watchAllows()
     policy.startWatching { [unowned self] in proposalsRead() }
   }
 
@@ -58,6 +69,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       boardChanged(policy.board)
     } onChange: { [weak self] in
       Task { @MainActor in self?.watchBoard() }
+    }
+  }
+
+  /// Whenever the narrow allows as read change: a notification for each new one, with Undo.
+  private func watchAllows() {
+    withObservationTracking {
+      notifier.post(
+        AgentAllowNotice.notices(for: allowArrivals.read(policy.agentAllows), now: Date()))
+    } onChange: { [weak self] in
+      Task { @MainActor in self?.watchAllows() }
     }
   }
 
