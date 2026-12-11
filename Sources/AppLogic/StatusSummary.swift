@@ -27,6 +27,7 @@ public struct StatusSummary: Hashable, Sendable {
       DetailField(
         "Mode",
         status.mode.shown { ProposalWords.mode($0) }, limit: 200),
+      DetailField("In this build", ProposalWords.modeNote),
     ]
     if let profile = status.activeProfile { fields.append(DetailField("Profile", profile)) }
     fields.append(DetailField("Release", status.productVersion))
@@ -84,8 +85,8 @@ public struct StatusSummary: Hashable, Sendable {
       }
     return StatusProblem(
       title: "The saved policy could not be read",
-      meaning: "The extension runs without it: no saved rules, no proposals, alert mode, so a"
-        + " connection no rule covers waits for a person, and agent access off. It refuses every"
+      meaning: "The extension runs without it: no saved rules, no proposals, alert mode, and"
+        + " agent access off. It refuses every"
         + " change, approving and turning agent access on included, until it starts with a"
         + " policy it can read. This development build does not decide connections from the"
         + " policy yet, so what the filter lets through is unchanged.",
