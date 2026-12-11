@@ -258,16 +258,17 @@ deny it; a mode can be tightened without a person's approval, so it does not dro
 `filterOff` and `filterPaused`, `noPolicy` (the service has not published yet, just after start),
 `storeUnavailable` (the policy service cannot read its store, logged once as an error),
 `notDecidable` (no direction, or a protocol other than TCP, UDP and ICMP) and `noIdentityInTime` (a
-rule names a program and the connection's program was not known in time). While enforcing, a
+rule names a program and the connection was not looked up for want of room). While enforcing, a
 connection from a program the extension has not looked up yet is held until the lookup answers when
-a rule names a program, for at most 250 milliseconds, and then allowed with `noIdentityInTime`; so
-is one whose lookup is dropped because 64 are waiting, or that would be the 257th held, which is
-counted as `overflow=` and logged as an error the first time. While shadowing nothing is held. When
-the lookup fails in a way that may pass (the process exited, its executable could not be read, or
-the system returned an error) and a rule names a program, the connection is allowed with
-`lookupFailed`. A program whose signature does not hold is matched only by rules for any program, so
-a rule that names a program, deny or allow, does not apply to it; unsigned code is matched by its
-path. The rules see the hostname the system gives and the addresses; no packet is read, so a
+a rule names a program, for at most 250 milliseconds. A program that could not be identified, because
+its lookup failed (the process exited, its executable could not be read, or the system returned an
+error), came too late or found a signature that does not hold, is decided by the rules as an
+unidentified program: rules that name no program apply to it, so a deny for a host drops it while
+enforcing, and rules that name a program, deny or allow, do not match it. The reason is then the
+rules' own, and the line still says `identity=lookupFailed(...)`. A connection whose lookup is
+dropped because 64 are waiting, or that would be the 257th held, is allowed with `noIdentityInTime`,
+counted as `overflow=` and logged as an error the first time. While shadowing nothing is held.
+Unsigned code is matched by its path. The rules see the hostname the system gives and the addresses; no packet is read, so a
 connection opened by address is matched by its address only. A shadow line looks like this:
 
 ```text
