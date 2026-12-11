@@ -113,14 +113,16 @@ struct RejectProposalCommand: ClientCommand {
 /// What each mode does, in words a person deciding on a change of it reads.
 enum ModeText {
   static func meaning(of mode: OperationMode) -> String {
-    switch mode {
-    case .alert:
-      "a connection no rule covers, or that an ask rule covers, waits while you are asked"
-    case .silentAllow:
-      "a connection no rule covers, or that an ask rule covers, is allowed without asking"
-    case .silentDeny:
-      "a connection no rule covers, or that an ask rule covers, is denied without asking"
-    }
+    let meant =
+      switch mode {
+      case .alert:
+        "a connection no rule covers, or that an ask rule covers, is meant to be asked about"
+      case .silentAllow:
+        "a connection no rule covers, or that an ask rule covers, is meant to be allowed"
+      case .silentDeny:
+        "a connection no rule covers, or that an ask rule covers, is meant to be denied"
+      }
+    return meant + "; this build does not enforce modes yet and allows and logs it"
   }
 }
 

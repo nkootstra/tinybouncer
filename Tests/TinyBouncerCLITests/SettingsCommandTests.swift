@@ -23,7 +23,7 @@ private let settingGoldens: [WriteGolden] = [
     outcome: .applied(mode: .silentDeny, auditID: auditID), exitCode: 0,
     text: """
       The mode is silentDeny now: a connection no rule covers, or that an ask rule covers, is \
-      denied without asking.
+      meant to be denied; this build does not enforce modes yet and allows and logs it.
       Audit entry 6F0C6E2A-0B1D-4B8E-9C11-000000000041.
 
       """),

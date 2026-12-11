@@ -134,7 +134,7 @@ private let mixedProposal: Proposal = {
 
       Change 2 of 6: remove rule 6F0C6E2A-0B1D-4B8E-9C11-000000000004, at revision 4
 
-      Change 3 of 6: set the mode to silentAllow: a connection no rule covers, or that an ask rule covers, is allowed without asking
+      Change 3 of 6: set the mode to silentAllow: a connection no rule covers, or that an ask rule covers, is meant to be allowed; this build does not enforce modes yet and allows and logs it
 
       Change 4 of 6: pause the filter for 30 minutes from the approval: every connection is allowed until then
 
