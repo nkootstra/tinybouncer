@@ -457,6 +457,15 @@ the Touch ID prompt reliably over a menu-bar popover has not been tried. Closing
 the app running in the menu bar; a countdown that runs then still removes the filter at its end
 unless it is kept, and quitting during it removes the filter first, as before.
 
+When a new proposal arrives while the window is not in front, the app posts a notification: the
+title in its own words, the body the changes in a few words and the requester's name as the
+extension verified it, escaped and cut to 40 characters; nothing the requester only claimed, and
+not its reason. More than three at once share one notification. Clicking it opens the window on
+that proposal; it has no Approve button, since approving needs Touch ID or the password in the app.
+The app asks for permission the first time it has a proposal to announce, not at launch; proposals
+already waiting when the app starts are shown, not announced. Local notifications need no
+entitlement, so the sandboxed app needs none added.
+
 **Approve…** reads the proposal again, as `tinybouncer proposals approve` does, and refuses one that
 no longer waits or holds a change this release cannot read. Then macOS asks for Touch ID or the
 account password, with a reason in the app's own words that counts the changes and names their
