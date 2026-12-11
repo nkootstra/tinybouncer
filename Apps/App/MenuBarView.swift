@@ -330,22 +330,30 @@ struct TallyRow: View {
   let tally: FlowTally
 
   var body: some View {
-    HStack(spacing: 0) {
-      ForEach(tally.items, id: \.label) { item in
-        VStack(spacing: 1) {
-          Text(item.value, format: .number)
-            .font(.title3.weight(.semibold))
-            .monospacedDigit()
-          Text(item.label)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+    VStack(spacing: 4) {
+      HStack(spacing: 0) {
+        ForEach(tally.items, id: \.label) { item in
+          VStack(spacing: 1) {
+            Text(item.compact)
+              .font(.title3.weight(.semibold))
+              .monospacedDigit()
+            Text(item.label)
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
+          .frame(maxWidth: .infinity)
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel("\(item.label): \(item.exact)")
+          .help("\(item.label): \(item.exact)")
         }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(item.label): \(item.value)")
+      }
+      .help("Connections since the extension started, and the rules it holds")
+      if let period = tally.period {
+        Text("Allowed and dropped \(period)")
+          .font(.caption2)
+          .foregroundStyle(.secondary)
       }
     }
-    .help("Connections since the extension started, and the rules it holds")
   }
 }
 
