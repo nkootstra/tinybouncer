@@ -82,7 +82,7 @@ final class FlowMonitor: Sendable {
   }
 
   private struct State {
-    var flows = RecentFlows()
+    var flows = RecentFlows(since: Date())
     var pending = DropOldestQueue<Pending>(capacity: FlowMonitor.pendingCapacity)
     var draining = false
     /// Failure kinds already logged as errors; bounded like the counters.
