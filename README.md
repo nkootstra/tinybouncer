@@ -294,7 +294,8 @@ release that renames a daemon is fixed by an app update, and a service that cann
 still has every one, on. They list with the person's rules (`listRules`, `getRule`) and decide
 verdicts that `explainVerdict` names. They do not count toward the 10,000 rules the firewall keeps.
 Nothing can remove or rewrite one: the only change is switching it on or off, with `updateRule` and
-`enabled`, which takes an `editor`. The person's switches are the one thing stored, in the policy
+`enabled`, which takes an `editor` (the write gate refuses a lower role; see
+[Use with AI agents](#use-with-ai-agents)). The person's switches are the one thing stored, in the policy
 database's `settings` table. This release ships the table empty; the entries land when the flow
 log has shown which programs need them.
 
@@ -979,8 +980,11 @@ Each tool makes exactly one Control API call, and its arguments are that call's 
 
 The rule tools go through the service's write gate. A change that can only take traffic
 away (adding a deny rule, removing an allow rule, or an update that only disables an allow rule,
-enables a deny rule or turns a rule into a deny rule) is applied at once. Anything else is filed
-as a proposal that a person approves or rejects in Tiny Bouncer; the tool returns it with status
+enables a deny rule or turns a rule into a deny rule) is applied at once, unless it leaves a rule
+of `high` priority in force: below `editor` such a rule, whatever its action, is filed as a proposal,
+because a `high` deny with a [built-in rule](#built-in-rules)'s own criteria would tie it and win.
+Built-in rules cannot be removed or rewritten by anyone, and switching one needs `editor`: an agent
+that tries is refused, not given a proposal. Anything else is filed as a proposal that a person approves or rejects in Tiny Bouncer; the tool returns it with status
 `proposed`, as a success rather than an error, and its text tells the agent to have the user
 review it rather than retry. Each takes a
 `rationale`, shown to that person as the agent's own words, and `dryRun`, which says which of the

@@ -429,6 +429,7 @@ public actor PolicyService {
       // Unreachable while approving needs editor, who may make every change; refused, not made.
       case .propose: return .failure(.notPermitted(requiredRole: .known(.editor)))
       case .refuse(let role): return .failure(.notPermitted(requiredRole: .known(role)))
+      case .protectedRule: return .failure(PolicyState.builtInRefusal)
       }
       return .success(
         try state.approve(
@@ -461,12 +462,15 @@ public actor PolicyService {
     }
     switch authorize(change, authority: caller.role, requester: caller, on: state) {
     case .refuse(let role):
-      // Unreachable while every write needs agent and the gate refuses only below it; recorded,
-      // as every refusal of the gate is, should that change.
+      // Reached by an agent switching a built-in rule: refused, not proposed, and recorded, as
+      // every refusal of the gate is.
       if !dryRun {
         state.recordRefusal(of: change, by: caller, claiming: client, at: now, newID: newID)
       }
       return .failure(.notPermitted(requiredRole: .known(role)))
+    case .protectedRule:
+      // `PolicyState.check` has refused it already; the gate says so again.
+      return .failure(PolicyState.builtInRefusal)
     case .apply(let authorized):
       if dryRun { return .success(.wouldApply(effect(of: change, on: state))) }
       do {
@@ -543,6 +547,9 @@ public actor PolicyService {
     switch authorize(
       changes, authority: caller.role, requester: caller, origin: .import, on: state)
     {
+    case .protectedRule:
+      // An import holds only new rules; answering beats crashing if that ever changes.
+      return .failure(PolicyState.builtInRefusal)
     case .refuse(let role):
       // Unreachable while importing needs agent and the gate refuses only below it; recorded, as
       // every refusal of the gate is, should that change.
