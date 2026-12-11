@@ -150,7 +150,9 @@ extension AlertChoice {
   /// server and port as chosen; its priority is `normal`.
   ///
   /// `now` counts the hours of a lasting answer.
-  public func rule(for connection: ConnectionAttempt, at now: Date) throws -> AlertRule? {
+  public func rule(for connection: ConnectionAttempt, at now: Date) throws(AlertChoiceError)
+    -> AlertRule?
+  {
     if case .hours(let hours) = duration, !(1...AlertDuration.maximumHours).contains(hours) {
       throw AlertChoiceError.hoursOutOfRange
     }

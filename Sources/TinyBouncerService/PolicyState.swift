@@ -372,6 +372,35 @@ public struct PolicyState: Hashable, Sendable {
     record(entry)
   }
 
+  /// Records `caller`'s answer to `alert` as one `answerAlert` entry, and makes the rule it names:
+  /// `authorized` when the answer makes one, which is added with its id and provenance as any
+  /// `addRule`. `existing` is the rule that has the answer's definition already, which the entry
+  /// names and nothing makes again. An answer that makes no rule, `once`, changes no rule but is
+  /// recorded all the same: it is the person's decision. Throws, changing nothing, when the rule
+  /// cannot be made. Returns the rule the answer made or found, and the entry's id.
+  package mutating func answerAlert(
+    _ alert: ConnectionAlert, with choice: AlertChoice, presenceChecked: Bool,
+    authorized: AuthorizedChange?, existing: Rule?, by caller: Caller,
+    claiming client: ClaimedClient?, at now: Date, newID: () -> UUID
+  ) throws(ControlError) -> (rule: Rule?, auditID: UUID) {
+    var made = existing
+    var next: PolicyState?
+    if let authorized {
+      let result = try making([authorized], at: now, newID: newID)
+      next = result.state
+      guard case .added(let rule)? = result.touched.first?.made else { throw .unavailable }
+      made = rule
+    }
+    if let next { rules = next.rules }
+    var entry = AuditEntry(
+      id: newID(), at: now, actor: caller.auditActor(claiming: client), action: .answerAlert,
+      result: .applied)
+    entry.ruleID = made?.id
+    if authorized != nil { entry.after = made }
+    entry.answered = AnsweredAlert(alert: alert, choice: choice, presenceChecked: presenceChecked)
+    return (made, record(entry))
+  }
+
   /// Records that the gate refused `caller`, which claimed to be `client`, the `change`; nothing
   /// else changes.
   package mutating func recordRefusal(

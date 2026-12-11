@@ -30,6 +30,13 @@ public actor PolicyService {
   private let publish: (@Sendable (PolicyPublication) -> Void)?
   /// The `generation` of the last snapshot published.
   private var generation = 0
+  /// The most alerts the service keeps; the extension's board keeps far fewer.
+  public static let maximumAlerts = 100
+  /// The alerts the extension told the service about and nobody has answered. In memory only: the
+  /// flows they hold do not survive a restart either.
+  private var alerts: [UUID: ConnectionAlert] = [:]
+  /// Told the outcome of each answered alert, after the policy it made is published.
+  private var alertAnswered: (@Sendable (AlertOutcome) -> Void)?
 
   /// A service whose rules, proposals, mode and filter start as `state` holds them, its audit log
   /// as `audit` does, oldest first, all kept in an `InMemoryPolicyStore`, gone with the process.
@@ -230,8 +237,131 @@ public actor PolicyService {
       generation += 1
       publish(Self.publication(of: state, generation: generation, storeIssue: nil))
     }
+    // Last, so the held flows are resumed only once the policy that answers the next one of their
+    // kind is in force, and only for an answer that was stored.
+    if case .success(.answered(let outcome)) = result {
+      alerts[outcome.alertID] = nil
+      alertAnswered?(outcome)
+    }
     return result
   }
+
+  // MARK: Alerts
+
+  /// Tells the service about an alert the extension holds flows for, or about a change to one it
+  /// told it of (its `waiting` count, or that it was missed): replaces the alert with the same id.
+  /// Text beyond the caps of `DescribedConnection` and `ConnectionAlert` is cut. Returns false,
+  /// keeping nothing, when `maximumAlerts` others are kept.
+  ///
+  /// The extension calls this when its board opens or changes an alert. Nothing here is a
+  /// request: a caller of the Control API cannot make an alert, only answer one.
+  @discardableResult
+  public func registerAlert(_ alert: ConnectionAlert) -> Bool {
+    guard alerts[alert.id] != nil || alerts.count < Self.maximumAlerts else { return false }
+    alerts[alert.id] = alert.capped()
+    return true
+  }
+
+  /// Forgets alert `id`, as when the board dropped it or its flows were all resumed some other
+  /// way. A later `answerAlert` for it is `notFound`.
+  public func withdrawAlert(_ id: UUID) {
+    alerts[id] = nil
+  }
+
+  /// Sets what is told of each answered alert: its id, the verdict the held flows get and the rule
+  /// made. It is called on the service, after the policy the answer made is published and
+  /// stored, so it must return at once and never call the service; the extension resumes the
+  /// alert's flows from it, at most once, since the alert is forgotten first.
+  public func onAlertAnswered(_ handler: (@Sendable (AlertOutcome) -> Void)?) {
+    alertAnswered = handler
+  }
+
+  /// The alerts the service knows, oldest first.
+  private func listAlerts() -> Result<ControlResponse, ControlError> {
+    .success(
+      .alerts(
+        alerts.values.sorted { ($0.openedAt, $0.id.uuidString) < ($1.openedAt, $1.id.uuidString) }))
+  }
+
+  /// Turns the answer into the rule it names from the alert's own facts, makes it through the
+  /// write gate on the caller's authority, and records the answer; the caller publishes and then
+  /// resumes the flows. The checks run in this order: the alert is there, a broad allow comes
+  /// with the claim that the person was checked, the choice can make a rule, the gate allows it,
+  /// and the rules have room. A rule that exists already, as when another answer made it, is not
+  /// made twice: the answer names it, and the held flows still get the person's verdict.
+  private func answerAlert(
+    _ id: UUID, with choice: AlertChoice, presenceChecked: Bool, on state: inout PolicyState,
+    from caller: Caller, claiming client: ClaimedClient?, at now: Date
+  ) -> Result<AlertOutcome, ControlError> {
+    guard let alert = alerts[id] else { return .failure(.notFound) }
+    if choice.needsPresence && !presenceChecked {
+      return .failure(
+        .invalidRequest(
+          reason: "this answer widens access for long or broadly: the person must be checked "
+            + "first, and presenceChecked says it was"))
+    }
+    let connection = alert.connection
+    let made: AlertRule?
+    do {
+      made = try choice.rule(for: connection, at: now)
+    } catch {
+      return .failure(.invalidRequest(reason: error.reason))
+    }
+    var authorized: AuthorizedChange?
+    var existing: Rule?
+    if let made {
+      let change = PolicyChange.addRule(
+        NewRule(
+          definition: made.definition, lifetime: made.lifetime, enabled: true,
+          notes: Self.alertNotes))
+      do {
+        try state.check(change, at: now)
+        switch authorize(
+          [change], authority: caller.role, requester: caller, origin: .alert, on: state)
+        {
+        case .apply(let changes): authorized = changes.first
+        // Unreachable while answering needs admin, who may make every change; refused, not made.
+        case .propose, .refuse, .protectedRule:
+          return .failure(.notPermitted(requiredRole: .known(.admin)))
+        }
+      } catch {
+        guard case .alreadyExists(let ruleID) = error, let rule = state.rule(id: ruleID) else {
+          return .failure(error)
+        }
+        existing = rule
+      }
+    }
+    do {
+      let recorded = try state.answerAlert(
+        alert, with: choice, presenceChecked: presenceChecked, authorized: authorized,
+        existing: existing, by: caller, claiming: client, at: now, newID: newID)
+      return .success(
+        AlertOutcome(
+          alertID: id, verdict: choice.verdict, rule: recorded.rule,
+          outrankedBy: recorded.rule.flatMap {
+            outranker(of: $0, for: connection, in: state, at: now)
+          },
+          auditID: recorded.auditID))
+    } catch {
+      return .failure(error)
+    }
+  }
+
+  /// The rule that decides `connection` under `state` when it is not `rule`.
+  private func outranker(
+    of rule: Rule, for connection: ConnectionAttempt, in state: PolicyState, at now: Date
+  ) -> UUID? {
+    let snapshot = PolicySnapshot(
+      rules: state.allRules, activeProfile: state.activeProfile, mode: state.mode,
+      filter: state.filter, generation: 0)
+    guard case .rule(let decision) = snapshot.evaluate(connection, at: now).reason,
+      let winner = decision.winner?.ruleID, winner != rule.id
+    else { return nil }
+    return winner
+  }
+
+  /// What a rule made from an alert says of itself.
+  private static let alertNotes = "Answered from a connection alert."
 
   /// Records that `caller` reached the write limit with `request`, in a commit of its own: the
   /// refusal changes nothing else, not even an expiry that is due. If the store refuses the entry,
@@ -364,9 +494,13 @@ public actor PolicyService {
         .setAgentAccess(access), on: &state, notes: nil, rationale: rationale, dryRun: dryRun,
         from: caller, claiming: client, at: now
       ).map(ControlResponse.change)
-    case .listAlerts, .answerAlert:
-      // Answered by the next change; the extension tells the service about no alert yet.
-      .failure(.unavailable)
+    case .listAlerts:
+      listAlerts()
+    case .answerAlert(let id, let choice, let presenceChecked):
+      answerAlert(
+        id, with: choice, presenceChecked: presenceChecked, on: &state, from: caller,
+        claiming: client, at: now
+      ).map(ControlResponse.answered)
     }
   }
 
@@ -683,6 +817,35 @@ public actor PolicyService {
       // Unreachable with today's types; answering beats crashing the process that filters traffic.
       return Data(#"{"apiVersion":\#(ControlAPI.apiVersion),"error":{"code":"unavailable"}}"#.utf8)
     }
+  }
+}
+
+extension AlertChoiceError {
+  fileprivate var reason: String {
+    switch self {
+    case .unidentifiedProgram:
+      "the program is not identified, so the answer could only say any program; answer once"
+    case .noDomain: "the connection has no name with a registrable domain"
+    case .noHost: "the connection has neither a name nor an address"
+    case .hoursOutOfRange: "hours must be from 1 to \(AlertDuration.maximumHours)"
+    }
+  }
+}
+
+extension ConnectionAlert {
+  /// The alert with the text the extension passes on cut to what the wire allows.
+  fileprivate func capped() -> ConnectionAlert {
+    var alert = self
+    func cut(_ text: String, _ maximum: Int) -> String {
+      String(String.UnicodeScalarView(text.unicodeScalars.prefix(maximum)))
+    }
+    alert.hostname = hostname.map { cut($0, DescribedConnection.maximumHostnameLength) }
+    alert.path = path.map { cut($0, DescribedConnection.maximumProcessLength) }
+    alert.issues = issues.prefix(Self.maximumIssues).map { cut($0, Self.maximumIssueLength) }
+    alert.places = max(places, 1)
+    alert.waiting = max(waiting, 0)
+    alert.missedFlows = max(missedFlows, 0)
+    return alert
   }
 }
 
