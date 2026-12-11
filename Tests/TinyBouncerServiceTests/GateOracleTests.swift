@@ -294,16 +294,23 @@ private func judge(
     let changes = (0..<Int.random(in: 1...5, using: &generator)).map { _ in
       var definition = randomDefinition(&generator)
       definition.action = generator.pick([.deny, .deny, .deny, .deny, .allow, .ask])
+      // `high` rules wait for a person below editor, so few batches hold one.
+      definition.priority = generator.pick([.normal, .normal, .normal, .normal, .normal, .high])
       return PolicyChange.addRule(
         NewRule(
           definition: definition, lifetime: randomLifetime(&generator),
           enabled: Int.random(in: 0..<10, using: &generator) > 0))
     }
+    // A `high` rule below editor waits for a person whatever it does (see `authorize`).
     let allDeny = changes.allSatisfy { change in
-      if case .addRule(let rule) = change { rule.definition.action == .deny } else { false }
+      if case .addRule(let rule) = change {
+        rule.definition.action == .deny && rule.definition.priority == .normal
+      } else {
+        false
+      }
     }
     switch authorize(changes, authority: .agent, requester: agent, on: state) {
-    case .refuse:
+    case .refuse, .protectedRule:
       Issue.record("an agent was refused \(changes)")
     case .propose:
       #expect(!allDeny, "a batch of deny rules waited for a person")

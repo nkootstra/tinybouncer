@@ -43,6 +43,9 @@ less than its sender meant.
   number of times they were switched, in every profile and `forever`. Only `enabled` of one can
   change, with `updateRule`; removing one, or setting its definition, lifetime or notes, is
   `invalidRequest`, and a rule whose definition a built-in rule has is `alreadyExists` naming it.
+  Switching one needs `editor`: a lower role gets `notPermitted` naming `editor`, never a proposal.
+  Below `editor`, a change that leaves an enabled rule of priority `high` in force is filed as a
+  proposal whatever its action, so a `high` deny cannot be applied at once to outrank one.
 - `explainVerdict` names only `connection`, which names only `codeID`, `path`, `hostname`,
   `address`, `port`, `protocol`, `direction` and `owner`; the last three default to `tcp`,
   `outgoing` and `me`. A `codeID` in none of the forms a rule may name (see below) is

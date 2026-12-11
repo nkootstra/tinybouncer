@@ -191,6 +191,7 @@ private enum Expected: Equatable {
   case apply(origin: RuleOrigin)
   case propose
   case refuse(CallerRole)
+  case protectedRule
 }
 
 private let table: [CallerRole: (tightening: Expected, widening: Expected)] = [
@@ -221,6 +222,7 @@ func gateDecidesByRoleAndEffect(role: CallerRole, action: RuleAction) throws {
       }()
     case .propose: .propose
     case .refuse(let required): .refuse(required)
+    case .protectedRule: .protectedRule
     }
   #expect(decided == expected)
 }
@@ -291,6 +293,7 @@ func gateDecidesOnABatchAsOne(role: CallerRole) throws {
         }()
       case .propose: .propose
       case .refuse(let required): .refuse(required)
+      case .protectedRule: .protectedRule
       }
     #expect(decided == expected)
   }

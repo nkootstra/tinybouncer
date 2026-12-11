@@ -135,7 +135,7 @@ public struct PolicyState: Hashable, Sendable {
   }
 
   /// What a change to a built-in rule other than switching it gets.
-  private static let builtInRefusal = ControlError.invalidRequest(
+  static let builtInRefusal = ControlError.invalidRequest(
     reason: "a built-in rule cannot be removed or rewritten; it can only be switched on or off")
 
   /// The rule `id`, built in or not, as long as it is still at `ifRevision`.
