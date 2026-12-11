@@ -61,14 +61,15 @@ struct ServiceUnderTest {
   let service: PolicyService
 
   init(
-    rules: [Rule] = [], proposals: [ProposalRecord] = [], mode: OperationMode = .alert,
-    filter: FilterState = .running, agentAccess: AgentAccess = .on
+    rules: [Rule] = [], builtIn: BuiltInRules = .shipped, proposals: [ProposalRecord] = [],
+    mode: OperationMode = .alert, filter: FilterState = .running, agentAccess: AgentAccess = .on
   ) {
     let clock = clock
     let ids = ids
     service = PolicyService(
       state: PolicyState(
-        rules: rules, proposals: proposals, filter: filter, mode: mode, agentAccess: agentAccess,
+        rules: rules, builtIn: builtIn, proposals: proposals, filter: filter, mode: mode,
+        agentAccess: agentAccess,
         extensionHealth: .healthy, productVersion: "0.1.0"),
       now: { clock.now }, newID: { ids.next() }, serviceSession: Self.serviceSession)
   }
@@ -116,3 +117,24 @@ extension Caller {
     self.init(role: role, identity: CallerIdentity(kind: .cli, name: name, session: session))
   }
 }
+
+/// Two built-in rules, as a test table: DNS-like allow of `high` priority and a second to switch
+/// independently. The real table is the product's; tests never depend on it.
+let testBuiltIns = BuiltInRules(
+  version: 1,
+  table: [
+    BuiltInRule(
+      id: TestIDs.id(901),
+      definition: RuleDefinition(
+        process: .codeID(CodeID("apple/com.example.resolver")!), owner: .anyone, remote: .any,
+        ports: .only([PortRange(53)]), protocol: .udp, direction: .outgoing, action: .allow,
+        priority: .high),
+      notes: "Lets the system look up names."),
+    BuiltInRule(
+      id: TestIDs.id(902),
+      definition: RuleDefinition(
+        process: .codeID(CodeID("apple/com.example.clock")!), owner: .anyone, remote: .any,
+        ports: .only([PortRange(123)]), protocol: .udp, direction: .outgoing, action: .allow,
+        priority: .high),
+      notes: "Lets the system set its clock."),
+  ])
