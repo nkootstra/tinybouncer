@@ -202,7 +202,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   widening needing a person: with `AgentNarrowAllow` on, an agent's narrow allow
   (`isNarrowAllow`) is made at once and audited with reason `narrowAgentAllow`.
 - While agent access is off, every MCP call gets `agentAccessOff`; only a person turns it on.
-- The MCP server has no tool that approves or rejects a proposal or switches agent access; those
+- The MCP server has no tool that approves or rejects a proposal or switches agent access or agents' narrow allows; those
   are a person's decisions (`noToolApprovesOrRejectsAProposal`, `noToolTurnsAgentAccessOn`).
 - Requests are strict, answers tolerant; rule definitions and rules files are strict both ways.
   Closed types read optional keys with `decodeUnlessAbsent`, never `decodeIfPresent`.
