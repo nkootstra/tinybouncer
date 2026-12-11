@@ -78,6 +78,10 @@ struct MenuBarPopover: View {
         Divider()
         proposals(glance, headline: headline)
       }
+      if !policy.agentAllows.isEmpty {
+        Divider()
+        AgentAllowsSection(policy: policy)
+      }
       if let status = policy.status {
         Divider()
         ModeControl(policy: policy, status: status)
@@ -156,6 +160,47 @@ struct MenuBarPopover: View {
     .fixedSize(horizontal: false, vertical: glance.count == 1)
     if let decision = policy.lastDecision {
       DecisionLine(outcome: decision)
+    }
+  }
+}
+
+/// The narrow allows agents made without asking, each with how long it still lasts and Undo, which
+/// removes the rule at once with no Touch ID, since removing an allow only takes traffic away.
+struct AgentAllowsSection: View {
+  let policy: PolicyModel
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Label {
+        Text("Agents allowed without asking").font(.headline)
+      } icon: {
+        Image(systemName: "bolt.shield").foregroundStyle(.orange)
+      }
+      // Re-read every few seconds by the poll; the clock keeps the minutes left moving between.
+      TimelineView(.periodic(from: .now, by: 30)) { timeline in
+        VStack(alignment: .leading, spacing: 8) {
+          ForEach(policy.agentAllows) { allow in
+            HStack(alignment: .firstTextBaseline) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: allow.sentence)
+                  .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: "\(allow.remaining(at: timeline.date)); asked by \(allow.requester)")
+                  .font(.callout)
+                  .foregroundStyle(.secondary)
+              }
+              Spacer()
+              Button("Undo") { Task { await policy.undo(allow) } }
+                .disabled(policy.undoing != nil)
+                .accessibilityHint("Removes this allow now. It needs no Touch ID.")
+            }
+            .padding(8)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+          }
+        }
+      }
+      if let outcome = policy.undoOutcome {
+        DecisionLine(outcome: outcome)
+      }
     }
   }
 }
