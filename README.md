@@ -444,8 +444,8 @@ While proposals wait, a section above the tabs, on every tab, says how many and 
 short: each field its change acts on, whole, and who asked as the extension verified it, with
 **Reject**, **Approve…** and **Show All**, which opens the Proposals tab. What the requester only
 claimed and its reason are left to the tab, and a proposal of several changes is approved there.
-The Proposals tab's label carries the number waiting, and the window opens on it when any wait and
-setup is complete.
+The Proposals tab's label and the Dock icon's badge carry the number waiting, and the window opens
+on the tab when any wait and setup is complete.
 
 **Approve…** reads the proposal again, as `tinybouncer proposals approve` does, and refuses one that
 no longer waits or holds a change this release cannot read. Then macOS asks for Touch ID or the

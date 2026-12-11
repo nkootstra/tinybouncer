@@ -1,4 +1,6 @@
 import AppKit
+import AppLogic
+import Observation
 import SwiftUI
 
 @main
@@ -24,13 +26,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     controller.launched()
+    watchBoard()
     policy.startWatching { [unowned self] in proposalsRead() }
   }
 
-  /// After each read of the proposals, whatever the window shows.
+  /// After each read of the proposals, whatever the window shows: the tab the window opens on.
   private func proposalsRead() {
     router.proposalsRead(
       waiting: policy.board?.pending.count, setupComplete: controller.progress.isComplete)
+  }
+
+  /// Whenever the proposals as read change, by a read or after a decision: the number waiting
+  /// on the Dock icon.
+  private func watchBoard() {
+    withObservationTracking {
+      boardChanged(policy.board)
+    } onChange: { [weak self] in
+      Task { @MainActor in self?.watchBoard() }
+    }
+  }
+
+  private func boardChanged(_ board: ProposalBoard?) {
+    NSApp.dockTile.badgeLabel = ProposalGlance(board).badge
   }
 
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
