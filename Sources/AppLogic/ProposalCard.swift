@@ -163,17 +163,18 @@ public enum ProposalWords {
     }
   }
 
-  /// What the mode does, in the app's words.
+  /// What the mode is meant to do, in the app's words. Not what this build does: see `modeNote`.
   public static func mode(_ mode: OperationMode) -> String {
     switch mode {
-    case .alert:
-      "Alert: a connection no rule covers, or an ask rule covers, waits while you are asked"
-    case .silentAllow:
-      "Silent allow: a connection no rule covers, or an ask rule covers, is allowed without asking"
-    case .silentDeny:
-      "Silent deny: a connection no rule covers, or an ask rule covers, is denied without asking"
+    case .alert: "Alert: asks you about a connection no rule covers, or an ask rule covers"
+    case .silentAllow: "Allow unknown: allows a connection no rule covers, or an ask rule covers"
+    case .silentDeny: "Deny unknown: denies a connection no rule covers, or an ask rule covers"
     }
   }
+
+  /// What this build does whatever the mode is: it asks nobody and drops only by a deny rule.
+  public static let modeNote =
+    "This build does not enforce modes yet: it allows and logs such connections."
 
   static func card(_ change: Open<PolicyChange>, rules: [Rule]) -> ChangeCard {
     switch change {
@@ -201,7 +202,8 @@ public enum ProposalWords {
       }
       return ChangeCard(title: "Change a rule", fields: fields, note: note)
     case .known(.setMode(let mode)):
-      return ChangeCard(title: "Change the mode", fields: [], note: Self.mode(mode))
+      return ChangeCard(
+        title: "Change the mode", fields: [], note: Self.mode(mode) + ". " + Self.modeNote)
     case .known(.pauseFilter(let minutes)):
       return ChangeCard(
         title: "Pause the filter for \(minutes) minutes", fields: [],

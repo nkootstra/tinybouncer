@@ -17,11 +17,11 @@ private func status(
 
 /// The filter and the mode in plain words.
 @Test(arguments: [
-  (status(), "Running", "Alert: "),
-  (status(filter: .off, mode: .silentAllow), "Off", "Silent allow: "),
+  (status(), "Running", "Alert: asks you"),
+  (status(filter: .off, mode: .silentAllow), "Off", "Allow unknown: allows"),
   (
     status(filter: .paused(until: Date(timeIntervalSince1970: 1_800_000_000)), mode: .silentDeny),
-    "Paused until", "Silent deny: "
+    "Paused until", "Deny unknown: denies"
   ),
 ])
 func theFilterAndModeAreWorded(status: FirewallStatus, filter: String, mode: String) {
@@ -30,6 +30,8 @@ func theFilterAndModeAreWorded(status: FirewallStatus, filter: String, mode: Str
   #expect(summary.fields[0].value.hasPrefix(filter))
   #expect(summary.fields[1].label == "Mode")
   #expect(summary.fields[1].value.hasPrefix(mode))
+  #expect(summary.fields[2].label == "In this build")
+  #expect(summary.fields[2].value.contains("allows and logs"))
   #expect(summary.problems.isEmpty)
   #expect(!summary.isDegraded)
 }

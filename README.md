@@ -463,9 +463,10 @@ not been tried. The mode, Pause and turning agent access on ask for Touch ID or 
 the popover itself; that too has not been tried on a Mac, and if the prompt cannot appear nothing
 is sent.
 
-The mode is a segmented control with the service's three modes, **Ask** (alert), **Allow unknown**
-(silent allow) and **Deny unknown** (silent deny), and one line on what the selected one does and
-that this build does not enforce it yet. A change is the one `setMode` call, asked first as a dry
+The mode is a segmented control with the service's three modes, **Alert**, **Allow unknown**
+(silent allow) and **Deny unknown** (silent deny), and one line on what the selected one is meant to
+do and that this build does not enforce it yet: it asks nobody and allows and logs such
+connections. The Status tab words the mode the same way, one row per field. A change is the one `setMode` call, asked first as a dry
 run: the app is served as `admin`, so the service would make even a widening change at once, and
 only a move its dry run calls tightening is sent without Touch ID or the password. A cancel sends
 nothing after the dry run. Under it the filter row says whether the filter runs or is paused, and
