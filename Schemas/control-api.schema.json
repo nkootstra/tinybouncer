@@ -8,6 +8,14 @@
       ],
       "type": "string"
     },
+    "AgentNarrowAllow": {
+      "description": "Whether an agent may make a narrow allow rule without a person: one program, one host, one port, at most an hour. Changes no verdict by itself.",
+      "enum": [
+        "on",
+        "off"
+      ],
+      "type": "string"
+    },
     "AuditAction": {
       "description": "What a recorded write was.",
       "enum": [
@@ -22,7 +30,8 @@
         "rejectProposal",
         "expireProposal",
         "importRules",
-        "setAgentAccess"
+        "setAgentAccess",
+        "setAgentNarrowAllow"
       ],
       "type": "string"
     },
@@ -96,6 +105,16 @@
             }
           ]
         },
+        "afterAgentNarrowAllow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentNarrowAllow"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
         "afterFilter": {
           "anyOf": [
             {
@@ -131,6 +150,16 @@
             }
           ]
         },
+        "beforeAgentNarrowAllow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentNarrowAllow"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
         "beforeFilter": {
           "anyOf": [
             {
@@ -156,6 +185,16 @@
         "proposalID": {
           "format": "uuid",
           "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuditReason"
+            },
+            {
+              "type": "string"
+            }
+          ]
         },
         "result": {
           "anyOf": [
@@ -233,6 +272,13 @@
       },
       "type": "object"
     },
+    "AuditReason": {
+      "description": "Why the write gate let a change be made, besides the caller's role.",
+      "enum": [
+        "narrowAgentAllow"
+      ],
+      "type": "string"
+    },
     "AuditResult": {
       "description": "What came of a recorded write.",
       "enum": [
@@ -267,7 +313,8 @@
         "explainVerdict",
         "exportRules",
         "importRules",
-        "setAgentAccess"
+        "setAgentAccess",
+        "setAgentNarrowAllow"
       ],
       "type": "string"
     },
@@ -425,6 +472,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/AgentAccess"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "agentNarrowAllow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentNarrowAllow"
             },
             {
               "type": "string"
@@ -1103,6 +1160,22 @@
             "kind"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "agentNarrowAllow": {
+              "$ref": "#/$defs/AgentNarrowAllow"
+            },
+            "kind": {
+              "const": "setAgentNarrowAllow"
+            }
+          },
+          "required": [
+            "agentNarrowAllow",
+            "kind"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -1734,6 +1807,29 @@
             "agentAccess"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "agentNarrowAllow": {
+              "$ref": "#/$defs/AgentNarrowAllow"
+            },
+            "call": {
+              "const": "setAgentNarrowAllow"
+            },
+            "dryRun": {
+              "type": "boolean"
+            },
+            "rationale": {
+              "maxLength": 500,
+              "type": "string"
+            }
+          },
+          "required": [
+            "call",
+            "agentNarrowAllow"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -2257,6 +2353,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/AgentAccess"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "agentNarrowAllow": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentNarrowAllow"
             },
             {
               "type": "string"

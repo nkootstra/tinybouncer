@@ -62,14 +62,15 @@ struct ServiceUnderTest {
 
   init(
     rules: [Rule] = [], builtIn: BuiltInRules = .shipped, proposals: [ProposalRecord] = [],
-    mode: OperationMode = .alert, filter: FilterState = .running, agentAccess: AgentAccess = .on
+    mode: OperationMode = .alert, filter: FilterState = .running, agentAccess: AgentAccess = .on,
+    agentNarrowAllow: AgentNarrowAllow = .off
   ) {
     let clock = clock
     let ids = ids
     service = PolicyService(
       state: PolicyState(
         rules: rules, builtIn: builtIn, proposals: proposals, filter: filter, mode: mode,
-        agentAccess: agentAccess,
+        agentAccess: agentAccess, agentNarrowAllow: agentNarrowAllow,
         extensionHealth: .healthy, productVersion: "0.1.0"),
       now: { clock.now }, newID: { ids.next() }, serviceSession: Self.serviceSession)
   }

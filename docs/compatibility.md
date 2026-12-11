@@ -54,7 +54,8 @@ less than its sender meant.
   `icmp` with one, a `hostname` over 254 Unicode scalars and a `path` over 1,024; the schema
   states the caps. A later version may explain a recorded connection under a key beside
   `connection`.
-- `setAgentAccess` names only `agentAccess`, `on` or `off`, besides `rationale` and `dryRun`.
+- `setAgentAccess` names only `agentAccess`, `on` or `off`, besides `rationale` and `dryRun`;
+  `setAgentNarrowAllow` names only `agentNarrowAllow`, `on` or `off`, besides the same two.
 - `importRules` names `file`, a rules file read as strictly as one on disk (see
   [Rules files](#rules-files)), besides `rationale` and `dryRun`; a profile, origin or anything
   else is an unknown field. The request, file included, must fit in the 64 KiB a request may
@@ -90,22 +91,23 @@ A client reads an answer from a newer service as far as it can.
   recorded claim, an explanation and each rule in it, and an export of the rules, though not the
   rules file it holds. The `auditID` of an outcome or a resolution is such a
   field: a client reads an answer without it, from an older service, as it reads one with it.
-- A status's `filter`, `mode`, `extensionHealth`, `storeIssue`, `agentAccess` and `auditIssue`,
-  the `requiredRole` of `notPermitted`, the `status` of `notPending`, the `status`, `effect`,
-  `mode`, `filter` and `agentAccess` of a change's outcome, the `status` and `effect` of an
+- A status's `filter`, `mode`, `extensionHealth`, `storeIssue`, `agentAccess`, `agentNarrowAllow` and
+  `auditIssue`, the `requiredRole` of `notPermitted`, the `status` of `notPending`, the `status`, `effect`,
+  `mode`, `filter`, `agentAccess` and `agentNarrowAllow` of a change's outcome, the `status` and `effect` of an
   import's outcome, a
   proposal's `status` and each of its `changes`, the `role`, `action`, `result`, `beforeMode`,
-  `afterMode`, `beforeFilter`, `afterFilter`, `beforeAgentAccess` and `afterAgentAccess` of an
-  audit entry, the `kind` of a caller's
+  `afterMode`, `beforeFilter`, `afterFilter`, `beforeAgentAccess`, `afterAgentAccess`,
+  `beforeAgentNarrowAllow`, `afterAgentNarrowAllow` and `reason` of an audit entry, the `kind` of a caller's
   identity, and the `verdict`, `decidedBy`, `mode`, `filter` and `storeIssue` of an explanation
   and the `lostOn` and `inactiveBecause` of each rule in it are
   `Open` values: a value the client does not know, or a
   known kind of value it cannot read, is kept as `unknown` with the JSON as it came, and is
   written back unchanged.
-- A newer service adds values to `mode`, `agentAccess`, `extensionHealth`, `storeIssue`,
-  `auditIssue`, `requiredRole`, the `status`, `effect`, `mode` and `agentAccess` of an outcome, an
+- A newer service adds values to `mode`, `agentAccess`, `agentNarrowAllow`, `extensionHealth`, `storeIssue`,
+  `auditIssue`, `requiredRole`, the `status`, `effect`, `mode`, `agentAccess` and `agentNarrowAllow` of an outcome, an
   import's outcome, a proposal or `notPending`, an audit entry's `role`, `action`, `result`,
-  `beforeMode`, `afterMode`, `beforeAgentAccess` and `afterAgentAccess`, an identity's `kind`, and
+  `beforeMode`, `afterMode`, `beforeAgentAccess`, `afterAgentAccess`,
+  `beforeAgentNarrowAllow`, `afterAgentNarrowAllow` and `reason`, an identity's `kind`, and
   an explanation's `verdict`, `decidedBy`, `mode`, `storeIssue`, `lostOn` and `inactiveBecause`;
   it does not change their type. An explanation whose known `decidedBy` is `rule` without a `rule`
   cannot be read. An unknown
@@ -113,7 +115,7 @@ A client reads an answer from a newer service as far as it can.
   array, boolean or null cannot be read, and the call fails with `undecodableAnswer`; a
   `notPermitted` error whose `requiredRole`, or a `notPending` error whose `status`, is not a
   string is `unrecognized`, like any error whose details the client cannot read. An outcome whose
-  known `status` lacks the field it names (`rule`, `mode`, `filter` or `agentAccess` for `applied`, `rules` for
+  known `status` lacks the field it names (`rule`, `mode`, `filter`, `agentAccess` or `agentNarrowAllow` for `applied`, `rules` for
   an applied import, `proposal` for `proposed`, `effect` for a dry run) cannot be read. A filter
   state, in a status, an outcome, an audit entry or an explanation, and a proposal's changes may
   gain forms of any
@@ -135,7 +137,8 @@ A client reads an answer from a newer service as far as it can.
   role check; other callers are unaffected. A change that needs a person is not an error: it is an answer whose
   `status` is `proposed`.
 - A status without `agentAccess` comes from a service that does not have the switch; the CLI
-  shows it as `not reported`, never as on (`humanOutputForOtherForms` in `CLITests.swift`).
+  shows it as `not reported`, never as on (`humanOutputForOtherForms` in `CLITests.swift`). The
+  same holds for `agentNarrowAllow`: a status without it is not shown as on.
 - Call names in `getCapabilities` that the client does not know are skipped.
 - The answer to `listAudit` is `{"audit": […]}` and, when the service has something to say about
   that part of the log, `"auditPage": {…}` beside it: `nextBefore`, the entry id to send as
@@ -167,7 +170,8 @@ read is the original or keeps the unknown part;
 `anAgentMakesThirtyWritesAMinute`, `theLimitIsPerVerifiedCallerAndSparesPeople` and
 `theLimitComesAfterTheRoleAndBeforeTheGate` in `WriteLimitTests.swift`;
 `offShutsTheMCPServerOutAndNobodyElse` and `theSwitchComesAfterTheRoleAndBeforeTheLimit` in
-`AgentAccessTests.swift`; `badAnswersSurfaceAsErrors`
+`AgentAccessTests.swift`; `offByDefaultAndOnlyAPersonTurnsItOn` and
+`anyoneWhoMayWriteTurnsItOff` in `AgentNarrowAllowSettingTests.swift`; `badAnswersSurfaceAsErrors`
 and `newCallsInCapabilitiesAreSkipped` in `ControlClientTests.swift`.
 
 ## Verified, observed and claimed: who made a change

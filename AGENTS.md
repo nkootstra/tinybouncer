@@ -113,6 +113,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `TinyBouncerServiceTests/GateTests.swift`, `GateOracleTests.swift`, `BuiltInGateTests.swift`,
   `AddRuleTests.swift`, `RemoveRuleTests.swift`, `UpdateRuleTests.swift`, `SetModeTests.swift`,
   `FilterTests.swift`
+- Setting for agents' narrow allows (`AgentNarrowAllow`, off by default, only a person turns it on):
+  `ControlAPI/AgentNarrowAllow.swift`, `PolicyService.swift` →
+  `TinyBouncerServiceTests/AgentNarrowAllowSettingTests.swift`
 - Explaining a verdict: `ControlAPI/Explanation.swift`, `PolicyService.explain` →
   `TinyBouncerServiceTests/ExplainVerdictTests.swift`
 - Write limit per caller below `editor`: `TinyBouncerService/WriteLimit.swift` →

@@ -33,6 +33,9 @@ public struct PolicyState: Hashable, Sendable {
   public private(set) var mode: OperationMode
   /// Whether the MCP server may use the Control API. Changes no verdict; see `AgentAccess`.
   public private(set) var agentAccess: AgentAccess
+  /// Whether an agent may allow narrowly without a person; see `AgentNarrowAllow`. Changes no
+  /// verdict itself.
+  public private(set) var agentNarrowAllow: AgentNarrowAllow
   /// The profile whose rules apply next to the rules for every profile; nil when none is active.
   public var activeProfile: String?
   public var extensionHealth: ExtensionHealth
@@ -46,6 +49,7 @@ public struct PolicyState: Hashable, Sendable {
     filter: FilterState,
     mode: OperationMode,
     agentAccess: AgentAccess = .on,
+    agentNarrowAllow: AgentNarrowAllow = .off,
     activeProfile: String? = nil,
     extensionHealth: ExtensionHealth,
     productVersion: String
@@ -56,6 +60,7 @@ public struct PolicyState: Hashable, Sendable {
     self.filter = filter
     self.mode = mode
     self.agentAccess = agentAccess
+    self.agentNarrowAllow = agentNarrowAllow
     self.activeProfile = activeProfile
     self.extensionHealth = extensionHealth
     self.productVersion = productVersion
@@ -131,6 +136,11 @@ public struct PolicyState: Hashable, Sendable {
       guard new != agentAccess else {
         throw .invalidRequest(reason: "agent access is \(agentAccess.rawValue) already")
       }
+    case .setAgentNarrowAllow(let new):
+      guard new != agentNarrowAllow else {
+        throw .invalidRequest(
+          reason: "narrow allows by agents are \(agentNarrowAllow.rawValue) already")
+      }
     }
   }
 
@@ -184,6 +194,7 @@ public struct PolicyState: Hashable, Sendable {
     mode = next.state.mode
     filter = next.state.filter
     agentAccess = next.state.agentAccess
+    agentNarrowAllow = next.state.agentNarrowAllow
     let auditIDs = next.touched.map { change, touched in
       var entry = AuditEntry(
         id: newID(), at: now, actor: actor,
@@ -209,6 +220,9 @@ public struct PolicyState: Hashable, Sendable {
       case .agentAccess(let before, let after):
         entry.beforeAgentAccess = .known(before)
         entry.afterAgentAccess = .known(after)
+      case .agentNarrowAllow(let before, let after):
+        entry.beforeAgentNarrowAllow = .known(before)
+        entry.afterAgentNarrowAllow = .known(after)
       }
       return record(entry)
     }
@@ -223,6 +237,7 @@ public struct PolicyState: Hashable, Sendable {
     case mode(before: OperationMode, after: OperationMode)
     case filter(before: FilterState, after: FilterState)
     case agentAccess(before: AgentAccess, after: AgentAccess)
+    case agentNarrowAllow(before: AgentNarrowAllow, after: AgentNarrowAllow)
 
     var applied: AppliedChange {
       switch self {
@@ -230,6 +245,7 @@ public struct PolicyState: Hashable, Sendable {
       case .mode(_, let after): .mode(after)
       case .filter(_, let after): .filter(after)
       case .agentAccess(_, let after): .agentAccess(after)
+      case .agentNarrowAllow(_, let after): .agentNarrowAllow(after)
       }
     }
   }
@@ -284,6 +300,10 @@ public struct PolicyState: Hashable, Sendable {
       case .setAgentAccess(let access):
         touched.append((authorized.change, .agentAccess(before: next.agentAccess, after: access)))
         next.agentAccess = access
+      case .setAgentNarrowAllow(let setting):
+        touched.append(
+          (authorized.change, .agentNarrowAllow(before: next.agentNarrowAllow, after: setting)))
+        next.agentNarrowAllow = setting
       }
     }
     return (next, touched)
@@ -495,6 +515,7 @@ public struct PolicyState: Hashable, Sendable {
     if let stored = stored.mode { mode = stored }
     if let stored = stored.filter { filter = stored }
     if let stored = stored.agentAccess { agentAccess = stored }
+    if let stored = stored.agentNarrowAllow { agentNarrowAllow = stored }
   }
 
   /// What a service that cannot load its store answers from: no rules, no proposals, `alert` mode,
@@ -504,6 +525,7 @@ public struct PolicyState: Hashable, Sendable {
     adopt(StoredPolicy())
     mode = .alert
     agentAccess = .off
+    agentNarrowAllow = .off
     extensionHealth = .degraded
   }
 
@@ -525,6 +547,7 @@ public struct PolicyState: Hashable, Sendable {
       appendedAudit: Array(audit.dropFirst(earlier.audit.count)),
       mode: mode == earlier.mode ? nil : mode, filter: filter == earlier.filter ? nil : filter,
       agentAccess: agentAccess == earlier.agentAccess ? nil : agentAccess,
+      agentNarrowAllow: agentNarrowAllow == earlier.agentNarrowAllow ? nil : agentNarrowAllow,
       builtInSwitches: builtIn == earlier.builtIn ? nil : builtIn.stored)
   }
 
@@ -545,17 +568,19 @@ extension PolicyChange {
     case .pauseFilter: .pauseFilter
     case .resumeFilter: .resumeFilter
     case .setAgentAccess: .setAgentAccess
+    case .setAgentNarrowAllow: .setAgentNarrowAllow
     }
   }
 }
 
 /// What one applied change acted on: the rule it added or updated, or the rule as it was removed;
-/// the mode it set; the filter state it left; or the agent access it set.
+/// the mode it set; the filter state it left; the agent access it set; or the setting for narrow allows it set.
 package enum AppliedChange: Hashable, Sendable {
   case rule(Rule)
   case mode(OperationMode)
   case filter(FilterState)
   case agentAccess(AgentAccess)
+  case agentNarrowAllow(AgentNarrowAllow)
 }
 
 /// A proposal as the service keeps it: the wire `Proposal` and who asked, whose role decides the
