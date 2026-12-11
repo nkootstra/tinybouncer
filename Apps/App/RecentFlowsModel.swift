@@ -17,6 +17,9 @@ final class RecentFlowsModel {
   private(set) var latestCounters: FlowCounters?
   private(set) var message: String? = "Click Refresh to ask the extension for its recent flows."
   private(set) var isRefreshing = false
+  /// The enforcement stage on the newest flow that was asked about the rules, as last read; nil
+  /// until a read has one.
+  private(set) var stage: EnforcementStage?
 
   func refresh() {
     guard !isRefreshing else { return }
@@ -31,6 +34,7 @@ final class RecentFlowsModel {
         }
         counters = FlowLine.counters(snapshot.counters)
         latestCounters = snapshot.counters
+        stage = DevelopmentNote.stage(in: snapshot.records) ?? stage
         message = rows.isEmpty ? "The extension has seen no flows yet." : nil
       case .failure(let failure):
         message = StatusText.capped(failure.sentence)

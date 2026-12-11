@@ -2,9 +2,9 @@ import AppKit
 import AppLogic
 import SwiftUI
 
-/// The app's one window: the name, the setup state and the connection to the extension at the
-/// top, the waiting proposals under it while any wait, then Setup (the steps, one primary action,
-/// and the messages), Status, Proposals, Rules and Recent flows in their own tabs.
+/// The app's one window: one slim header line (name, filter state, connection) at the top, the
+/// waiting proposals under it while any wait, then Setup (the state in a sentence, whether this
+/// development build enforces rules, the steps, one primary action and the messages), Status, Proposals, Rules and Recent flows in their own tabs.
 struct ContentView: View {
   let controller: FilterController
   let flows: RecentFlowsModel
@@ -21,7 +21,7 @@ struct ContentView: View {
       WaitingProposalsSection(policy: policy, router: router)
         .padding([.horizontal, .bottom], 20)
       TabView(selection: $router.tab) {
-        SetupView(controller: controller)
+        SetupView(controller: controller, flows: flows)
           .tabItem { Label("Setup", systemImage: "checklist") }
           .tag(WindowTab.setup)
         StatusView(policy: policy)
@@ -70,57 +70,75 @@ struct ContentView: View {
   }
 }
 
-/// The app's icon and name, the state in one line, the development note, the connection to the
-/// extension, and the quieter actions in a menu.
+/// One slim line on every tab: the small icon and name, a pill with the filter's state and the
+/// connection, and the quieter actions in a menu. The sentences that explain them are on Setup
+/// and Status.
 private struct HeaderView: View {
   let controller: FilterController
   let policy: PolicyModel
   let uninstall: () -> Void
 
   var body: some View {
-    HStack(alignment: .center, spacing: 14) {
-      Image(nsImage: NSApplication.shared.applicationIconImage)
-        .resizable()
-        .frame(width: 56, height: 56)
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 2) {
+    VStack(alignment: .leading, spacing: 6) {
+      HStack(alignment: .center, spacing: 10) {
+        Image(nsImage: NSApplication.shared.applicationIconImage)
+          .resizable()
+          .frame(width: 24, height: 24)
+          .accessibilityHidden(true)
         Text("Tiny Bouncer")
-          .font(.title2.weight(.semibold))
-        Text(controller.progress.headline)
           .font(.headline)
-          .foregroundStyle(.secondary)
-        Text(
-          "Development build: the filter drops only example.com and its subdomains; the rules it"
-            + " holds are not enforced yet."
-        )
-        .font(.callout)
-        .foregroundStyle(.tertiary)
-        ConnectionLine(state: policy.connection, words: policy.connectionWords)
-        if policy.status.map(StatusSummary.init)?.isDegraded == true {
-          Label(
-            "The extension could not read its saved policy and refuses every change; see Status.",
-            systemImage: "exclamationmark.triangle.fill"
-          )
-          .symbolRenderingMode(.multicolor)
-          .font(.callout)
+        HeaderPillView(text: HeaderPill(controller.progress).text)
+        ConnectionPill(state: policy.connection, words: policy.connectionWords)
+        Spacer(minLength: 12)
+        Menu {
+          Button("Install Filter") { controller.install() }
+            .disabled(!controller.location.canActivate)
+          Button("Remove Filter") { controller.removeFilter() }
+          Divider()
+          Button("Uninstall Tiny Bouncer…", action: uninstall)
+            .disabled(controller.uninstalling.isRunning)
+        } label: {
+          Label("Actions", systemImage: "ellipsis.circle")
         }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Install, remove or uninstall")
       }
-      .accessibilityElement(children: .combine)
-      Spacer(minLength: 12)
-      Menu {
-        Button("Install Filter") { controller.install() }
-          .disabled(!controller.location.canActivate)
-        Button("Remove Filter") { controller.removeFilter() }
-        Divider()
-        Button("Uninstall Tiny Bouncer…", action: uninstall)
-          .disabled(controller.uninstalling.isRunning)
-      } label: {
-        Label("Actions", systemImage: "ellipsis.circle")
+      if policy.status.map(StatusSummary.init)?.isDegraded == true {
+        Label(
+          "The extension could not read its saved policy and refuses every change; see Status.",
+          systemImage: "exclamationmark.triangle.fill"
+        )
+        .symbolRenderingMode(.multicolor)
+        .font(.callout)
       }
-      .menuStyle(.borderlessButton)
-      .fixedSize()
-      .help("Install, remove or uninstall")
     }
+  }
+}
+
+/// A short state in a capsule.
+private struct HeaderPillView: View {
+  let text: String
+
+  var body: some View {
+    Text(text)
+      .font(.callout)
+      .padding(.horizontal, 8)
+      .padding(.vertical, 2)
+      .background(.quaternary, in: Capsule())
+  }
+}
+
+/// The connection to the extension in a capsule; its detail is on Status.
+private struct ConnectionPill: View {
+  let state: ConnectionState
+  let words: ConnectionWords
+
+  var body: some View {
+    Label(words.headline, systemImage: ConnectionLine.symbol(state: state, words: words))
+      .font(.callout)
+      .foregroundStyle(state.isConnected ? .secondary : .primary)
+      .help(words.detail ?? "")
   }
 }
 
@@ -144,7 +162,9 @@ struct ConnectionLine: View {
     }
   }
 
-  private var symbol: String {
+  private var symbol: String { Self.symbol(state: state, words: words) }
+
+  static func symbol(state: ConnectionState, words: ConnectionWords) -> String {
     if words.isConnecting { return "ellipsis.circle" }
     return switch state {
     case .checking: "ellipsis.circle"
@@ -160,11 +180,19 @@ struct ConnectionLine: View {
 /// at the bottom, and other messages apart.
 private struct SetupView: View {
   let controller: FilterController
+  let flows: RecentFlowsModel
 
   var body: some View {
     let progress = controller.progress
     VStack(spacing: 0) {
       Form {
+        Section {
+          Text(progress.headline)
+            .font(.headline)
+          Text(DevelopmentNote(stage: flows.stage).sentence)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
         if !controller.location.canActivate {
           Section {
             Label(AppLocation.elsewhereSentence, systemImage: "exclamationmark.triangle.fill")
