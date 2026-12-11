@@ -142,7 +142,11 @@ A client reads an answer from a newer service as far as it can.
   service's `unsupportedVersion` refusal is reported as such. Any other answer for another version
   is `unsupportedVersion` naming that version as the one the service supports.
 
-Every other enum, such as a rule's `origin`, is closed: an unknown value fails the call.
+Every other enum, such as a rule's `origin`, is closed: an unknown value fails the call. Adding a
+value to one is therefore breaking for older clients. Before the first release it is allowed when
+marked: `origin` gained `builtIn`, the rules that ship with the product, and an older client fails
+a `listRules` that holds one with `undecodableAnswer`. The API version stays 1. No request, rules
+file or proposal can make a rule with that origin; only the service does.
 
 Tests: `schemaAndDecoderAgreeOnEveryExtension` in `CompatibilityTests.swift` adds an unknown key to
 every object and an unknown value at every enum position of every sample, puts a number, object,

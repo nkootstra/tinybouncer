@@ -192,7 +192,8 @@
               "alert",
               "agent",
               "import",
-              "blocklist"
+              "blocklist",
+              "builtIn"
             ],
             "type": "string"
           }
@@ -483,7 +484,8 @@
               "alert",
               "agent",
               "import",
-              "blocklist"
+              "blocklist",
+              "builtIn"
             ],
             "type": "string"
           },
@@ -754,7 +756,8 @@
               "alert",
               "agent",
               "import",
-              "blocklist"
+              "blocklist",
+              "builtIn"
             ],
             "type": "string"
           },
@@ -2509,7 +2512,8 @@
               "alert",
               "agent",
               "import",
-              "blocklist"
+              "blocklist",
+              "builtIn"
             ],
             "type": "string"
           },
@@ -3949,7 +3953,8 @@
               "alert",
               "agent",
               "import",
-              "blocklist"
+              "blocklist",
+              "builtIn"
             ],
             "type": "string"
           },
@@ -4871,7 +4876,8 @@
               "alert",
               "agent",
               "import",
-              "blocklist"
+              "blocklist",
+              "builtIn"
             ],
             "type": "string"
           },
@@ -5549,7 +5555,8 @@
               "alert",
               "agent",
               "import",
-              "blocklist"
+              "blocklist",
+              "builtIn"
             ],
             "type": "string"
           },
@@ -6464,7 +6471,8 @@
               "alert",
               "agent",
               "import",
-              "blocklist"
+              "blocklist",
+              "builtIn"
             ],
             "type": "string"
           },
@@ -7130,7 +7138,8 @@
               "alert",
               "agent",
               "import",
-              "blocklist"
+              "blocklist",
+              "builtIn"
             ],
             "type": "string"
           },
@@ -7804,7 +7813,8 @@
               "alert",
               "agent",
               "import",
-              "blocklist"
+              "blocklist",
+              "builtIn"
             ],
             "type": "string"
           },
@@ -8469,7 +8479,8 @@
               "alert",
               "agent",
               "import",
-              "blocklist"
+              "blocklist",
+              "builtIn"
             ],
             "type": "string"
           },
