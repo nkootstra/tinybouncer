@@ -17,7 +17,8 @@ struct TinyBouncerApp: App {
 
     MenuBarExtra {
       MenuBarPopover(
-        controller: delegate.controller, policy: delegate.policy, router: delegate.router)
+        controller: delegate.controller, policy: delegate.policy, flows: delegate.flows,
+        router: delegate.router)
     } label: {
       MenuBarLabel(
         controller: delegate.controller, policy: delegate.policy, router: delegate.router)
