@@ -110,7 +110,7 @@ struct AgentsCommand: ParsableCommand {
       `tinybouncer status` shows it. While it is off, every call from the MCP server is refused, \
       reads included; this tool is not affected. It decides no connection.
       """,
-    subcommands: [AgentsOffCommand.self, AgentsOnCommand.self])
+    subcommands: [AgentsOffCommand.self, AgentsOnCommand.self, AgentsNarrowCommand.self])
 
   func run() throws {
     throw missingSubcommand
@@ -153,5 +153,63 @@ struct AgentsOnCommand: ClientCommand {
     let outcome = try await client.setAgentAccess(
       .on, rationale: change.rationale, dryRun: change.dryRun)
     return try ChangeText.show(outcome, of: .setAgentAccess, output: output)
+  }
+}
+
+/// Whether agents may make a narrow allow on their own. `tinybouncer status` shows it.
+struct AgentsNarrowCommand: ParsableCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "narrow",
+    abstract: "Let AI agents allow narrowly on their own, or ask you first again.",
+    discussion: """
+      When this is on, an allow rule an agent asks for is made at once instead of proposed, but \
+      only when it is narrow: one program by code ID, one exact host or one address, one port, \
+      tcp or udp, outgoing, ending within an hour, and no enabled deny or ask rule may \
+      cover that connection. Everything else an agent asks for still waits for a person. It is off by \
+      default; `tinybouncer status` shows it.
+      """,
+    subcommands: [AgentsNarrowOffCommand.self, AgentsNarrowOnCommand.self])
+
+  func run() throws {
+    throw missingSubcommand
+  }
+}
+
+struct AgentsNarrowOffCommand: ClientCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "off",
+    abstract: "Make every allow an agent asks for wait for a person.",
+    discussion: """
+      Calls setAgentNarrowAllow with off. It only takes agents' power away, so it is made at \
+      once. Turning it off when it is off is refused.
+      """)
+
+  @OptionGroup var change: ChangeOptions
+  @OptionGroup var format: FormatOptions
+
+  func run(client: ControlClient, output: Output) async throws(ControlError) -> Int32 {
+    let outcome = try await client.setAgentNarrowAllow(
+      .off, rationale: change.rationale, dryRun: change.dryRun)
+    return try ChangeText.show(outcome, of: .setAgentNarrowAllow, output: output)
+  }
+}
+
+struct AgentsNarrowOnCommand: ClientCommand {
+  static let configuration = CommandConfiguration(
+    commandName: "on",
+    abstract: "Let agents allow narrowly on their own, or propose it.",
+    discussion: """
+      Calls setAgentNarrowAllow with on. It gives agents power, so unless the firewall gives you \
+      a person's role it is filed as a proposal, with exit code 4. Turning it on when it is on \
+      is refused.
+      """)
+
+  @OptionGroup var change: ChangeOptions
+  @OptionGroup var format: FormatOptions
+
+  func run(client: ControlClient, output: Output) async throws(ControlError) -> Int32 {
+    let outcome = try await client.setAgentNarrowAllow(
+      .on, rationale: change.rationale, dryRun: change.dryRun)
+    return try ChangeText.show(outcome, of: .setAgentNarrowAllow, output: output)
   }
 }
