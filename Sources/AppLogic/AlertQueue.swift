@@ -27,6 +27,12 @@ public struct AlertQueue: Hashable, Sendable {
   /// The Dock icon's badge: how many alerts wait, or nil for none.
   public var badge: String? { open.isEmpty ? nil : String(open.count) }
 
+  /// The Dock icon's badge for the alerts and the `proposals` waiting together, or nil for none.
+  public func badge(withProposals proposals: Int) -> String? {
+    let total = open.count + max(proposals, 0)
+    return total == 0 ? nil : String(total)
+  }
+
   /// What the panel's title says of the queue: "2 more waiting", or nil when it is the only one.
   public var queueWords: String? {
     switch behind {

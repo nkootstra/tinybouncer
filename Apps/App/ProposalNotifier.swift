@@ -106,6 +106,27 @@ final class ProposalNotifier: NSObject, UNUserNotificationCenterDelegate {
     }
   }
 
+  /// Posts a notice for each new connection alert, for when the panel cannot be seen. Asks for
+  /// permission first if never asked. A click opens the window; the alert is answered in the
+  /// panel, never from a notice.
+  func post(_ notices: [AlertNotice]) {
+    guard !notices.isEmpty else { return }
+    let center = UNUserNotificationCenter.current()
+    Task {
+      guard await Self.mayPost(center) else { return }
+      for notice in notices {
+        let content = UNMutableNotificationContent()
+        content.title = notice.title
+        content.body = notice.body
+        content.sound = .default
+        try? await center.add(
+          UNNotificationRequest(
+            identifier: notice.alertID?.uuidString ?? UUID().uuidString, content: content,
+            trigger: nil))
+      }
+    }
+  }
+
   nonisolated func userNotificationCenter(
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification
   ) async -> UNNotificationPresentationOptions {

@@ -605,6 +605,31 @@ audit log only for a rule it has not seen: the entry with the reason `narrowAgen
 rule made on its own from one you approved. A notice is posted once per rule, also for one made
 while the app was closed that is still in force.
 
+### Connection alerts
+
+In a build that enforces (`TinyBouncerEnforcePolicy`), a connection the rules answer "ask" for, an ask rule
+or alert mode with no rule, is held while the app runs and a person can answer it. The app shows a
+floating panel at the top right, above other windows, that never takes focus: the program as the
+extension verified it (Apple's own programs are labelled), the host or address, the port and the
+protocol, all escaped, and how many connections wait. Several alerts queue in it, oldest first;
+the menu-bar item and the Dock badge count them with the proposals, and a notification says so when
+the panel cannot be seen. Its buttons ignore input for the first second each alert is shown. Return
+and Space answer nothing; Escape, once the panel has been clicked, denies this connection once.
+
+Choose a host (this host, the whole domain where one is known, any server), a port and how long
+(once, 1 hour, until the program quits, always), then **Deny** or **Allow**. The defaults are Deny,
+this host, this port, once. Only an allow that is broad or lasting (the whole domain, any server,
+any port, always) asks for Touch ID or the password first; a deny and a narrow allow do not. The
+app sends one `answerAlert` call, and the extension makes the rule from the alert's own facts, so
+the app cannot name another program than the one waiting.
+
+If nobody answers within 30 seconds (8 for UDP) the connection is allowed and logged
+(`reason=noAnswer`), and the place is not asked about again for ten minutes. Nothing is held while
+the app is not running (`reason=noAppToAsk`), for a program nothing can name, when too many alerts
+are open, or in a build that only shadows, where the line says `reason=ask`. Only the app sees and
+answers alerts; no MCP tool or command does. The app tells the extension it is there by waiting on
+the extension for a change to the alerts, which is not a Control API call.
+
 ## Try the command-line tool
 
 The `tinybouncer` the development app embeds, `/Applications/Tiny Bouncer.app/Contents/MacOS/tinybouncer`,

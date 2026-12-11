@@ -18,6 +18,10 @@
 		7B1D0000000000000000012A /* StatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D0000000000000000002B /* StatusView.swift */; };
 		7B1D0000000000000000012B /* RulesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D0000000000000000002C /* RulesView.swift */; };
 		7B1D00000000000000000804 /* ProposalNotifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000704 /* ProposalNotifier.swift */; };
+		7B1D00000000000000000833 /* AlertPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000733 /* AlertPanelController.swift */; };
+		7B1D00000000000000000832 /* AlertPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000732 /* AlertPanelView.swift */; };
+		7B1D00000000000000000831 /* AlertModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000731 /* AlertModel.swift */; };
+		7B1D00000000000000000830 /* AlertWakeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000730 /* AlertWakeClient.swift */; };
 		7B1D00000000000000000803 /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000703 /* MenuBarView.swift */; };
 		7B1D00000000000000000802 /* ProposalBriefView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000702 /* ProposalBriefView.swift */; };
 		7B1D00000000000000000801 /* WindowRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B1D00000000000000000701 /* WindowRouter.swift */; };
@@ -117,6 +121,10 @@
 		7B1D0000000000000000002B /* StatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusView.swift; sourceTree = "<group>"; };
 		7B1D0000000000000000002C /* RulesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RulesView.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000704 /* ProposalNotifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProposalNotifier.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000733 /* AlertPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertPanelController.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000732 /* AlertPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertPanelView.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000731 /* AlertModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertModel.swift; sourceTree = "<group>"; };
+		7B1D00000000000000000730 /* AlertWakeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlertWakeClient.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000703 /* MenuBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarView.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000702 /* ProposalBriefView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProposalBriefView.swift; sourceTree = "<group>"; };
 		7B1D00000000000000000701 /* WindowRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowRouter.swift; sourceTree = "<group>"; };
@@ -229,6 +237,10 @@
 				7B1D0000000000000000002B /* StatusView.swift */,
 				7B1D0000000000000000002C /* RulesView.swift */,
 				7B1D00000000000000000704 /* ProposalNotifier.swift */,
+				7B1D00000000000000000733 /* AlertPanelController.swift */,
+				7B1D00000000000000000732 /* AlertPanelView.swift */,
+				7B1D00000000000000000731 /* AlertModel.swift */,
+				7B1D00000000000000000730 /* AlertWakeClient.swift */,
 				7B1D00000000000000000703 /* MenuBarView.swift */,
 				7B1D00000000000000000702 /* ProposalBriefView.swift */,
 				7B1D00000000000000000701 /* WindowRouter.swift */,
@@ -441,6 +453,10 @@
 				7B1D0000000000000000012A /* StatusView.swift in Sources */,
 				7B1D0000000000000000012B /* RulesView.swift in Sources */,
 				7B1D00000000000000000804 /* ProposalNotifier.swift in Sources */,
+				7B1D00000000000000000833 /* AlertPanelController.swift in Sources */,
+				7B1D00000000000000000832 /* AlertPanelView.swift in Sources */,
+				7B1D00000000000000000831 /* AlertModel.swift in Sources */,
+				7B1D00000000000000000830 /* AlertWakeClient.swift in Sources */,
 				7B1D00000000000000000803 /* MenuBarView.swift in Sources */,
 				7B1D00000000000000000802 /* ProposalBriefView.swift in Sources */,
 				7B1D00000000000000000801 /* WindowRouter.swift in Sources */,
