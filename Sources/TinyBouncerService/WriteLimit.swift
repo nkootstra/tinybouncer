@@ -2,12 +2,14 @@ import ControlAPI
 import Foundation
 
 /// How often a caller below `editor` may write: at most `maximumWrites` write calls, dry runs
-/// included, in any `window` seconds, counted per caller as the host identified it.
+/// included, in any `window` seconds, counted per kind of caller as the host identified it.
 ///
 /// A dry run counts because it probes the policy as a write would. Only calls the limit let
 /// through count, whatever came of them, so a caller that keeps calling while refused is not
-/// kept out longer. A caller is its identity's verified kind, name and session, never what it
-/// claimed about itself: a new connection is a new session and starts with a clean count.
+/// kept out longer. A caller is its role and its identity's verified kind, name and user id, never
+/// what it claimed about itself and not its session: every connection of one kind of caller shares
+/// one budget, so a command run in a loop, each run a new process and session, is counted together.
+/// Callers whose host gave no user share one budget of their own.
 ///
 /// Kept in memory only, with no timer: each call prunes what has aged out by the service's own
 /// clock, so a restart of the service clears every count. Times later than `now`, left by a
@@ -18,9 +20,10 @@ struct WriteLimit {
 
   /// Who is counted: what the host says about the caller.
   private struct Key: Hashable {
+    let role: CallerRole
     let kind: Open<CallerIdentity.Kind>
     let name: String
-    let session: UUID
+    let userID: Int?
   }
 
   private struct Count {
@@ -47,7 +50,8 @@ struct WriteLimit {
     prune(at: now)
     guard caller.role < .editor else { return .admit }
     let key = Key(
-      kind: caller.identity.kind, name: caller.identity.name, session: caller.identity.session)
+      role: caller.role, kind: caller.identity.kind, name: caller.identity.name,
+      userID: caller.identity.user?.id)
     var count = counts[key, default: Count()]
     guard count.writes.count >= Self.maximumWrites, let oldest = count.writes.first else {
       count.writes.append(now)

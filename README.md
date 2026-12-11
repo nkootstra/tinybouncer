@@ -345,7 +345,8 @@ signature's team. Try them with:
 
 Each exits 5 when it cannot reach the extension, and the tool logs why, category `client`. A tool
 keeps one connection for all its calls, so everything one process does is one session in the
-audit log and the write limit counts it together. For an agent, point it at
+audit log. The write limit counts by who called, not by connection: every run of a tool as the same
+user shares one budget, so a loop of commands is limited too. For an agent, point it at
 `"/Applications/Tiny Bouncer.app/Contents/MacOS/tinybouncer-mcp"`, or at `tinybouncer` with the
 argument `mcp`.
 

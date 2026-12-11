@@ -138,10 +138,10 @@ func duplicateDefinitionsAlreadyExist(role: CallerRole, action: RuleAction, dryR
 private func propose(_ number: Int, to service: ServiceUnderTest, dryRun: Bool = false)
   async throws -> Result<ControlResponse, ControlError>
 {
-  // Each from a connection of its own, so that a hundred in a row stay within the write limit.
+  // Each from a caller of its own (a name of its own), so that a hundred in a row stay within the write limit.
   try await service.send(
     .addRule(newRule(.allow, remote: .host(DNSName("host\(number).example.com"))), dryRun: dryRun),
-    as: Caller(role: .agent, name: "agent-caller", session: TestIDs.id(10_000 + number)))
+    as: Caller(role: .agent, name: "agent-caller-\(number)", session: TestIDs.id(10_000 + number)))
 }
 
 /// At most 100 proposals wait at once: the 100th is filed, the 101st refused, dry run too, while
