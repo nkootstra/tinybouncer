@@ -539,7 +539,11 @@ Beside the agent access switch, **Copy MCP Config** copies the entry an agent ne
 
 A row of counters shows the connections allowed and dropped since the extension started, read from
 its recent flows each time the popover opens, and the number of rules; the extension counts no
-would-drop verdicts yet, so there is no such counter, and one not read is left out.
+would-drop verdicts yet, so there is no such counter, and one not read is left out. The counts are
+short in the locale's own compact form (`262K`, `1.2M`), with the whole number in the tooltip and
+for VoiceOver, and a line under them says from when they run (`since 21:15`, `since yesterday
+21:15`, `since 9 Dec`), as far back as the extension started; an older extension that does not say
+shows no such line.
 
 Closing the window leaves the app running in the menu bar. A countdown that runs then still removes
 the filter at its end unless it is kept, from the popover or the window, and quitting during it
