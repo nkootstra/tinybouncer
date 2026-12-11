@@ -87,20 +87,22 @@ public enum WindowTab: Hashable, Sendable, CaseIterable {
   case setup, status, proposals, rules, recentFlows
 }
 
-/// Which tab the window opens on: Proposals when the first read after it opened finds any
-/// waiting and setup is complete; otherwise it stays where it is. Decided once per opening, so a
-/// later read never moves a person off the tab they chose.
+/// Which tab the window opens on: Proposals when, after it opened, the proposals were read and
+/// setup is known, and then any wait and setup is complete; otherwise it stays where it is.
+/// Decided once per opening, so a later read never moves a person off the tab they chose; not
+/// decided while the proposals were not read or setup is still being looked up, since at launch
+/// the extension often answers before the system says whether the filter is on.
 public struct WindowOpening: Hashable, Sendable {
   public private(set) var decided = false
 
   public init() {}
 
-  /// The proposals were read; `waiting` is nil when they could not be. Returns the tab to switch
-  /// to, at most once.
-  public mutating func read(waiting: Int?, setupComplete: Bool) -> WindowTab? {
-    guard !decided, let waiting else { return nil }
+  /// The proposals were read, or setup changed; `waiting` is nil when the proposals were not
+  /// read. Returns the tab to switch to, at most once.
+  public mutating func read(waiting: Int?, setup: SetupProgress) -> WindowTab? {
+    guard !decided, let waiting, setup.isKnown else { return nil }
     decided = true
-    return waiting > 0 && setupComplete ? .proposals : nil
+    return waiting > 0 && setup.isComplete ? .proposals : nil
   }
 
   /// The window opened again: the next read decides again.
@@ -114,5 +116,10 @@ extension SetupProgress {
   /// on and kept.
   public var isComplete: Bool {
     steps.allSatisfy { $0.status == .done }
+  }
+
+  /// Whether the system has said where the extension and the filter stand.
+  public var isKnown: Bool {
+    extensionState != .unknown && filter != .unknown
   }
 }

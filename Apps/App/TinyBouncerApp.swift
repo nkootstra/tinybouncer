@@ -48,8 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   /// After each read of the proposals, whatever the window shows: the tab the window opens on.
   private func proposalsRead() {
-    router.proposalsRead(
-      waiting: policy.board?.pending.count, setupComplete: controller.progress.isComplete)
+    router.proposalsRead(waiting: policy.board?.pending.count, setup: controller.progress)
   }
 
   /// Whenever the proposals as read change, by a read or after a decision: the number waiting
