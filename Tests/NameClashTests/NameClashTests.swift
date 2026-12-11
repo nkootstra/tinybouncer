@@ -45,7 +45,8 @@ private typealias UnqualifiedNames = (
   Rule, RuleDefinition, RuleAction, RulePriority, RuleLifetime, RuleOrigin, ProcessMatch,
   OwnerMatch,
   RemoteMatch, DNSName, PortMatch, PortRange, ProtocolMatch, DirectionMatch, InternetAddress,
-  IPRange,
+  IPRange, AlertVerdict, AlertServer, AlertPort, AlertDuration, AlertChoice, AlertRule,
+  AlertChoiceError, RegistrableDomain,
   ConnectionAttempt, ProcessIdentity, ProcessOwner, NetworkProtocol, Direction, Decision,
   PrecedenceStep, FilterState, OperationMode, PolicySnapshot, Evaluation, CodeID, CDHash,
   // TinyBouncerService
