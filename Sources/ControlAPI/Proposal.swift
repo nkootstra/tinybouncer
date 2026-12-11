@@ -162,6 +162,8 @@ public struct ChangeOutcome: Hashable, Sendable {
   public var filter: Open<FilterState>?
   /// Agent access once turning it on or off was applied.
   public var agentAccess: Open<AgentAccess>?
+  /// The setting once turning agents' narrow allows on or off was applied.
+  public var agentNarrowAllow: Open<AgentNarrowAllow>?
   public var proposal: Proposal?
   /// The audit entry that records the change; nil for a dry run, which is not recorded.
   public var auditID: UUID?
@@ -182,6 +184,13 @@ public struct ChangeOutcome: Hashable, Sendable {
     ChangeOutcome(status: .known(.applied), agentAccess: .known(agentAccess), auditID: auditID)
   }
 
+  public static func applied(agentNarrowAllow: AgentNarrowAllow, auditID: UUID? = nil)
+    -> ChangeOutcome
+  {
+    ChangeOutcome(
+      status: .known(.applied), agentNarrowAllow: .known(agentNarrowAllow), auditID: auditID)
+  }
+
   public static func proposed(_ proposal: Proposal, auditID: UUID? = nil) -> ChangeOutcome {
     ChangeOutcome(status: .known(.proposed), proposal: proposal, auditID: auditID)
   }
@@ -197,7 +206,8 @@ public struct ChangeOutcome: Hashable, Sendable {
   public init(
     status: Open<ChangeStatus>, effect: Open<ChangeEffect>? = nil, rule: Rule? = nil,
     mode: Open<OperationMode>? = nil, filter: Open<FilterState>? = nil,
-    agentAccess: Open<AgentAccess>? = nil, proposal: Proposal? = nil, auditID: UUID? = nil
+    agentAccess: Open<AgentAccess>? = nil, agentNarrowAllow: Open<AgentNarrowAllow>? = nil,
+    proposal: Proposal? = nil, auditID: UUID? = nil
   ) {
     self.status = status
     self.effect = effect
@@ -205,6 +215,7 @@ public struct ChangeOutcome: Hashable, Sendable {
     self.mode = mode
     self.filter = filter
     self.agentAccess = agentAccess
+    self.agentNarrowAllow = agentNarrowAllow
     self.proposal = proposal
     self.auditID = auditID
   }
@@ -212,11 +223,11 @@ public struct ChangeOutcome: Hashable, Sendable {
 
 extension ChangeOutcome: Codable {
   private enum CodingKeys: String, CodingKey {
-    case status, effect, rule, mode, filter, agentAccess, proposal, auditID
+    case status, effect, rule, mode, filter, agentAccess, agentNarrowAllow, proposal, auditID
   }
 
-  /// An `applied` outcome names what the change acted on: `rule`, `mode`, `filter` or
-  /// `agentAccess`.
+  /// An `applied` outcome names what the change acted on: `rule`, `mode`, `filter`,
+  /// `agentAccess` or `agentNarrowAllow`.
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     self.init(
@@ -227,12 +238,15 @@ extension ChangeOutcome: Codable {
       filter: try container.decodeUnlessAbsent(Open<FilterState>.self, forKey: .filter),
       agentAccess: try container.decodeUnlessAbsent(
         Open<AgentAccess>.self, forKey: .agentAccess),
+      agentNarrowAllow: try container.decodeUnlessAbsent(
+        Open<AgentNarrowAllow>.self, forKey: .agentNarrowAllow),
       proposal: try container.decodeUnlessAbsent(Proposal.self, forKey: .proposal),
       auditID: try container.decodeUnlessAbsent(UUID.self, forKey: .auditID))
     let named: CodingKeys? =
       switch status {
       case .known(.applied):
-        rule == nil && mode == nil && filter == nil && agentAccess == nil ? .rule : nil
+        rule == nil && mode == nil && filter == nil && agentAccess == nil
+          && agentNarrowAllow == nil ? .rule : nil
       case .known(.proposed): proposal == nil ? .proposal : nil
       case .known(.wouldApply), .known(.wouldPropose): effect == nil ? .effect : nil
       case .unknown: nil
@@ -251,6 +265,7 @@ extension ChangeOutcome: Codable {
     try container.encodeIfPresent(mode, forKey: .mode)
     try container.encodeIfPresent(filter, forKey: .filter)
     try container.encodeIfPresent(agentAccess, forKey: .agentAccess)
+    try container.encodeIfPresent(agentNarrowAllow, forKey: .agentNarrowAllow)
     try container.encodeIfPresent(proposal, forKey: .proposal)
     try container.encodeIfPresent(auditID, forKey: .auditID)
   }

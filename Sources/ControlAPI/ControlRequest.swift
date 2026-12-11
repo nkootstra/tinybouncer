@@ -24,6 +24,7 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
   case exportRules
   case importRules
   case setAgentAccess
+  case setAgentNarrowAllow
 
   /// The least powerful role allowed to make this call.
   public var minimumRole: CallerRole {
@@ -33,7 +34,7 @@ public enum ControlCall: String, Hashable, Sendable, Codable, CaseIterable {
       .reader
     // Whether the change is made or filed as a proposal is the write gate's decision.
     case .addRule, .removeRule, .updateRule, .setMode, .pauseFilter, .resumeFilter, .importRules,
-      .setAgentAccess:
+      .setAgentAccess, .setAgentNarrowAllow:
       .agent
     // A person's decision: only roles that may make any change on their own may make it.
     case .approveProposal, .rejectProposal: .editor
@@ -123,6 +124,11 @@ public enum ControlRequest: Hashable, Sendable {
   /// and anyone else files as a proposal. Setting the value in force is `invalidRequest`.
   /// `rationale` and `dryRun` may be left out, as in `addRule`. See `AgentAccess`.
   case setAgentAccess(AgentAccess, rationale: String = "", dryRun: Bool = false)
+  /// Turns off that agents may allow narrowly on their own, at once for any caller from `agent`
+  /// up, or on, which a person makes and anyone else files as a proposal. Setting the value in
+  /// force is `invalidRequest`. `rationale` and `dryRun` may be left out, as in `addRule`. See
+  /// `AgentNarrowAllow`.
+  case setAgentNarrowAllow(AgentNarrowAllow, rationale: String = "", dryRun: Bool = false)
 
   public var call: ControlCall {
     switch self {
@@ -146,6 +152,7 @@ public enum ControlRequest: Hashable, Sendable {
     case .exportRules: .exportRules
     case .importRules: .importRules
     case .setAgentAccess: .setAgentAccess
+    case .setAgentNarrowAllow: .setAgentNarrowAllow
     }
   }
 
@@ -160,7 +167,7 @@ public enum ControlRequest: Hashable, Sendable {
 extension ControlRequest: Codable {
   private enum CodingKeys: String, CodingKey {
     case call, query, id, definition, lifetime, enabled, notes, rationale, dryRun, ifRevision, set
-    case mode, minutes, connection, file, agentAccess
+    case mode, minutes, connection, file, agentAccess, agentNarrowAllow
   }
 
   private static func key(_ key: NewRule.CodingKeys) -> CodingKeys {
@@ -274,6 +281,12 @@ extension ControlRequest: Codable {
         try container.decode(AgentAccess.self, forKey: .agentAccess),
         rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
         dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
+    case .setAgentNarrowAllow:
+      try decoder.refuseKeys(except: [CodingKeys.call, .agentNarrowAllow, .rationale, .dryRun])
+      self = .setAgentNarrowAllow(
+        try container.decode(AgentNarrowAllow.self, forKey: .agentNarrowAllow),
+        rationale: try container.decodeUnlessAbsent(String.self, forKey: .rationale) ?? "",
+        dryRun: try container.decodeUnlessAbsent(Bool.self, forKey: .dryRun) ?? false)
     }
   }
 
@@ -327,6 +340,10 @@ extension ControlRequest: Codable {
       try container.encode(dryRun, forKey: .dryRun)
     case .setAgentAccess(let access, let rationale, let dryRun):
       try container.encode(access, forKey: .agentAccess)
+      try container.encode(rationale, forKey: .rationale)
+      try container.encode(dryRun, forKey: .dryRun)
+    case .setAgentNarrowAllow(let setting, let rationale, let dryRun):
+      try container.encode(setting, forKey: .agentNarrowAllow)
       try container.encode(rationale, forKey: .rationale)
       try container.encode(dryRun, forKey: .dryRun)
     }

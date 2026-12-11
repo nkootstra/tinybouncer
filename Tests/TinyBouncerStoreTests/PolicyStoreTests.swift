@@ -106,8 +106,24 @@ private let firstCommit = PolicyCommit(
       entry.afterAgentAccess = .known(.off)
       return entry
     }(),
+    {
+      var entry = AuditEntry(
+        id: id(60), at: start, actor: AuditActor(identity: person.identity, role: .editor),
+        action: .setAgentNarrowAllow, result: .applied)
+      entry.beforeAgentNarrowAllow = .known(.off)
+      entry.afterAgentNarrowAllow = .known(.on)
+      return entry
+    }(),
+    {
+      var entry = AuditEntry(
+        id: id(61), at: start, actor: AuditActor(identity: person.identity, role: .agent),
+        action: .addRule, result: .applied, ruleID: id(1), after: rule(1, .allow))
+      entry.reason = .known(.narrowAgentAllow)
+      return entry
+    }(),
   ],
   mode: .silentDeny, filter: .paused(until: start + 600), agentAccess: .off,
+  agentNarrowAllow: .on,
   builtInSwitches: BuiltInSwitches(
     version: 1, switches: [id(901): BuiltInSwitch(enabled: false, count: 1)]))
 
@@ -158,7 +174,7 @@ private func expectedAfterBothCommits() -> StoredPolicy {
   return StoredPolicy(
     rules: [rule(3, .allow, createdAt: start - 60), second.updatedRules[0], second.addedRules[0]],
     proposals: [second.updatedProposals[0]] + firstCommit.addedProposals.dropFirst(),
-    mode: .silentAllow, filter: .running, agentAccess: .on,
+    mode: .silentAllow, filter: .running, agentAccess: .on, agentNarrowAllow: .on,
     builtInSwitches: second.builtInSwitches)
 }
 
@@ -373,6 +389,10 @@ func anUnreadableRowFailsTheWholeLoad(sql: String, table: String, row: UUID) thr
   ("UPDATE settings SET value = '\"stopping\"' WHERE name = 'filter'", "filter"),
   ("UPDATE settings SET value = '{\"pausedUntil\":\"soon\"}' WHERE name = 'filter'", "filter"),
   ("UPDATE settings SET value = '\"readOnly\"' WHERE name = 'agentAccess'", "agentAccess"),
+  (
+    "UPDATE settings SET value = '\"readOnly\"' WHERE name = 'agentNarrowAllow'",
+    "agentNarrowAllow"
+  ),
   (
     "UPDATE settings SET value = '{\"version\":1}' WHERE name = 'builtInSwitches'",
     "builtInSwitches"
@@ -817,7 +837,7 @@ private func expectDegraded(_ service: PolicyService, _ issue: StoreIssue) async
         .status(
           FirewallStatus(
             filter: .running, mode: .alert, extensionHealth: .degraded, storeIssue: issue,
-            agentAccess: .off, productVersion: "0.1.0"))))
+            agentAccess: .off, agentNarrowAllow: .off, productVersion: "0.1.0"))))
   #expect(
     try await listings(of: service) == [
       .success(.rules([])), .success(.proposals([])), .success(.audit([])),
@@ -901,7 +921,8 @@ func aFileThatIsNotReadyDegradesTheServiceAndStaysAsItWas(fixture: Fixture) asyn
           .status(
             FirewallStatus(
               filter: .running, mode: .silentAllow, extensionHealth: .healthy,
-              agentAccess: .on, auditIssue: .unreadableEntries, productVersion: "0.1.0"))))
+              agentAccess: .on, agentNarrowAllow: .on, auditIssue: .unreadableEntries,
+              productVersion: "0.1.0"))))
     #expect(
       try await send(.listRules(RuleQuery()), as: person, to: service)
         == .success(.rules(expectedAfterBothCommits().rules)))

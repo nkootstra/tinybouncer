@@ -26,7 +26,8 @@ private let everyAgentCall: [ControlRequest] = [
   .explainVerdict(connection: DescribedConnection(hostname: "example.com", port: 443)),
   .exportRules,
   .importRules(RulesFile(rules: [RulesFile.Entry(definition: deny("b.example").definition)])),
-  .setAgentAccess(.off), .setAgentAccess(.on),
+  .setAgentAccess(.off), .setAgentAccess(.on), .setAgentNarrowAllow(.off),
+  .setAgentNarrowAllow(.on),
 ]
 
 private func outcome(_ result: Result<ControlResponse, ControlError>) throws -> ChangeOutcome {

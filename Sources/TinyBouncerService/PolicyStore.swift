@@ -60,6 +60,9 @@ public struct StoredPolicy: Hashable, Sendable {
   /// Agent access last set through the service; nil until it was, and the service starts with the
   /// access its host gave it.
   public var agentAccess: AgentAccess?
+  /// Whether agents may allow narrowly, last set through the service; nil until it was, and the
+  /// service starts with it off.
+  public var agentNarrowAllow: AgentNarrowAllow?
   /// The person's switches for the built-in rules; nil until one was switched, and every built-in
   /// rule is on.
   public var builtInSwitches: BuiltInSwitches?
@@ -69,13 +72,15 @@ public struct StoredPolicy: Hashable, Sendable {
   public init(
     rules: [Rule] = [], proposals: [ProposalRecord] = [], mode: OperationMode? = nil,
     filter: FilterState? = nil, agentAccess: AgentAccess? = nil,
-    builtInSwitches: BuiltInSwitches? = nil, unreadableAuditEntries: Int = 0
+    agentNarrowAllow: AgentNarrowAllow? = nil, builtInSwitches: BuiltInSwitches? = nil,
+    unreadableAuditEntries: Int = 0
   ) {
     self.rules = rules
     self.proposals = proposals
     self.mode = mode
     self.filter = filter
     self.agentAccess = agentAccess
+    self.agentNarrowAllow = agentNarrowAllow
     self.builtInSwitches = builtInSwitches
     self.unreadableAuditEntries = unreadableAuditEntries
   }
@@ -104,6 +109,8 @@ public struct PolicyCommit: Hashable, Sendable {
   public var filter: FilterState?
   /// Agent access to keep from now on; nil leaves it as it is.
   public var agentAccess: AgentAccess?
+  /// Whether agents may allow narrowly, to keep from now on; nil leaves it as it is.
+  public var agentNarrowAllow: AgentNarrowAllow?
   /// The built-in switches to keep from now on, all of them; nil leaves them as they are.
   public var builtInSwitches: BuiltInSwitches?
 
@@ -111,7 +118,8 @@ public struct PolicyCommit: Hashable, Sendable {
     addedRules: [Rule] = [], updatedRules: [Rule] = [], removedRuleIDs: [UUID] = [],
     addedProposals: [ProposalRecord] = [], updatedProposals: [ProposalRecord] = [],
     appendedAudit: [AuditEntry] = [], mode: OperationMode? = nil, filter: FilterState? = nil,
-    agentAccess: AgentAccess? = nil, builtInSwitches: BuiltInSwitches? = nil
+    agentAccess: AgentAccess? = nil, agentNarrowAllow: AgentNarrowAllow? = nil,
+    builtInSwitches: BuiltInSwitches? = nil
   ) {
     self.addedRules = addedRules
     self.updatedRules = updatedRules
@@ -122,6 +130,7 @@ public struct PolicyCommit: Hashable, Sendable {
     self.mode = mode
     self.filter = filter
     self.agentAccess = agentAccess
+    self.agentNarrowAllow = agentNarrowAllow
     self.builtInSwitches = builtInSwitches
   }
 
@@ -129,7 +138,8 @@ public struct PolicyCommit: Hashable, Sendable {
   public var isEmpty: Bool {
     addedRules.isEmpty && updatedRules.isEmpty && removedRuleIDs.isEmpty
       && addedProposals.isEmpty && updatedProposals.isEmpty && appendedAudit.isEmpty
-      && mode == nil && filter == nil && agentAccess == nil && builtInSwitches == nil
+      && mode == nil && filter == nil && agentAccess == nil && agentNarrowAllow == nil
+      && builtInSwitches == nil
   }
 }
 
@@ -197,6 +207,7 @@ public final class InMemoryPolicyStore: PolicyStore {
     if let mode = commit.mode { stored.mode = mode }
     if let filter = commit.filter { stored.filter = filter }
     if let access = commit.agentAccess { stored.agentAccess = access }
+    if let setting = commit.agentNarrowAllow { stored.agentNarrowAllow = setting }
     if let switches = commit.builtInSwitches { stored.builtInSwitches = switches }
     audit.append(contentsOf: commit.appendedAudit)
     if audit.count > Self.maximumAuditEntries {

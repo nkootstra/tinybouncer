@@ -262,6 +262,7 @@ public actor PolicyService {
     case .resumeFilter: .resumeFilter
     case .importRules: .importRules
     case .setAgentAccess: .setAgentAccess
+    case .setAgentNarrowAllow: .setAgentNarrowAllow
     }
   }
 
@@ -273,7 +274,7 @@ public actor PolicyService {
       .getProposal, .listAudit, .explainVerdict, .exportRules:
       false
     case .addRule, .removeRule, .updateRule, .approveProposal, .rejectProposal, .setMode,
-      .pauseFilter, .resumeFilter, .importRules, .setAgentAccess:
+      .pauseFilter, .resumeFilter, .importRules, .setAgentAccess, .setAgentNarrowAllow:
       true
     }
   }
@@ -291,7 +292,7 @@ public actor PolicyService {
           FirewallStatus(
             filter: state.filter.asOf(now), mode: state.mode, activeProfile: state.activeProfile,
             extensionHealth: state.extensionHealth, storeIssue: storeIssue,
-            agentAccess: state.agentAccess,
+            agentAccess: state.agentAccess, agentNarrowAllow: state.agentNarrowAllow,
             auditIssue: auditIsDamaged ? .unreadableEntries : nil,
             productVersion: state.productVersion)))
     case .getVersion:
@@ -362,6 +363,11 @@ public actor PolicyService {
       write(
         .setAgentAccess(access), on: &state, notes: nil, rationale: rationale, dryRun: dryRun,
         from: caller, claiming: client, at: now
+      ).map(ControlResponse.change)
+    case .setAgentNarrowAllow(let setting, let rationale, let dryRun):
+      write(
+        .setAgentNarrowAllow(setting), on: &state, notes: nil, rationale: rationale,
+        dryRun: dryRun, from: caller, claiming: client, at: now
       ).map(ControlResponse.change)
     }
   }
@@ -488,6 +494,8 @@ public actor PolicyService {
         case .mode(let mode): .success(.applied(mode: mode, auditID: auditID))
         case .filter(let filter): .success(.applied(filter: filter, auditID: auditID))
         case .agentAccess(let access): .success(.applied(agentAccess: access, auditID: auditID))
+        case .agentNarrowAllow(let setting):
+          .success(.applied(agentNarrowAllow: setting, auditID: auditID))
         }
       } catch {
         return .failure(error)

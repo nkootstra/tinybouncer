@@ -120,6 +120,9 @@ public struct FirewallStatus: Hashable, Sendable, Codable {
   /// Whether the MCP server may use the Control API; `off` while `storeIssue` is set. Left out by
   /// a service older than the switch.
   public var agentAccess: Open<AgentAccess>?
+  /// Whether agents may allow narrowly on their own; `off` while `storeIssue` is set. Left out by
+  /// a service older than the setting.
+  public var agentNarrowAllow: Open<AgentNarrowAllow>?
   /// What is wrong with the audit log while the rest of the saved policy was read and is in force;
   /// left out when nothing is.
   public var auditIssue: Open<AuditIssue>?
@@ -135,6 +138,7 @@ public struct FirewallStatus: Hashable, Sendable, Codable {
     extensionHealth: ExtensionHealth,
     storeIssue: StoreIssue? = nil,
     agentAccess: AgentAccess? = nil,
+    agentNarrowAllow: AgentNarrowAllow? = nil,
     auditIssue: AuditIssue? = nil,
     productVersion: String
   ) {
@@ -144,6 +148,7 @@ public struct FirewallStatus: Hashable, Sendable, Codable {
     self.extensionHealth = .known(extensionHealth)
     self.storeIssue = storeIssue.map(Open.known)
     self.agentAccess = agentAccess.map(Open.known)
+    self.agentNarrowAllow = agentNarrowAllow.map(Open.known)
     self.auditIssue = auditIssue.map(Open.known)
     self.apiVersion = ControlAPI.apiVersion
     self.productVersion = productVersion
@@ -162,11 +167,11 @@ public enum ExtensionHealth: String, Hashable, Sendable, Codable, CaseIterable {
 extension FirewallStatus {
   private enum CodingKeys: String, CodingKey {
     case filter, mode, activeProfile, extensionHealth, storeIssue, agentAccess, auditIssue
-    case apiVersion, productVersion
+    case agentNarrowAllow, apiVersion, productVersion
   }
 
-  /// Ignores keys it does not know; refuses `null` for `storeIssue`, `agentAccess` and
-  /// `auditIssue`, as the
+  /// Ignores keys it does not know; refuses `null` for `storeIssue`, `agentAccess`,
+  /// `agentNarrowAllow` and `auditIssue`, as the
   /// schema does, where a service with nothing to report leaves the key out.
   public init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -176,6 +181,8 @@ extension FirewallStatus {
     extensionHealth = try container.decode(Open<ExtensionHealth>.self, forKey: .extensionHealth)
     storeIssue = try container.decodeUnlessAbsent(Open<StoreIssue>.self, forKey: .storeIssue)
     agentAccess = try container.decodeUnlessAbsent(Open<AgentAccess>.self, forKey: .agentAccess)
+    agentNarrowAllow = try container.decodeUnlessAbsent(
+      Open<AgentNarrowAllow>.self, forKey: .agentNarrowAllow)
     auditIssue = try container.decodeUnlessAbsent(Open<AuditIssue>.self, forKey: .auditIssue)
     apiVersion = try container.decode(Int.self, forKey: .apiVersion)
     productVersion = try container.decode(String.self, forKey: .productVersion)

@@ -46,6 +46,13 @@ public struct AuditEntry: Identifiable, Hashable, Sendable {
   public var beforeAgentAccess: Open<AgentAccess>?
   /// Agent access after it was turned on or off.
   public var afterAgentAccess: Open<AgentAccess>?
+  /// The setting for agents' narrow allows before it was turned on or off.
+  public var beforeAgentNarrowAllow: Open<AgentNarrowAllow>?
+  /// The setting for agents' narrow allows after it was turned on or off.
+  public var afterAgentNarrowAllow: Open<AgentNarrowAllow>?
+  /// Why the gate let the change be made, when that was not just the caller's role; nil for every
+  /// other entry. Lets a client find the rules an agent made on its own.
+  public var reason: Open<AuditReason>?
   /// For an import: the rules it made or filed.
   public var added: Int?
   /// For an import: the entries it left out because a rule or an earlier entry has them already.
@@ -78,6 +85,7 @@ extension AuditEntry: Codable {
   private enum CodingKeys: String, CodingKey {
     case id, actor, action, result, ruleID, proposalID, before, after, beforeMode, afterMode
     case beforeFilter, afterFilter, beforeAgentAccess, afterAgentAccess, added, skipped
+    case beforeAgentNarrowAllow, afterAgentNarrowAllow, reason
     case storedAt = "at"
   }
 
@@ -101,6 +109,11 @@ extension AuditEntry: Codable {
       Open<AgentAccess>.self, forKey: .beforeAgentAccess)
     afterAgentAccess = try container.decodeUnlessAbsent(
       Open<AgentAccess>.self, forKey: .afterAgentAccess)
+    beforeAgentNarrowAllow = try container.decodeUnlessAbsent(
+      Open<AgentNarrowAllow>.self, forKey: .beforeAgentNarrowAllow)
+    afterAgentNarrowAllow = try container.decodeUnlessAbsent(
+      Open<AgentNarrowAllow>.self, forKey: .afterAgentNarrowAllow)
+    reason = try container.decodeUnlessAbsent(Open<AuditReason>.self, forKey: .reason)
     added = try container.decodeUnlessAbsent(Int.self, forKey: .added)
     skipped = try container.decodeUnlessAbsent(Int.self, forKey: .skipped)
   }
@@ -122,6 +135,9 @@ extension AuditEntry: Codable {
     try container.encodeIfPresent(afterFilter, forKey: .afterFilter)
     try container.encodeIfPresent(beforeAgentAccess, forKey: .beforeAgentAccess)
     try container.encodeIfPresent(afterAgentAccess, forKey: .afterAgentAccess)
+    try container.encodeIfPresent(beforeAgentNarrowAllow, forKey: .beforeAgentNarrowAllow)
+    try container.encodeIfPresent(afterAgentNarrowAllow, forKey: .afterAgentNarrowAllow)
+    try container.encodeIfPresent(reason, forKey: .reason)
     try container.encodeIfPresent(added, forKey: .added)
     try container.encodeIfPresent(skipped, forKey: .skipped)
   }
@@ -211,7 +227,19 @@ public enum AuditAction: String, Hashable, Sendable, Codable, CaseIterable {
   case importRules
   /// Agent access turned on or off.
   case setAgentAccess
+  /// Agents' narrow allows turned on or off.
+  case setAgentNarrowAllow
 }
+
+/// Why the write gate let a change be made, besides the caller's role. A newer service may add
+/// values; a client keeps one it does not know as unknown.
+public enum AuditReason: String, Hashable, Sendable, Codable, CaseIterable {
+  /// An agent below `editor` made an allow rule at once because agents may allow narrowly and the
+  /// rule is a narrow allow (`AgentNarrowAllow`), not because a person approved it.
+  case narrowAgentAllow
+}
+
+extension AuditReason: ExtensibleValue {}
 
 /// What came of a recorded write. A newer service may add values; a client keeps one it does not
 /// know as unknown.

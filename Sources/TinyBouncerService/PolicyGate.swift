@@ -50,6 +50,10 @@ package func effect(of change: PolicyChange, on state: PolicyState) -> ChangeEff
     // Turning it off only takes the MCP server's calls away; turning it on, the same value
     // included, gives them back, which only a person may do.
     return access == .off ? .tightening : .widening
+  case .setAgentNarrowAllow(let setting):
+    // Changes no verdict by itself, but turning it on lets an agent make allow rules without a
+    // person, which only a person may give; turning it off only takes that away.
+    return setting == .off ? .tightening : .widening
   }
 }
 
@@ -219,7 +223,7 @@ private func builtInTouch(of change: PolicyChange, on state: PolicyState) -> Bui
   case .updateRule(let id, _, let set):
     guard state.builtIn.contains(id) else { return .none }
     return set.definition == nil && set.lifetime == nil && set.notes == nil ? .switching : .rewrite
-  case .addRule, .setMode, .pauseFilter, .resumeFilter, .setAgentAccess:
+  case .addRule, .setMode, .pauseFilter, .resumeFilter, .setAgentAccess, .setAgentNarrowAllow:
     return .none
   }
 }
@@ -234,7 +238,8 @@ private func leavesHighRule(_ change: PolicyChange, on state: PolicyState) -> Bo
     guard let rule = state.rule(id: id) else { return false }
     let updated = set.applied(to: rule)
     return updated.definition.priority == .high && updated.enabled
-  case .removeRule, .setMode, .pauseFilter, .resumeFilter, .setAgentAccess:
+  case .removeRule, .setMode, .pauseFilter, .resumeFilter, .setAgentAccess,
+    .setAgentNarrowAllow:
     return false
   }
 }
