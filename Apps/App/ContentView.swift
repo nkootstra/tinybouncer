@@ -53,7 +53,9 @@ struct ContentView: View {
     }
     .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification))
     {
-      _ in policy.windowBecameActive()
+      _ in
+      policy.windowBecameActive()
+      controller.becameActive()
     }
     .onReceive(
       NotificationCenter.default.publisher(for: NSApplication.didChangeOcclusionStateNotification)

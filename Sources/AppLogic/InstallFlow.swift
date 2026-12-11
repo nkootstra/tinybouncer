@@ -18,6 +18,11 @@
 ///   finishing an upgrade at the next launch does not start the countdown on a filter that was
 ///   kept.
 ///
+/// - An extension older than the one in the app is replaced by itself (`updateFound`), once per
+///   bundled version and run. It takes no save permit, so finishing it saves nothing and starts no
+///   countdown: the filter configuration of an extension that was replaced stays as it was. A
+///   newer or equal one is left alone; a downgrade is never started without a click.
+///
 /// `installPending` is meant to be saved, so an install that was started and not finished goes
 /// on at the next launch (`init(installPendingFromLastRun:removingUnconfirmedFilter:)`).
 public struct InstallFlow: Equatable, Sendable {
@@ -45,6 +50,8 @@ public struct InstallFlow: Equatable, Sendable {
   /// again may save once.
   public private(set) var saveDenied = false
   public let canActivate: Bool
+  /// The bundled version an automatic update was asked for in this run.
+  public private(set) var updateRequestedFor: ExtensionVersion?
 
   /// The app has started. `installPendingFromLastRun` is the saved `installPending`. When the
   /// app is removing a filter nobody kept in the last run, that install is over: the person did
@@ -84,6 +91,23 @@ public struct InstallFlow: Equatable, Sendable {
       mayAutoSave = true
     }
     return installPending ? requestActivation() : nil
+  }
+
+  /// A look-up found the extension `running`, with `update` as the app knows it, and the app
+  /// bundles `bundled` (nil when it cannot tell). Asks for an activation only when the running
+  /// extension is enabled with a version older than the bundled one, no update is under way or
+  /// waiting for a restart, nothing is being uninstalled, and the request was not made already.
+  public mutating func updateFound(
+    bundled: ExtensionVersion?, running: SetupProgress.Extension, update: SetupProgress.Update,
+    uninstalling: Bool
+  ) -> Command? {
+    guard case .enabled(let described?) = running,
+      let current = ExtensionVersion(described: described),
+      let bundled, bundled > current, update == .none, !uninstalling,
+      updateRequestedFor != bundled, let command = requestActivation()
+    else { return nil }
+    updateRequestedFor = bundled
+    return command
   }
 
   /// The activation request is waiting for the person's approval.
