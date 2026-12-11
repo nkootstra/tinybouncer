@@ -199,11 +199,16 @@ extension RuleLifetime: Codable {
 }
 
 /// Where a rule came from: made by the `user`, answered from an `alert`, proposed by an `agent`,
-/// read from an `import`ed rules file, or generated from a `blocklist`.
+/// read from an `import`ed rules file, generated from a `blocklist`, or one of the `builtIn` rules
+/// that ship with the product.
+///
+/// Only the service sets `builtIn`, and only on its own table of rules; no request, rules file or
+/// proposal makes one.
 public enum RuleOrigin: String, Hashable, Sendable, Codable, CaseIterable {
   case user
   case alert
   case agent
   case `import`
   case blocklist
+  case builtIn
 }

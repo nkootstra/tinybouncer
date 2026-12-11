@@ -108,7 +108,9 @@ private func decode<Value: Decodable>(_ type: Value.Type, _ json: String) throws
   #expect(try spelling(DirectionMatch.allCases) == #"["outgoing","incoming","both"]"#)
   #expect(try spelling(RuleAction.allCases) == #"["allow","deny","ask"]"#)
   #expect(try spelling(RulePriority.allCases) == #"["normal","high"]"#)
-  #expect(try spelling(RuleOrigin.allCases) == #"["user","alert","agent","import","blocklist"]"#)
+  #expect(
+    try spelling(RuleOrigin.allCases) == #"["user","alert","agent","import","blocklist","builtIn"]"#
+  )
   #expect(try spelling(lifetimes) == #"["untilQuit","untilLogout","forever"]"#)
 }
 
