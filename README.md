@@ -456,6 +456,12 @@ updating the filter." when the replacement finishes only after a restart. When t
 install by itself, such as at the first launch after that restart, it leaves a filter that is
 already installed as it is, so a kept filter does not start a new countdown.
 
+If the extension runs and the filter is on but the app cannot reach it after several tries, and
+the look-up still lists the older version as waiting to be uninstalled, the window says "Restart
+the Mac to finish the update". macOS registers the extension's connection name, and after a
+replacement it can keep pointing at the old copy until the restart; the app does not try to repair
+it, because asking again for the same version changes nothing and removing the filter did not help.
+
 ### The app as a client
 
 The app is a thin client of the same Control API: it keeps one connection for as long as it runs,
