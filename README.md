@@ -462,7 +462,10 @@ The mode is a segmented control with the service's three modes, **Ask** (alert),
 that this build does not enforce it yet. A change is the one `setMode` call, asked first as a dry
 run: the app is served as `admin`, so the service would make even a widening change at once, and
 only a move its dry run calls tightening is sent without Touch ID or the password. A cancel sends
-nothing after the dry run. Approve…
+nothing after the dry run. Under it the filter row says whether the filter runs or is paused, and
+until when, with **Pause** for 5, 15, 30 or 60 minutes, which asks for Touch ID or the password
+the same way, since a pause allows every connection, and **Resume**, which asks nothing. The
+extension records a pause; this build's filter does not follow it yet, and the row says so. Approve…
 there opens the proposal in the window, outlined, and approving happens there: whether macOS shows
 the Touch ID prompt reliably over a menu-bar popover has not been tried. Closing the window leaves
 the app running in the menu bar; a countdown that runs then still removes the filter at its end
