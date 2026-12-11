@@ -48,8 +48,12 @@ struct WaitingProposalsSection: View {
 struct ProposalBriefView: View {
   let brief: ProposalBrief
   let policy: PolicyModel
-  /// What Approve… does: in the window it asks for Touch ID and sends; elsewhere it may only
-  /// bring the proposal into view.
+  /// Whether Approve… opens the proposal in the window, to be approved there, instead of asking
+  /// for Touch ID itself: in the menu-bar popover. A proposal that cannot be approved in short
+  /// then offers Show… instead, which does the same.
+  var approveOpensWindow = false
+  /// What Approve… does: in the window it asks for Touch ID and sends; in the popover it opens
+  /// the proposal in the window.
   let approve: () -> Void
 
   var body: some View {
@@ -66,7 +70,7 @@ struct ProposalBriefView: View {
         .foregroundStyle(.secondary)
       FieldGrid(fields: brief.verified)
       HStack {
-        if !brief.canApproveHere {
+        if !brief.canApproveHere && !approveOpensWindow {
           Text("Open it under Proposals to see every change and approve it.")
             .font(.callout)
             .foregroundStyle(.secondary)
@@ -80,7 +84,7 @@ struct ProposalBriefView: View {
         .disabled(policy.deciding != nil)
         .accessibilityLabel("Reject this proposal")
         .accessibilityHint("Closes it without changing anything.")
-        if brief.canApproveHere {
+        if brief.canApproveHere && !approveOpensWindow {
           Button("Approve…", action: approve)
             .disabled(policy.deciding != nil)
             .accessibilityLabel("Approve this proposal")
@@ -88,6 +92,16 @@ struct ProposalBriefView: View {
               "Asks for Touch ID or your password, then makes the change it holds."
             )
             .help("Asks for Touch ID or your password first")
+        } else if approveOpensWindow {
+          Button(brief.canApproveHere ? "Approve…" : "Show…", action: approve)
+            .accessibilityLabel(
+              brief.canApproveHere ? "Approve this proposal" : "Show this proposal"
+            )
+            .accessibilityHint(
+              "Opens it in the Tiny Bouncer window, where approving asks for Touch ID or your"
+                + " password."
+            )
+            .help("Opens it in the Tiny Bouncer window")
         }
       }
     }

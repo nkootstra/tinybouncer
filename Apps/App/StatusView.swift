@@ -64,31 +64,41 @@ struct ProblemView: View {
   }
 }
 
-/// The agent access switch. It shows what the service last reported, never what was clicked, so
-/// a cancelled Touch ID prompt leaves it off.
+/// The agent access switch, in the Status tab and the menu-bar item. It shows what the service
+/// last reported, never what was clicked, so a cancelled Touch ID prompt leaves it off.
+struct AgentAccessToggle: View {
+  let policy: PolicyModel
+  let state: AgentAccessState
+
+  var body: some View {
+    Toggle(
+      isOn: Binding(
+        get: { state.isOn },
+        set: { on in Task { await policy.setAgentAccess(on: on) } })
+    ) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text("Agent access")
+        Text(state.sentence)
+          .font(.callout)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .disabled(!state.canSwitch || policy.isSwitchingAgentAccess)
+    .accessibilityHint(
+      state.isOn
+        ? "Turns it off at once." : "Asks for Touch ID or your password, then turns it on.")
+  }
+}
+
+/// The agent access switch with what came of its last use.
 private struct AgentAccessSection: View {
   let policy: PolicyModel
   let state: AgentAccessState
 
   var body: some View {
     Section {
-      Toggle(
-        isOn: Binding(
-          get: { state.isOn },
-          set: { on in Task { await policy.setAgentAccess(on: on) } })
-      ) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text("Agent access")
-          Text(state.sentence)
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-      }
-      .disabled(!state.canSwitch || policy.isSwitchingAgentAccess)
-      .accessibilityHint(
-        state.isOn
-          ? "Turns it off at once." : "Asks for Touch ID or your password, then turns it on.")
+      AgentAccessToggle(policy: policy, state: state)
       if let outcome = policy.agentAccessOutcome {
         Label(
           outcome.message,
