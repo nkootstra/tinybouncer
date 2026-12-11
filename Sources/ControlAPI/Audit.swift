@@ -261,7 +261,8 @@ public enum AuditResult: String, Hashable, Sendable, Codable, CaseIterable {
   /// A person rejected the proposal; nothing changed.
   case rejected
   /// Nobody approved or rejected the proposal before its `expiresAt`, and nothing changed; or a
-  /// pause reached its end, and the filter runs again.
+  /// pause reached its end, and the filter runs again; or the service removed a rule whose
+  /// program quit, whose person logged out, or whose lifetime did not survive a restart.
   case expired
   /// The caller had made as many writes as it may in a while, so this one was refused before the
   /// write gate and nothing changed. Recorded once when a caller reaches the limit, not for every
