@@ -162,7 +162,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   other direct changes, asked only when the dry run is not tightening (`PersonChange`,
   `ModeWords`): `PersonChange.swift` → `PersonChangeTests.swift`
 - The app's agent access switch, on only after the owner confirms (`AgentAccessState`,
-  `ControlSession.setAgentAccess`): `PersonCheck.swift` → `AgentAccessTests.swift`
+  `ControlSession.setAgentAccess`): `PersonCheck.swift` → `AgentAccessTests.swift`; likewise the
+  switch for agents' narrow allows (`NarrowAllowState`, `ControlSession.setNarrowAllow`) →
+  `NarrowAllowSwitchTests.swift`
 - The app's Status tab: filter, mode, a degraded service and a damaged audit log in plain words
   (`StatusSummary`): `AppLogic` → `StatusSummaryTests.swift`; its read-only Rules tab
   (`RuleColumns`) → `RuleColumnsTests.swift`; the built-in rules under it with an On/Off switch,

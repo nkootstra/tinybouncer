@@ -571,6 +571,10 @@ for example, asks for Touch ID or the password first, as approving does, and a c
 An extension that does not report agent access, or reports a value this release does not know, is
 never shown as on, and the switch is not offered then.
 
+Beside it, in the Status tab and the menu-bar item, is the **Agents may allow narrowly** switch,
+which works the same way for [narrow allows by agents](#design-rules): off by default, turning it on
+asks for Touch ID or the password, turning it off is sent at once.
+
 ## Try the command-line tool
 
 The `tinybouncer` the development app embeds, `/Applications/Tiny Bouncer.app/Contents/MacOS/tinybouncer`,
