@@ -61,7 +61,8 @@ final class FlowLogListener: NSObject, NSXPCListenerDelegate {
       control: control)
     server.door.delegate = server
     server.door.resume()
-    logger.log("Serving the door on \(name, privacy: .public)")
+    logger.log(
+      "Serving the door on \(name, privacy: .public), requirement compiled, delegate set, resumed")
     return server
   }
 
@@ -69,11 +70,17 @@ final class FlowLogListener: NSObject, NSXPCListenerDelegate {
     -> Bool
   {
     let pid = connection.processIdentifier
+    // First, before the requirement or anything else can end the connection: whether peers reach
+    // the door at all.
+    Self.logger.log("Door connection offered, pid \(pid, privacy: .public)")
     connection.setCodeSigningRequirement(requirement)
     connection.exportedInterface = NSXPCInterface(with: ExtensionDoorService.self)
     connection.exportedObject = DoorExporter(flows: flows, control: control, pid: pid)
     connection.invalidationHandler = {
-      Self.logger.debug("A door connection ended, pid \(pid, privacy: .public)")
+      Self.logger.log("A door connection ended, pid \(pid, privacy: .public)")
+    }
+    connection.interruptionHandler = {
+      Self.logger.log("A door connection was interrupted, pid \(pid, privacy: .public)")
     }
     connection.resume()
     Self.logger.log("Door connection accepted, pid \(pid, privacy: .public)")
