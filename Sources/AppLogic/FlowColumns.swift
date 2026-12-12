@@ -15,10 +15,20 @@ public struct FlowColumns: Equatable, Sendable, Identifiable {
   public let hostname: String
   public let connection: String
   public let verdict: String
+  /// The remote port, when the system gave one.
+  public let port: UInt16?
+  public let badge: VerdictBadge
+  /// Which rule decided, in words; "No rule" when none did or the rules were not asked.
+  public let rule: String
+  public let record: FlowRecord
 
   public init(_ record: FlowRecord, id: Int) {
     self.id = id
+    self.record = record
     time = record.time
+    port = record.remotePort
+    badge = VerdictBadge(record)
+    rule = Self.rule(record.policy)
     program = Self.program(record.identity) + (record.onBehalfOfApp ? " (on its behalf)" : "")
     hostname = record.hasHostname ? "Given" : "Not given"
     let proto =
@@ -39,6 +49,13 @@ public struct FlowColumns: Equatable, Sendable, Identifiable {
       case .allow: "Allowed"
       case .drop: "Dropped"
       }
+  }
+
+  /// The deciding rule's id shortened; "No rule" when none decided, "Not asked" before the rules were.
+  private static func rule(_ policy: PolicyOutcome?) -> String {
+    guard let policy else { return "Not asked" }
+    if let id = policy.ruleID { return "Rule \(id.uuidString.prefix(8))" }
+    return "No rule"
   }
 
   private static func program(_ identity: FlowIdentity) -> String {
