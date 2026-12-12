@@ -372,3 +372,23 @@ extension ServiceUnderTest {
     self.service = service
   }
 }
+
+/// A new install starts in Quiet mode, and a store that holds a mode, an older install's, keeps it.
+@Test func aNewInstallIsQuietAndAnOlderOneKeepsItsMode() async throws {
+  func mode(of stored: StoredPolicy) async throws -> Open<OperationMode> {
+    let service = PolicyService(
+      state: .newInstall(productVersion: "0.1.0"), store: InMemoryPolicyStore(stored))
+    let reply = await service.handle(
+      try JSONEncoder().encode(RequestEnvelope(.getStatus)),
+      caller: Caller(role: .reader, name: "test"))
+    guard
+      case .success(.status(let status)) = try JSONDecoder().decode(
+        ResponseEnvelope.self, from: reply
+      ).result
+    else { throw ControlError.undecodableAnswer }
+    return status.mode
+  }
+  #expect(try await mode(of: StoredPolicy()) == .known(.alertOnRisk))
+  #expect(try await mode(of: StoredPolicy(mode: .alert)) == .known(.alert))
+  #expect(try await mode(of: StoredPolicy(mode: .silentAllow)) == .known(.silentAllow))
+}
