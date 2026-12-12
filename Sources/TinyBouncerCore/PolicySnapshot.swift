@@ -34,6 +34,10 @@ public struct PolicySnapshot: Sendable {
   /// path: when none does, a verdict needs no code identity, and the filter need not wait for a
   /// lookup.
   public let namesProcesses: Bool
+  /// Whether the verdict of a connection no rule decides depends on how risky its program is
+  /// (`OperationMode.alertOnRisk`), so the filter needs the code identity lookup for it even when
+  /// no rule names a process.
+  public let readsProgramRisk: Bool
 
   /// Keeps the rules that are enabled and belong to every profile or to `activeProfile`.
   public init(
@@ -56,6 +60,7 @@ public struct PolicySnapshot: Sendable {
     self.entries = entries
     self.setAside = setAside
     namesProcesses = entries.contains { $0.definition.process != .any || $0.definition.via != nil }
+    readsProgramRisk = mode == .alertOnRisk
     self.mode = mode
     self.filter = filter
     self.generation = generation
@@ -77,7 +82,8 @@ public struct PolicySnapshot: Sendable {
   /// While the filter is off or paused, traffic is not filtered: every connection is allowed, for
   /// that reason. Otherwise the winning rule's action decides, with entries that expire at or
   /// before `now` left out; an `ask` rule, or no rule at all, gets the mode's verdict: `ask` in
-  /// `alert`, `allow` in `silentAllow`, `deny` in `silentDeny`.
+  /// `alert`, `ask` in `alertOnRisk` for a risky program and `allow` for any other,
+  /// `allow` in `silentAllow`, `deny` in `silentDeny`.
   public func evaluate(_ connection: ConnectionAttempt, at now: Date) -> Evaluation {
     switch filter.asOf(now) {
     case .off:
@@ -90,13 +96,15 @@ public struct PolicySnapshot: Sendable {
     }
     let decision = Decision(for: connection, among: entries(inForceAt: now))
     guard let winner = decision.winner else {
-      return Evaluation(verdict: mode.verdict, reason: .noRule(mode), generation: generation)
+      return Evaluation(
+        verdict: mode.verdict(risky: connection.isRisky), reason: .noRule(mode),
+        generation: generation)
     }
     let verdict: Evaluation.Verdict =
       switch winner.definition.action {
       case .allow: .allow
       case .deny: .deny
-      case .ask: mode.verdict
+      case .ask: mode.verdict(risky: connection.isRisky)
       }
     return Evaluation(verdict: verdict, reason: .rule(decision), generation: generation)
   }
@@ -205,9 +213,10 @@ public struct Evaluation: Hashable, Sendable {
 }
 
 extension OperationMode {
-  fileprivate var verdict: Evaluation.Verdict {
+  fileprivate func verdict(risky: Bool) -> Evaluation.Verdict {
     switch self {
     case .alert: .ask
+    case .alertOnRisk: risky ? .ask : .allow
     case .silentAllow: .allow
     case .silentDeny: .deny
     }

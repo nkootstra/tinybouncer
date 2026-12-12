@@ -130,7 +130,8 @@ final class FlowMonitor: Sendable {
         ? try? token.executablePath().get() : nil
       let process = ProcessIdentity(cached, executablePath: path)
       let outcome = PolicyOutcome.decide(
-        facts, by: process, policy: policy, stage: stage, at: record.time)
+        facts, by: process, risky: ProgramRisk.isRisky(cached), policy: policy, stage: stage,
+        at: record.time)
       switch ask(
         record, outcome, facts: facts, process: process, flowID: flowID, resume: resume,
         hostname: hostname, remote: remote)
@@ -343,13 +344,13 @@ final class FlowMonitor: Sendable {
   /// recorded only, as the flow kept the development filter's verdict. Off the flow's thread, and
   /// outside the lock the flow's thread takes.
   private func settleDeferred(
-    _ pending: inout Pending, process: ProcessIdentity?, looked: Bool = true
+    _ pending: inout Pending, process: ProcessIdentity?, risky: Bool = false, looked: Bool = true
   ) {
     guard pending.record.policy == nil else { return }
     let outcome =
       looked
       ? PolicyOutcome.decide(
-        pending.facts, by: process, policy: policy.current.policy, stage: .shadow,
+        pending.facts, by: process, risky: risky, policy: policy.current.policy, stage: .shadow,
         at: pending.record.time)
       : PolicyOutcome.decideUnlooked(
         pending.facts, policy: policy.current.policy, stage: .shadow, at: pending.record.time)
@@ -360,9 +361,11 @@ final class FlowMonitor: Sendable {
 
   /// Resumes a held flow with the rules' verdict now that its lookup answered, unless the timeout
   /// or the stop let it go first. The rules are asked outside the lock the flow thread takes.
-  private func resumeHeld(_ id: UUID, _ pending: inout Pending, process: ProcessIdentity?) {
+  private func resumeHeld(
+    _ id: UUID, _ pending: inout Pending, process: ProcessIdentity?, risky: Bool
+  ) {
     var outcome = PolicyOutcome.decide(
-      pending.facts, by: process, policy: policy.current.policy, stage: .enforce,
+      pending.facts, by: process, risky: risky, policy: policy.current.policy, stage: .enforce,
       at: pending.record.time)
     // A flow the rules ask about goes from this pool to the one for answers under one lock, with
     // no resume between, and keeps the time it was first held.
@@ -370,7 +373,7 @@ final class FlowMonitor: Sendable {
       outcome, appConnected: AlertLink.shared.isAppConnected, canResume: true,
       identified: Self.isIdentified(process))
     if case .unasked(let reason) = decision { outcome = outcome.with(reason: reason) }
-    let connection = process.flatMap { pending.facts.connection(by: $0) }
+    let connection = process.flatMap { pending.facts.connection(by: $0, risky: risky) }
     let socketProtocol = pending.facts.socketProtocol
     let time = pending.record.time
     let moved = decision == .hold && connection != nil
@@ -556,10 +559,11 @@ final class FlowMonitor: Sendable {
         ProcessIdentity.needsExecutablePath(resolution)
         ? try? next.token.executablePath().get() : nil
       let process = ProcessIdentity(resolution, executablePath: path)
+      let risky = ProgramRisk.isRisky(resolution)
       if let id = next.heldID {
-        resumeHeld(id, &next, process: process)
+        resumeHeld(id, &next, process: process, risky: risky)
       } else {
-        settleDeferred(&next, process: process)
+        settleDeferred(&next, process: process, risky: risky)
       }
       let record = next.record
       let firstOfItsKind = state.withLock { state in

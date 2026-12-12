@@ -211,6 +211,16 @@ private func path(in directory: URL) -> String {
   }
 }
 
+/// Every mode is kept as its wire name and read back, `alertOnRisk` included.
+@Test(arguments: OperationMode.allCases)
+func aSavedModeIsReadBack(mode: OperationMode) throws {
+  try withTemporaryDirectory { directory throws in
+    let file = path(in: directory)
+    try SQLitePolicyStore(at: file).commit(PolicyCommit(mode: mode))
+    #expect(try SQLitePolicyStore(at: file).load().mode == mode)
+  }
+}
+
 /// What each commit adds to the second, making it fail after the rest of it went through.
 private let failingParts: [(String, PolicyCommit)] = [
   ("removes a rule that is not there", PolicyCommit(removedRuleIDs: [id(99)])),

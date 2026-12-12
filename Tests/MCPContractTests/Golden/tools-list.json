@@ -78,6 +78,7 @@
             "description": "What happens to a connection no rule covers.",
             "enum": [
               "alert",
+              "alertOnRisk",
               "silentAllow",
               "silentDeny"
             ],
@@ -901,6 +902,7 @@
             "description": "What happens to a connection no rule covers.",
             "enum": [
               "alert",
+              "alertOnRisk",
               "silentAllow",
               "silentDeny"
             ],
@@ -1434,6 +1436,7 @@
             "description": "What happens to a connection no rule covers.",
             "enum": [
               "alert",
+              "alertOnRisk",
               "silentAllow",
               "silentDeny"
             ],
@@ -2574,6 +2577,7 @@
             "description": "What happens to a connection no rule covers.",
             "enum": [
               "alert",
+              "alertOnRisk",
               "silentAllow",
               "silentDeny"
             ],
@@ -3050,6 +3054,7 @@
             "description": "What happens to a connection no rule covers.",
             "enum": [
               "alert",
+              "alertOnRisk",
               "silentAllow",
               "silentDeny"
             ],
@@ -3836,6 +3841,7 @@
             "description": "What happens to a connection no rule covers.",
             "enum": [
               "alert",
+              "alertOnRisk",
               "silentAllow",
               "silentDeny"
             ],
@@ -4793,6 +4799,7 @@
             "description": "What happens to a connection no rule covers.",
             "enum": [
               "alert",
+              "alertOnRisk",
               "silentAllow",
               "silentDeny"
             ],
@@ -5506,6 +5513,7 @@
             "description": "What happens to a connection no rule covers.",
             "enum": [
               "alert",
+              "alertOnRisk",
               "silentAllow",
               "silentDeny"
             ],
@@ -6456,6 +6464,7 @@
             "description": "What happens to a connection no rule covers.",
             "enum": [
               "alert",
+              "alertOnRisk",
               "silentAllow",
               "silentDeny"
             ],
@@ -7037,13 +7046,14 @@
         "openWorldHint": false,
         "readOnlyHint": false
       },
-      "description": "Set the firewall's mode, which decides every connection no rule covers, and outside alert every one an ask rule covers: silentDeny denies it, alert asks a person, silentAllow allows it. A move toward silentDeny (silentAllow to alert or silentDeny, alert to silentDeny) can only take traffic away, so it is applied at once. Any other move is filed as a proposal that a person must approve in Tiny Bouncer, and the result has status proposed and the proposal's id. That is a success, not an error: tell the user to review the proposal, and do not retry or try another way to get the change made. rationale is shown to that person as your own words. With dryRun true nothing changes and the result says which of the two would happen. Setting the mode the firewall is in already is refused with invalidRequest. Calls the Control API's setMode.",
+      "description": "Set the firewall's mode, which decides every connection no rule covers, and outside alert every one an ask rule covers: silentDeny denies it, alert asks a person, alertOnRisk asks a person only when the program is risky (unsigned, ad-hoc or not vouched for) and allows it otherwise, silentAllow allows it. A move toward silentDeny (silentAllow to alertOnRisk, alert or silentDeny, alertOnRisk to alert or silentDeny, alert to silentDeny) can only take traffic away, so it is applied at once. Any other move is filed as a proposal that a person must approve in Tiny Bouncer, and the result has status proposed and the proposal's id. That is a success, not an error: tell the user to review the proposal, and do not retry or try another way to get the change made. rationale is shown to that person as your own words. With dryRun true nothing changes and the result says which of the two would happen. Setting the mode the firewall is in already is refused with invalidRequest. Calls the Control API's setMode.",
       "inputSchema": {
         "$defs": {
           "OperationMode": {
             "description": "What happens to a connection no rule covers.",
             "enum": [
               "alert",
+              "alertOnRisk",
               "silentAllow",
               "silentDeny"
             ],
@@ -7059,7 +7069,7 @@
           },
           "mode": {
             "$ref": "#/$defs/OperationMode",
-            "description": "The mode to set: silentDeny, alert or silentAllow. get_status shows the current one."
+            "description": "The mode to set: silentDeny, alert, alertOnRisk or silentAllow. get_status shows the current one."
           },
           "rationale": {
             "description": "Why you ask for the change, in your own words, at most 500 characters. A person deciding on a proposal reads it.",
@@ -7147,6 +7157,7 @@
             "description": "What happens to a connection no rule covers.",
             "enum": [
               "alert",
+              "alertOnRisk",
               "silentAllow",
               "silentDeny"
             ],
@@ -7856,6 +7867,7 @@
             "description": "What happens to a connection no rule covers.",
             "enum": [
               "alert",
+              "alertOnRisk",
               "silentAllow",
               "silentDeny"
             ],
@@ -8556,6 +8568,7 @@
             "description": "What happens to a connection no rule covers.",
             "enum": [
               "alert",
+              "alertOnRisk",
               "silentAllow",
               "silentDeny"
             ],

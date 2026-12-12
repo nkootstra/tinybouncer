@@ -91,7 +91,7 @@ public enum ControlRequest: Hashable, Sendable {
   case listAudit(AuditQuery)
   /// Sets what happens to a connection no rule covers, or files the change as a proposal when it
   /// would let more through, as `addRule` does: `silentDeny` lets least through, then `alert`,
-  /// then `silentAllow`. Setting the mode the firewall has already is `invalidRequest`.
+  /// then `alertOnRisk`, then `silentAllow`. Setting the mode the firewall has already is `invalidRequest`.
   /// `rationale` and `dryRun` may be left out, as in `addRule`.
   case setMode(OperationMode, rationale: String = "", dryRun: Bool = false)
   /// Stops filtering for `minutes`, from 1 to `PolicyChange.maximumPauseMinutes`, after which it

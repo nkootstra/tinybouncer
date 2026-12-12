@@ -42,7 +42,10 @@ public struct FlowFacts: Hashable, Sendable {
   /// `system` for the system's accounts, root included, and `me` for anyone else: with no console
   /// user to compare with, every person on the Mac counts as `me`. Without a user id it is
   /// `otherUser`, which only rules for `anyone` match.
-  public func connection(by process: ProcessIdentity) -> ConnectionAttempt? {
+  ///
+  /// `risky` says the program is one nobody vouches for (`ProgramRisk`); only `alertOnRisk`
+  /// reads it.
+  public func connection(by process: ProcessIdentity, risky: Bool = false) -> ConnectionAttempt? {
     let direction: Direction
     switch self.direction {
     case .outbound: direction = .outgoing
@@ -64,7 +67,7 @@ public struct FlowFacts: Hashable, Sendable {
     return ConnectionAttempt(
       process: process, owner: owner, remoteHostname: hostname,
       remoteAddress: remoteHost.flatMap(Self.address), port: port, protocol: networkProtocol,
-      direction: direction)
+      direction: direction, isRisky: risky)
   }
 
   /// The address in `text`, without the zone an IPv6 link-local address may carry; nil for a name.

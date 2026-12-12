@@ -159,7 +159,7 @@ public struct ControlClient: Sendable {
   }
 
   /// Sets the mode, or files the change as a proposal for a person when it would let more traffic
-  /// through, as `addRule` does: a move toward `silentDeny` (silentDeny < alert < silentAllow) is
+  /// through, as `addRule` does: a move toward `silentDeny` (silentDeny < alert < alertOnRisk < silentAllow) is
   /// applied at once. An `applied` outcome carries the mode now.
   ///
   /// Throws `ControlError.invalidRequest` when the firewall is in `mode` already, and

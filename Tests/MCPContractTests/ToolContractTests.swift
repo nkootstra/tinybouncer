@@ -92,6 +92,7 @@ let validCalls: [(tool: String, arguments: [String: Value], call: ControlCall)] 
     .updateRule
   ),
   ("set_mode", ["mode": "silentDeny"], .setMode),
+  ("set_mode", ["mode": "alertOnRisk"], .setMode),
   ("set_mode", ["mode": "silentAllow", "rationale": "Fewer prompts", "dryRun": true], .setMode),
   ("pause_filter", ["minutes": 30], .pauseFilter),
   ("pause_filter", ["minutes": 1440, "rationale": "Update", "dryRun": true], .pauseFilter),

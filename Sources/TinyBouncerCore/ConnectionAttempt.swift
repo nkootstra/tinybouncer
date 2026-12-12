@@ -15,6 +15,15 @@ public struct ConnectionAttempt: Hashable, Sendable, Codable {
   public var port: UInt16?
   public var `protocol`: NetworkProtocol
   public var direction: Direction
+  /// Whether the program behind the connection is one nobody vouches for: unsigned, ad-hoc,
+  /// signed without an Apple, Developer ID or App Store anchor, or its signature does not hold.
+  /// Only `alertOnRisk` reads it. The extension sets it from the code identity lookup; a rule
+  /// never matches on it, and it is not part of what is encoded.
+  public var isRisky: Bool = false
+
+  private enum CodingKeys: String, CodingKey, CaseIterable {
+    case process, via, owner, remoteHostname, remoteAddress, port, `protocol`, direction
+  }
 
   public init(
     process: ProcessIdentity,
@@ -24,7 +33,8 @@ public struct ConnectionAttempt: Hashable, Sendable, Codable {
     remoteAddress: InternetAddress? = nil,
     port: UInt16?,
     protocol: NetworkProtocol,
-    direction: Direction
+    direction: Direction,
+    isRisky: Bool = false
   ) {
     self.process = process
     self.via = via
@@ -34,6 +44,7 @@ public struct ConnectionAttempt: Hashable, Sendable, Codable {
     self.port = port
     self.protocol = `protocol`
     self.direction = direction
+    self.isRisky = isRisky
   }
 }
 

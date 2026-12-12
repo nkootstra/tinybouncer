@@ -17,13 +17,19 @@ struct ModeMove: Sendable, CustomTestStringConvertible {
 }
 
 /// Every move between two modes. Only a move toward silentDeny, along silentDeny < alert <
-/// silentAllow, is tightening.
+/// alertOnRisk < silentAllow, is tightening.
 let modeMoves: [ModeMove] = [
   ModeMove(from: .alert, to: .silentDeny, effect: .tightening),
+  ModeMove(from: .alertOnRisk, to: .silentDeny, effect: .tightening),
+  ModeMove(from: .alertOnRisk, to: .alert, effect: .tightening),
+  ModeMove(from: .silentAllow, to: .alertOnRisk, effect: .tightening),
   ModeMove(from: .silentAllow, to: .alert, effect: .tightening),
   ModeMove(from: .silentAllow, to: .silentDeny, effect: .tightening),
   ModeMove(from: .silentDeny, to: .alert, effect: .widening),
+  ModeMove(from: .silentDeny, to: .alertOnRisk, effect: .widening),
+  ModeMove(from: .alert, to: .alertOnRisk, effect: .widening),
   ModeMove(from: .alert, to: .silentAllow, effect: .widening),
+  ModeMove(from: .alertOnRisk, to: .silentAllow, effect: .widening),
   ModeMove(from: .silentDeny, to: .silentAllow, effect: .widening),
 ]
 

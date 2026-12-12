@@ -64,11 +64,12 @@ public enum PersonChange: Hashable, Sendable {
 /// The modes as the app's control shows them, in plain words, and what each does.
 public enum ModeWords {
   /// The modes the service has, in the control's order.
-  public static let all: [OperationMode] = [.alert, .silentAllow, .silentDeny]
+  public static let all: [OperationMode] = [.alertOnRisk, .alert, .silentAllow, .silentDeny]
 
   /// The segment's title.
   public static func title(_ mode: OperationMode) -> String {
     switch mode {
+    case .alertOnRisk: "Quiet"
     case .alert: "Alert"
     case .silentAllow: "Allow unknown"
     case .silentDeny: "Deny unknown"
@@ -81,7 +82,10 @@ public enum ModeWords {
   public static func line(_ mode: OperationMode) -> String {
     let does =
       switch mode {
-      case .alert: "Meant to ask you about a connection no rule covers."
+      case .alertOnRisk:
+        "Quiet: apps you can trust connect without asking; Tiny Bouncer asks only about "
+          + "unsigned or untrusted code. Everything is listed in Activity."
+      case .alert: "Ask about every new connection."
       case .silentAllow: "Meant to allow a connection no rule covers."
       case .silentDeny: "Meant to deny a connection no rule covers."
       }
