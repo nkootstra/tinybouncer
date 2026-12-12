@@ -592,7 +592,12 @@ The app asks for permission the first time it has a proposal to announce, not at
 already waiting when the app starts are shown, not announced. Local notifications need no
 entitlement, so the sandboxed app needs none added.
 
-**Approve…** reads the proposal again, as `tinybouncer proposals approve` does, and refuses one that
+**Approve…** first opens a sheet that states what approving would allow: a short checklist, a green
+check or an orange caution per line (one host or many, one port or any, TCP or UDP, when it ends,
+which program, and whether the extension verified who asked), then one sentence such as
+"ABCDE12345/com.example.app may reach api.example.org:443 for 1 hour". The lines come from the
+proposal's own rule and are escaped like the rest; the sheet's **Approve…** or **Cancel** follows.
+Approving reads the proposal again, as `tinybouncer proposals approve` does, and refuses one that
 no longer waits or holds a change this release cannot read. Then macOS asks for Touch ID or the
 account password, with a reason in the app's own words that counts the changes and names their
 kinds, such as "“Tiny Bouncer” is trying to approve a proposal with 2 changes: add a rule and turn
