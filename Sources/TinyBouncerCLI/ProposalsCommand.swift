@@ -117,6 +117,9 @@ enum ModeText {
       switch mode {
       case .alert:
         "a connection no rule covers, or that an ask rule covers, is meant to be asked about"
+      case .alertOnRisk:
+        "a connection no rule covers, or that an ask rule covers, is meant to be asked about only "
+          + "when its program is risky (unsigned, ad-hoc or not vouched for), and allowed otherwise"
       case .silentAllow:
         "a connection no rule covers, or that an ask rule covers, is meant to be allowed"
       case .silentDeny:

@@ -168,15 +168,18 @@ extension ToolDefinition {
     name: "set_mode", call: .setMode,
     description: """
       Set the firewall's mode, which decides every connection no rule covers, and outside alert \
-      every one an ask rule covers: silentDeny denies it, alert asks a person, silentAllow allows \
-      it. A move toward silentDeny (silentAllow to alert or silentDeny, alert to silentDeny) can \
+      every one an ask rule covers: silentDeny denies it, alert asks a person, alertOnRisk asks a \
+      person only when the program is risky (unsigned, ad-hoc or not vouched for) and allows it \
+      otherwise, silentAllow allows it. A move toward silentDeny (silentAllow to alertOnRisk, \
+      alert or silentDeny, alertOnRisk to alert or silentDeny, alert to silentDeny) can \
       only take traffic away, so it is applied at once. Any other move \(writeGate) Setting the \
       mode the firewall is in already is refused with invalidRequest. Calls the Control API's \
       setMode.
       """,
     annotations: .write(destructive: true),
     parameters: writeParameters.merging([
-      "mode": "The mode to set: silentDeny, alert or silentAllow. get_status shows the current one."
+      "mode":
+        "The mode to set: silentDeny, alert, alertOnRisk or silentAllow. get_status shows the current one."
     ]) { $1 }
   ) { arguments, client throws(ControlError) in
     guard case .setMode(let mode, let rationale, let dryRun) = try arguments.request(.setMode)

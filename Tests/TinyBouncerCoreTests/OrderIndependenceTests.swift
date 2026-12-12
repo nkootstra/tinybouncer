@@ -88,6 +88,7 @@ private func referenceEvaluation(
   let modeVerdict: Evaluation.Verdict =
     switch mode {
     case .alert: .ask
+    case .alertOnRisk: attempt.isRisky ? .ask : .allow
     case .silentAllow: .allow
     case .silentDeny: .deny
     }

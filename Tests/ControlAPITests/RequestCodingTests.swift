@@ -189,6 +189,14 @@ func updateRuleRefusesWhatACallerMayNotSay(rest: String) {
     try JSONDecoder().decode(
       ControlRequest.self, from: Data(#"{"call":"setMode","mode":"alert"}"#.utf8))
       == .setMode(.alert, rationale: "", dryRun: false))
+  // The mode Quiet shows as is spelled `alertOnRisk` on the wire.
+  #expect(
+    try spelling(.setMode(.alertOnRisk, rationale: "Fewer prompts"))
+      == #"{"call":"setMode","dryRun":false,"mode":"alertOnRisk","rationale":"Fewer prompts"}"#)
+  #expect(
+    try JSONDecoder().decode(
+      ControlRequest.self, from: Data(#"{"call":"setMode","mode":"alertOnRisk"}"#.utf8))
+      == .setMode(.alertOnRisk, rationale: "", dryRun: false))
   let encoder = JSONEncoder()
   encoder.outputFormatting = [.sortedKeys]
   let change = PolicyChange.setMode(.silentAllow)

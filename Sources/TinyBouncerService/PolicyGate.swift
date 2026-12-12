@@ -32,9 +32,9 @@ package func effect(of change: PolicyChange, on state: PolicyState) -> ChangeEff
     return updateTightens(from: rule, to: set.applied(to: rule)) ? .tightening : .widening
   case .setMode(let mode):
     // The mode decides every connection no rule covers, and every one an ask rule covers outside
-    // alert: deny in silentDeny, ask in alert, allow in silentAllow. A move toward silentDeny
-    // lowers those verdicts and touches no other; any other move, the same mode included, is not
-    // shown to tighten.
+    // alert: deny in silentDeny, ask in alert, ask for a risky program and allow for any other in
+    // alertOnRisk, allow in silentAllow. A move toward silentDeny lowers those verdicts and
+    // touches no other; any other move, the same mode included, is not shown to tighten.
     return mode.openness < state.mode.openness ? .tightening : .widening
   case .pauseFilter:
     // While paused, every connection is allowed. A new end for a pause that is on may come
@@ -60,13 +60,15 @@ package func effect(of change: PolicyChange, on state: PolicyState) -> ChangeEff
 }
 
 extension OperationMode {
-  /// How much a connection the mode decides gets through: silentDeny < alert < silentAllow, as
-  /// deny < ask < allow.
+  /// How much a connection the mode decides gets through: silentDeny < alert < alertOnRisk <
+  /// silentAllow. alertOnRisk asks about some programs and allows the rest, so it lets more
+  /// through than alert, which asks about every one, and less than silentAllow, which asks none.
   fileprivate var openness: Int {
     switch self {
     case .silentDeny: 0
     case .alert: 1
-    case .silentAllow: 2
+    case .alertOnRisk: 2
+    case .silentAllow: 3
     }
   }
 }

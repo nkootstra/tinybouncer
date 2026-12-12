@@ -1244,6 +1244,7 @@
       "description": "What happens to a connection no rule covers.",
       "enum": [
         "alert",
+        "alertOnRisk",
         "silentAllow",
         "silentDeny"
       ],

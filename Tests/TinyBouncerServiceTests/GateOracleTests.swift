@@ -37,6 +37,8 @@ private let remotes: [RemoteMatch] = [
 ]
 private let portSets: [PortMatch] = [.any, .only([PortRange(443)]), .only([PortRange(80)])]
 
+/// Each connection twice, from a trusted program and from a risky one, which only `alertOnRisk`
+/// tells apart.
 private let connections: [ConnectionAttempt] = [
   ("api.example.com", "192.0.2.7", UInt16(443), NetworkProtocol.tcp, Direction.outgoing, nil),
   ("api.example.com", "192.0.2.7", 443, .tcp, .outgoing, helper),
@@ -47,6 +49,10 @@ private let connections: [ConnectionAttempt] = [
     process: ProcessIdentity(codeID: browserCodeID, path: "/Applications/Example Browser.app"),
     via: via, owner: .me, remoteHostname: host, remoteAddress: InternetAddress(ip), port: port,
     protocol: networkProtocol, direction: direction)
+}.flatMap { trusted in
+  var risky = trusted
+  risky.isRisky = true
+  return [trusted, risky]
 }
 
 private let start = Date(timeIntervalSince1970: 1_790_000_000)
@@ -378,17 +384,19 @@ private func randomSettingTrial(
 }
 
 /// The cases `effect` calls tightening among changes that act on no rule: each move toward
-/// silentDeny, along silentDeny < alert < silentAllow, and a resume, which ends a pause that
-/// allowed everything.
+/// silentDeny, along silentDeny < alert < alertOnRisk < silentAllow, and a resume, which ends a
+/// pause that allowed everything.
 private let tighteningSettingCases = [
-  "mode alert to silentDeny", "mode silentAllow to alert", "mode silentAllow to silentDeny",
+  "mode alert to silentDeny", "mode alertOnRisk to silentDeny", "mode alertOnRisk to alert",
+  "mode silentAllow to alertOnRisk", "mode silentAllow to alert", "mode silentAllow to silentDeny",
   "resume",
 ]
 
 /// The cases called widening that the oracle sees let some connection through more: a pause
 /// always, even one that ends a pause sooner, since a later one is the same change.
 private let wideningSettingCases = [
-  "mode silentDeny to alert", "mode alert to silentAllow", "mode silentDeny to silentAllow",
+  "mode silentDeny to alert", "mode silentDeny to alertOnRisk", "mode alert to alertOnRisk",
+  "mode alert to silentAllow", "mode alertOnRisk to silentAllow", "mode silentDeny to silentAllow",
   "pause from running", "pause from paused",
 ]
 

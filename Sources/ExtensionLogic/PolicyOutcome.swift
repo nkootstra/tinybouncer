@@ -91,12 +91,14 @@ public struct PolicyOutcome: Hashable, Sendable, Codable {
   /// What `policy` decides for a flow with `facts` opened by `process`. With no `process`, as when
   /// the lookup failed or came too late, the flow is an unidentified program: the rules that name
   /// no process apply to it, such as a deny for a host, and the rules that name one do not match.
+  /// `risky` is what `ProgramRisk` said of the lookup, false when there was none.
   public static func decide(
-    _ facts: FlowFacts, by process: ProcessIdentity?, policy: FlowPolicy?, stage: EnforcementStage,
-    at now: Date
+    _ facts: FlowFacts, by process: ProcessIdentity?, risky: Bool = false, policy: FlowPolicy?,
+    stage: EnforcementStage, at now: Date
   ) -> PolicyOutcome {
     decide(
-      facts.connection(by: process ?? .unidentified), policy: policy, stage: stage, at: now)
+      facts.connection(by: process ?? .unidentified, risky: risky), policy: policy, stage: stage,
+      at: now)
   }
 
   /// What a flow gets when it was not looked up at all, because the lookup queue or the held flows

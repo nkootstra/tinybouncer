@@ -117,7 +117,9 @@ A client reads an answer from a newer service as far as it can.
   `beforeMode`, `afterMode`, `beforeAgentAccess`, `afterAgentAccess`,
   `beforeAgentNarrowAllow`, `afterAgentNarrowAllow` and `reason`, an identity's `kind`, and
   an explanation's `verdict`, `decidedBy`, `mode`, `storeIssue`, `lostOn` and `inactiveBecause`;
-  it does not change their type. An explanation whose known `decidedBy` is `rule` without a `rule`
+  it does not change their type. `alertOnRisk` is such an addition to `mode`: it is not a new API
+  version. An older client shows it as unknown and keeps it; an older service refuses `setMode`
+  naming it as `invalidRequest`, since requests are strict, and cannot read a store that saved it. An explanation whose known `decidedBy` is `rule` without a `rule`
   cannot be read. An unknown
   value there must be a string. A status whose `mode` or `extensionHealth` is a number, object,
   array, boolean or null cannot be read, and the call fails with `undecodableAnswer`; a

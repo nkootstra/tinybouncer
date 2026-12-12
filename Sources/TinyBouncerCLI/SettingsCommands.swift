@@ -23,12 +23,14 @@ struct SetModeCommand: ClientCommand {
     abstract: "Set the mode, or propose it when it would let more traffic through.",
     discussion: """
       Calls setMode. The modes, from least to most open: silentDeny denies what no rule covers, \
-      alert asks a person, silentAllow allows it; outside alert, an ask rule follows the mode \
-      too. A move toward silentDeny is made at once; any other move is filed as a proposal for a \
+      alert asks a person, alertOnRisk asks a person only about a risky program (unsigned, \
+      ad-hoc or not vouched for) and allows any other, silentAllow allows it; in silentDeny \
+      and silentAllow an ask rule follows the mode too, and in alertOnRisk it asks only about a \
+      risky program. A move toward silentDeny is made at once; any other move is filed as a proposal for a \
       person to approve, with exit code 4. Setting the mode the firewall is in is refused.
       """)
 
-  @Argument(help: "silentDeny, alert or silentAllow.")
+  @Argument(help: "silentDeny, alert, alertOnRisk or silentAllow.")
   var mode: OperationMode
 
   @OptionGroup var change: ChangeOptions

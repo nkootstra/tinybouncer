@@ -205,6 +205,7 @@ func anAppliedAnswerWithoutWhatItSetIsRefused(arguments: [String]) async {
     ["mode", "set", "silentDeny", "--why", "Lock down", "--dry-run"],
     .setMode(.silentDeny, rationale: "Lock down", dryRun: true)
   ),
+  (["mode", "set", "alertOnRisk"], .setMode(.alertOnRisk)),
   (["filter", "pause", "--minutes", "30"], .pauseFilter(minutes: 30)),
   (
     ["filter", "pause", "--minutes", "1441", "--why", "Update", "--dry-run"],
@@ -255,6 +256,7 @@ func settingUsageErrors(arguments: [String]) async throws {
 @Test(arguments: [
   ([String](["mode", "set", "silentDeny"]), Int32(0), "The mode is silentDeny now"),
   (["mode", "set", "silentAllow"], 4, "Proposed:"),
+  (["mode", "set", "alertOnRisk"], 4, "Proposed:"),
   (["mode", "set", "alert"], 1, "the mode is alert already"),
   (["filter", "pause", "--minutes", "30"], 4, "Proposed:"),
   (["filter", "pause", "--minutes", "30", "--dry-run"], 0, "Would propose (widening)"),

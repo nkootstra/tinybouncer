@@ -174,6 +174,8 @@ public enum ProposalWords {
   /// What the mode is meant to do, in the app's words. Not what this build does: see `modeNote`.
   public static func mode(_ mode: OperationMode) -> String {
     switch mode {
+    case .alertOnRisk:
+      "Quiet: asks you about a connection no rule covers, or an ask rule covers, only when the program is unsigned or untrusted"
     case .alert: "Alert: asks you about a connection no rule covers, or an ask rule covers"
     case .silentAllow: "Allow unknown: allows a connection no rule covers, or an ask rule covers"
     case .silentDeny: "Deny unknown: denies a connection no rule covers, or an ask rule covers"

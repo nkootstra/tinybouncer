@@ -136,5 +136,6 @@ func anythingButTighteningIsNotSentUnasked(effect: ChangeEffect?, asked: Int) as
   #expect(
     PersonChange.setMode(.silentAllow).reason
       == "change the mode to allow unknown, which may let more traffic through")
-  #expect(ModeWords.all.map(ModeWords.title) == ["Alert", "Allow unknown", "Deny unknown"])
+  #expect(
+    ModeWords.all.map(ModeWords.title) == ["Quiet", "Alert", "Allow unknown", "Deny unknown"])
 }

@@ -190,3 +190,61 @@ func aSnapshotSaysWhetherItFilters(filter: FilterState, expected: Bool) {
     #expect(snapshot.evaluate(unidentified, at: now).verdict == verdict)
   }
 }
+
+/// `alertOnRisk` asks only about a risky program, with no rule and for an ask rule alike; a rule
+/// that allows or denies decides as in any mode. The other modes ignore the risk.
+private struct RiskCase: Sendable, CustomTestStringConvertible {
+  let name: String
+  let rules: [Rule]
+  let mode: OperationMode
+  let risky: Bool
+  let verdict: Evaluation.Verdict
+  var testDescription: String { name }
+}
+
+@Test(arguments: [
+  RiskCase(name: "no rule, risky", rules: [], mode: .alertOnRisk, risky: true, verdict: .ask),
+  RiskCase(name: "no rule, trusted", rules: [], mode: .alertOnRisk, risky: false, verdict: .allow),
+  RiskCase(
+    name: "ask rule, risky", rules: [askAll], mode: .alertOnRisk, risky: true, verdict: .ask),
+  RiskCase(
+    name: "ask rule, trusted", rules: [askAll], mode: .alertOnRisk, risky: false, verdict: .allow),
+  RiskCase(
+    name: "deny rule, trusted", rules: [denyAll], mode: .alertOnRisk, risky: false,
+    verdict: .deny),
+  RiskCase(
+    name: "allow rule, risky", rules: [allowAll], mode: .alertOnRisk, risky: true,
+    verdict: .allow),
+  RiskCase(name: "alert ignores risk", rules: [], mode: .alert, risky: false, verdict: .ask),
+  RiskCase(
+    name: "silent allow ignores risk", rules: [], mode: .silentAllow, risky: true,
+    verdict: .allow),
+  RiskCase(
+    name: "silent deny ignores risk", rules: [askAll], mode: .silentDeny, risky: true,
+    verdict: .deny),
+])
+private func alertOnRiskAsksOnlyAboutRiskyPrograms(_ test: RiskCase) {
+  var attempt = browsing
+  attempt.isRisky = test.risky
+  let snapshot = PolicySnapshot(
+    rules: test.rules, activeProfile: nil, mode: test.mode, filter: .running, generation: 1)
+  let evaluation = snapshot.evaluate(attempt, at: now)
+  #expect(evaluation.verdict == test.verdict)
+  #expect(snapshot.explain(attempt, at: now).evaluation == evaluation)
+}
+
+@Test(arguments: [(OperationMode.alertOnRisk, true), (.alert, false), (.silentAllow, false)])
+func onlyAlertOnRiskReadsProgramRisk(mode: OperationMode, expected: Bool) {
+  let snapshot = PolicySnapshot(
+    rules: [], activeProfile: nil, mode: mode, filter: .running, generation: 0)
+  #expect(snapshot.readsProgramRisk == expected)
+}
+
+/// Risk is a fact about the program, not part of what is encoded or matched on.
+@Test func riskIsNotEncoded() throws {
+  var attempt = browsing
+  attempt.isRisky = true
+  let json = try JSONEncoder().encode(attempt)
+  #expect(!String(decoding: json, as: UTF8.self).contains("isRisky"))
+  #expect(try JSONDecoder().decode(ConnectionAttempt.self, from: json).isRisky == false)
+}
