@@ -1,6 +1,6 @@
 import Foundation
 
-/// The waiting proposals at a glance, for the section above the window's tabs: how many wait, and
+/// The waiting proposals at a glance, for the section above the window's detail column: how many wait, and
 /// the newest in short.
 public struct ProposalGlance: Hashable, Sendable {
   /// How many proposals wait; 0 also when they were not read.
@@ -30,11 +30,6 @@ public struct ProposalGlance: Hashable, Sendable {
   public var badge: String? {
     count == 0 ? nil : String(count)
   }
-
-  /// The Proposals tab's label, with the number waiting when any does.
-  public var tabTitle: String {
-    count == 0 ? "Proposals" : "Proposals (\(count))"
-  }
 }
 
 /// One waiting proposal in short: what it would change and who asked, as the extension verified
@@ -42,7 +37,7 @@ public struct ProposalGlance: Hashable, Sendable {
 ///
 /// A proposal of one change can be approved from the short form, since it shows every field that
 /// change acts on, whole, as the full card does. One of several changes, or one that cannot be
-/// approved, shows only its summary and is decided from the Proposals tab.
+/// approved, shows only its summary and is decided from Requests.
 public struct ProposalBrief: Identifiable, Hashable, Sendable {
   public let id: UUID
   /// The changes in the app's words, such as "1 change: add a rule".
@@ -82,14 +77,9 @@ public struct ProposalBrief: Identifiable, Hashable, Sendable {
   }
 }
 
-/// The tab the window shows.
-public enum WindowTab: Hashable, Sendable, CaseIterable {
-  case setup, status, proposals, rules, recentFlows
-}
-
-/// Which tab the window opens on: Proposals when, after it opened, the proposals were read and
+/// Which row the window opens on: Requests when, after it opened, the proposals were read and
 /// setup is known, and then any wait and setup is complete; otherwise it stays where it is.
-/// Decided once per opening, so a later read never moves a person off the tab they chose; not
+/// Decided once per opening, so a later read never moves a person off the row they chose; not
 /// decided while the proposals were not read or setup is still being looked up, since at launch
 /// the extension often answers before the system says whether the filter is on.
 public struct WindowOpening: Hashable, Sendable {
@@ -98,11 +88,11 @@ public struct WindowOpening: Hashable, Sendable {
   public init() {}
 
   /// The proposals were read, or setup changed; `waiting` is nil when the proposals were not
-  /// read. Returns the tab to switch to, at most once.
-  public mutating func read(waiting: Int?, setup: SetupProgress) -> WindowTab? {
+  /// read. Returns the row to switch to, at most once.
+  public mutating func read(waiting: Int?, setup: SetupProgress) -> SidebarItem? {
     guard !decided, let waiting, setup.isKnown else { return nil }
     decided = true
-    return waiting > 0 && setup.isComplete ? .proposals : nil
+    return waiting > 0 && setup.isComplete ? .requests : nil
   }
 
   /// The window opened again: the next read decides again.

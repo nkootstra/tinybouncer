@@ -2,9 +2,10 @@ import AppKit
 import AppLogic
 import SwiftUI
 
-/// The app's one window: one slim header line (name, filter state, connection) at the top, the
-/// waiting proposals under it while any wait, then Setup (the state in a sentence, whether this
-/// development build enforces rules, the steps, one primary action and the messages), Status, Proposals, Rules and Recent flows in their own tabs.
+/// The app's one window: a source-list sidebar (Overview, Activity, Rules, Requests, and Setup
+/// while setup is not complete) and, beside it, the waiting proposals while any wait above the
+/// page the row names. The filter's state, the connection and the quieter actions are in the
+/// toolbar.
 struct ContentView: View {
   let controller: FilterController
   let flows: RecentFlowsModel
@@ -14,32 +15,57 @@ struct ContentView: View {
   @Environment(\.openWindow) private var openWindow
 
   var body: some View {
-    VStack(spacing: 0) {
-      HeaderView(controller: controller, policy: policy) { confirmsUninstall = true }
-        .padding([.horizontal, .top], 20)
-        .padding(.bottom, 12)
-      WaitingProposalsSection(policy: policy, router: router)
-        .padding([.horizontal, .bottom], 20)
-      TabView(selection: $router.tab) {
-        SetupView(controller: controller, policy: policy, flows: flows)
-          .tabItem { Label("Setup", systemImage: "checklist") }
-          .tag(WindowTab.setup)
-        StatusView(policy: policy)
-          .tabItem { Label("Status", systemImage: "gauge.with.dots.needle.33percent") }
-          .tag(WindowTab.status)
-        ProposalsView(policy: policy, router: router)
-          .tabItem { Label(ProposalGlance(policy.board).tabTitle, systemImage: "tray.full") }
-          .tag(WindowTab.proposals)
-        RulesView(policy: policy)
-          .tabItem { Label("Rules", systemImage: "list.bullet") }
-          .tag(WindowTab.rules)
-        RecentFlowsView(flows: flows)
-          .tabItem { Label("Recent Flows", systemImage: "list.bullet.rectangle") }
-          .tag(WindowTab.recentFlows)
+    let setup = controller.progress
+    let glance = ProposalGlance(policy.board)
+    let selection = Binding<SidebarItem?>(
+      get: { router.item.shown(setup: setup) },
+      set: { if let item = $0 { router.item = item } })
+    NavigationSplitView {
+      List(SidebarItem.rows(setup: setup), id: \.self, selection: selection) { item in
+        Label(item.title, systemImage: item.symbol)
+          .badge(item.badge(glance) ?? 0)
       }
-      .padding([.horizontal, .bottom], 20)
+      .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
+    } detail: {
+      VStack(spacing: 0) {
+        if policy.status.map(StatusSummary.init)?.isDegraded == true {
+          Label(
+            "The extension could not read its saved policy and refuses every change; see Overview.",
+            systemImage: "exclamationmark.triangle.fill"
+          )
+          .symbolRenderingMode(.multicolor)
+          .font(.callout)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding([.horizontal, .top], 20)
+          .padding(.bottom, 12)
+        }
+        WaitingProposalsSection(policy: policy, router: router)
+          .padding([.horizontal, .top], 20)
+          .padding(.bottom, 12)
+        page(router.item.shown(setup: setup))
+          .padding([.horizontal, .bottom], 20)
+      }
+      .navigationTitle(router.item.shown(setup: setup).title)
     }
-    .frame(minWidth: 680, minHeight: 560)
+    .toolbar {
+      ToolbarItemGroup(placement: .primaryAction) {
+        HeaderPillView(text: HeaderPill(setup).text)
+        ConnectionPill(state: policy.connection, words: policy.connectionWords)
+        Menu {
+          Button("Install Filter") { controller.install() }
+            .disabled(!controller.location.canActivate)
+          Button("Remove Filter") { controller.removeFilter() }
+          Divider()
+          Button("Uninstall Tiny Bouncer…") { confirmsUninstall = true }
+            .disabled(controller.uninstalling.isRunning)
+        } label: {
+          Label("Actions", systemImage: "ellipsis.circle")
+        }
+        .menuIndicator(.hidden)
+        .help("Install, remove or uninstall")
+      }
+    }
+    .frame(minWidth: 780, minHeight: 560)
     .onAppear {
       router.windowOpened()
       router.openWindow = { openWindow(id: "main") }
@@ -73,50 +99,15 @@ struct ContentView: View {
           + " extension. Afterwards you can move the app to the Trash.")
     }
   }
-}
 
-/// One slim line on every tab: the small icon and name, a pill with the filter's state and the
-/// connection, and the quieter actions in a menu. The sentences that explain them are on Setup
-/// and Status.
-private struct HeaderView: View {
-  let controller: FilterController
-  let policy: PolicyModel
-  let uninstall: () -> Void
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(alignment: .center, spacing: 10) {
-        Image(nsImage: NSApplication.shared.applicationIconImage)
-          .resizable()
-          .frame(width: 24, height: 24)
-          .accessibilityHidden(true)
-        Text("Tiny Bouncer")
-          .font(.headline)
-        HeaderPillView(text: HeaderPill(controller.progress).text)
-        ConnectionPill(state: policy.connection, words: policy.connectionWords)
-        Spacer(minLength: 12)
-        Menu {
-          Button("Install Filter") { controller.install() }
-            .disabled(!controller.location.canActivate)
-          Button("Remove Filter") { controller.removeFilter() }
-          Divider()
-          Button("Uninstall Tiny Bouncer…", action: uninstall)
-            .disabled(controller.uninstalling.isRunning)
-        } label: {
-          Label("Actions", systemImage: "ellipsis.circle")
-        }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help("Install, remove or uninstall")
-      }
-      if policy.status.map(StatusSummary.init)?.isDegraded == true {
-        Label(
-          "The extension could not read its saved policy and refuses every change; see Status.",
-          systemImage: "exclamationmark.triangle.fill"
-        )
-        .symbolRenderingMode(.multicolor)
-        .font(.callout)
-      }
+  @ViewBuilder
+  private func page(_ item: SidebarItem) -> some View {
+    switch item {
+    case .setup: SetupView(controller: controller, policy: policy, flows: flows)
+    case .overview: StatusView(policy: policy)
+    case .activity: RecentFlowsView(flows: flows)
+    case .rules: RulesView(policy: policy)
+    case .requests: ProposalsView(policy: policy, router: router)
     }
   }
 }

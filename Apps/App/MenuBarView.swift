@@ -153,7 +153,7 @@ struct MenuBarPopover: View {
       VStack(alignment: .leading, spacing: 10) {
         ForEach(glance.all) { brief in
           ProposalBriefView(brief: brief, policy: policy, approveOpensWindow: true) {
-            router.present(.proposals, focus: brief.id)
+            router.present(.requests, focus: brief.id)
           }
           .padding(10)
           .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))

@@ -2,7 +2,7 @@ import AppLogic
 import SwiftUI
 
 /// The changes waiting for a person, newest first, each with everything needed to decide it, and
-/// the latest resolved ones below. Read when the tab opens, on Refresh, and while the app runs
+/// the latest resolved ones below. Read when the page opens, on Refresh, and while the app runs
 /// at the waits `PollingSchedule` gives (`PolicyModel.startWatching`).
 ///
 /// Text a caller chose is shown only as `DetailField` values and the reason, escaped in AppLogic,
