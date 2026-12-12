@@ -122,6 +122,8 @@ final class FlowMonitor: Sendable {
     let cached = token.flatMap { resolver.cached($0) }
     if let token, let cached {
       record.identity = FlowIdentity(cached)
+      record.executablePath = FlowRecord.cut(
+        Self.executablePath(cached, token: token), to: FlowRecord.pathLimit)
       // Unsigned code is named by its path; read only when a rule could name it.
       let path =
         ProcessIdentity.needsExecutablePath(cached) && policy?.needsProgram(at: record.time) == true
@@ -549,6 +551,7 @@ final class FlowMonitor: Sendable {
 
       next.record.identity = FlowIdentity(resolution)
       next.record.lookupMicroseconds = microseconds
+      let shownPath = Self.executablePath(resolution, token: next.token)
       let path =
         ProcessIdentity.needsExecutablePath(resolution)
         ? try? next.token.executablePath().get() : nil
@@ -561,7 +564,8 @@ final class FlowMonitor: Sendable {
       let record = next.record
       let firstOfItsKind = state.withLock { state in
         state.flows.complete(
-          next.sequence, identity: record.identity, lookupMicroseconds: microseconds)
+          next.sequence, identity: record.identity, lookupMicroseconds: microseconds,
+          executablePath: shownPath)
         guard let failure = Self.failureKey(record.identity),
           state.reportedFailures.count < FlowCounters.maximumFailureKeys,
           state.reportedFailures.insert(failure).inserted
@@ -577,6 +581,15 @@ final class FlowMonitor: Sendable {
         record, hostname: next.hostname, remote: next.remote, details: details,
         level: cached == nil ? .info : .debug)
     }
+  }
+
+  /// The executable's path for the Activity page, kept in memory only: the one the identity gave,
+  /// else the one read from the token, nil when neither is readable.
+  private static func executablePath(_ resolution: Resolution, token: AuditToken) -> String? {
+    if case .resolved(let identity, _) = resolution, let path = identity.executablePath {
+      return path
+    }
+    return try? token.executablePath().get()
   }
 
   /// The public part of a lookup's details and, when it gave no identity, the executable's path

@@ -95,7 +95,8 @@ final class FilterDataProvider: NEFilterDataProvider {
     let record = FlowRecord(
       time: Date(), direction: direction, socketProtocol: socketProtocol, remotePort: remotePort,
       hasHostname: hostname?.isEmpty == false, verdict: .allow, identity: .pending,
-      onBehalfOfApp: processToken != nil && processToken != appToken)
+      onBehalfOfApp: processToken != nil && processToken != appToken,
+      hostname: hostname, remoteAddress: remote)
     let facts = FlowFacts(
       direction: direction, socketProtocol: socketProtocol, remoteHostname: hostname,
       remoteHost: remote, remotePort: remotePort,
