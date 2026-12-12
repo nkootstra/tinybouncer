@@ -166,7 +166,7 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   no tests
 - The app as a Control API client, its one session and connection state (`ControlSession`,
   `ConnectionState`): `AppLogic` → `AppLogicTests` (in-process fakes only, never the system)
-- The app's Proposals tab: wording, escaping, verified versus claimed requester, rejecting
+- The app's Requests page: wording, escaping, verified versus claimed requester, rejecting
   (`ProposalCard`, `ProposalBoard`, `RuleWords`): `AppLogic` → `ProposalCardTests.swift`
 - What waits for the owner's Touch ID or password, its reason, approving only after it
   (`PersonAction`, `PresenceReason`, `ControlSession.approve`): `PersonCheck.swift` →
@@ -178,13 +178,15 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   switch for agents' narrow allows (`NarrowAllowState`, `ControlSession.setNarrowAllow`) →
   `NarrowAllowSwitchTests.swift`; finding the narrow allows agents made, telling the person and
   undoing one (`AgentAllowTracker`, `AgentAllowNotice`): `AgentAllows.swift` → `AgentAllowTests.swift`
-- The app's Status tab: filter, mode, a degraded service and a damaged audit log in plain words
-  (`StatusSummary`): `AppLogic` → `StatusSummaryTests.swift`; its read-only Rules tab
+- The app's Overview page: filter, mode, a degraded service and a damaged audit log in plain words
+  (`StatusSummary`): `AppLogic` → `StatusSummaryTests.swift`; its read-only Rules page
   (`RuleColumns`) → `RuleColumnsTests.swift`; the built-in rules under it with an On/Off switch,
   not counted as the person's own (`RuleList`, `BuiltInRow`, `PersonChange.switchBuiltIn`):
   `BuiltInRows.swift` → `BuiltInRowTests.swift`
+- The window's sidebar rows, Setup only while setup is incomplete, the Requests badge, where a link
+  lands (`SidebarItem`) → `SidebarItemTests.swift`
 - Waiting proposals in short, how long what they allow lasts (`TimeLimit`), the Dock badge, the
-  tab the window opens on (`ProposalGlance`, `WindowOpening`), reading while the app runs
+  row the window opens on (`ProposalGlance`, `WindowOpening`), reading while the app runs
   (`PollingSchedule`), the menu-bar item's state (`MenuBarStatus`), notifications of new ones
   (`ProposalArrivals`, `ProposalNotice`), the MCP entry it copies (`MCPConfig`), its counters
   (`FlowTally`): `AppLogic` → the `AppLogicTests` file named after each

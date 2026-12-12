@@ -76,7 +76,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `IdentityResolver` | Looks up that identity on macOS from a process's audit token with the Security framework; the development extension logs it for each new connection |
 | `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log the development extension serves the Control API from |
 | `ExtensionLogic` | What the development system extension decides for each new connection, the record of recent connections it keeps, and who it serves the Control API to with which role |
-| `AppLogic` | The development app's decisions: the setup steps and the next action, when it activates and saves by itself, the network check and the countdown that removes a new filter unless it is kept, uninstalling, where it runs from, which errors a later success clears, the rows of its flows table, and its connection to the Control API |
+| `AppLogic` | The development app's decisions: the window's sidebar rows, the setup steps and the next action, when it activates and saves by itself, the network check and the countdown that removes a new filter unless it is kept, uninstalling, where it runs from, which errors a later success clears, the rows of its flows table, and its connection to the Control API |
 
 The Xcode project in [`Apps/`](Apps) holds the development app (Tiny Bouncer, target `TinyBouncer`) and its system
 extension, thin shells over `AppLogic` and `ExtensionLogic`. It also builds `tinybouncer` and
@@ -204,8 +204,8 @@ nscurl https://example.com
 fails while the filter is on. In the first test install `curl https://example.com` failed too,
 while resolving the name. In shadow, the default stage, the filter drops only connections the system
 names as `example.com` or a subdomain and allows every connection whose hostname it is not told; a
-build with `TinyBouncerEnforcePolicy` on enforces deny rules instead. The Setup tab says which: it
-reads the stage from the recent flows, so click Refresh on Recent Flows first.
+build with `TinyBouncerEnforcePolicy` on enforces deny rules instead. Setup says which: it
+reads the stage from the recent flows, so click Refresh on Activity first.
 
 ### Watch the log
 
@@ -285,7 +285,7 @@ connection opened by address is matched by its address only. A shadow line looks
 verdict=allow proto=tcp dir=out port=443 hostname=yes code=apple/com.apple.Safari anchor=platform lookup=cached policy=deny rule=6F0C6E2A-0B1D-4B8E-9C11-000000000042 reason=denyRule stage=shadow host=<private> remote=<private>
 ```
 
-The app shows the same, without the lookup's steps and executable, in its **Recent Flows** tab:
+The app shows the same, without the lookup's steps and executable, in its **Activity** page:
 click **Refresh** for the counters (connections seen, dropped and without a hostname; lookups with
 their average and longest time; connections a deny rule would drop while shadowing and did drop
 while enforcing, those held for their program and those let go when it was not known in time, when
@@ -293,7 +293,7 @@ too many waited (`overflow`) or when the filter stopped; failures by kind) and a
 200 connections, newest first, with the time, the program, whether the system gave a hostname, the
 connection and the verdict. It asks the extension only when you click, and the extension answers
 only an app signed by the same team with the app's identifier. If the app cannot reach the extension
-it says so in that tab; installing, keeping and removing the filter work the same either way.
+it says so there; installing, keeping and removing the filter work the same either way.
 
 ### Built-in rules
 
@@ -480,13 +480,17 @@ when Setup shows the extension activated or replaced or the filter saved or kept
 becomes active; and while Setup shows the filter on but there is no connection, after 1, 2, 4, 8
 and 16 seconds and then every 30 seconds, as long as a window can be seen.
 
-The **Proposals** tab lists the proposals waiting for a person, newest first, and the latest
+The app's window has a source-list sidebar with **Overview**, **Activity**, **Rules**, **Requests**
+and, until setup is complete, **Setup**, which the window then opens on. The filter's state, the
+connection and the install, remove and uninstall actions are in the toolbar.
+
+The **Requests** page lists the proposals waiting for a person, newest first, and the latest
 resolved ones under **Resolved**. The extension has no event stream yet, so for as long as the app
 runs, whatever the window shows, it reads the proposals every 15 seconds over its one connection,
 and the status after them while that read got through; while it does not reach the extension it
 waits twice as long after each failed read, up to two minutes, and a copy that cannot connect never
 asks. Those reads leave the connection checks above to themselves: a failed read of the proposals
-does not count towards **Cannot connect to the extension**. Opening the window, a tab or the
+does not count towards **Cannot connect to the extension**. Opening the window, a page or the
 menu-bar item reads at once. Each proposal shows every change in plain words (a rule added, changed or removed, with the rule as it is now; a mode change;
 a pause; agent access on), that it widens access, which is why it is a proposal at all, when it was
 asked and when it expires. Who asked is in two parts kept apart: what the extension verified (the
@@ -497,16 +501,16 @@ apart from the app's own words, never in a button. Notes and the reason are shor
 what a rule acts on (program, remote, signature) is shown whole, since its end often decides. **Reject** closes a proposal
 without changing anything.
 
-While proposals wait, a section above the tabs, on every tab, says how many and shows the newest in
+While proposals wait, a section above the page, on every page, says how many and shows the newest in
 short: each field its change acts on, whole, and who asked as the extension verified it, with
-**Reject**, **Approve…** and **Show All**, which opens the Proposals tab. What the requester only
-claimed and its reason are left to the tab, and a proposal of several changes is approved there.
+**Reject**, **Approve…** and **Show All**, which opens Requests. What the requester only
+claimed and its reason are left to Requests, and a proposal of several changes is approved there.
 Each proposal, in short and in full, says when it expires, and one whose single change ends by
 itself (a rule that lasts until a time, until the program quits or until you log out, or a pause)
 says so first, such as "Until 14:30 today", since a time-limited allowance is the common, low-risk
 case.
-The Proposals tab's label and the Dock icon's badge carry the number waiting, and the window opens
-on the tab when any wait and setup is complete.
+The Requests row's badge and the Dock icon's badge carry the number waiting, and the window opens
+on Requests when any wait and setup is complete.
 
 The app also has a menu-bar item, its icon faint unless the filter is on and the extension says it
 runs, with the number of proposals waiting beside it. Its popover shows, top to bottom: the state in
@@ -522,7 +526,7 @@ is sent.
 The mode is a segmented control with the service's three modes, **Alert**, **Allow unknown**
 (silent allow) and **Deny unknown** (silent deny), and one line on what the selected one is meant to
 do and that this build does not enforce it yet: it asks nobody and allows and logs such
-connections. The Status tab words the mode the same way, one row per field. A change is the one `setMode` call, asked first as a dry
+connections. Overview words the mode the same way, one row per field. A change is the one `setMode` call, asked first as a dry
 run: the app is served as `admin`, so the service would make even a widening change at once, and
 only a move its dry run calls tightening is sent without Touch ID or the password. A cancel sends
 nothing after the dry run. Under it the filter row says whether the filter runs or is paused, and
@@ -582,16 +586,16 @@ same team. A build of the app signed by that team without this check, or code th
 some other way, is not stopped by it. That the prompt appears from the sandboxed app has not been
 tried on a Mac yet; if it cannot appear, nothing is approved.
 
-The **Status** tab shows the filter and the mode in plain words, and anything wrong with what the
+**Overview** shows the filter and the mode in plain words, and anything wrong with what the
 extension serves. When it could not read its saved policy (see [The policy store at
-start](#the-policy-store-at-start)), the tab, the header and the Proposals tab say what that means:
+start](#the-policy-store-at-start)), the toolbar, Overview and Requests say what that means:
 no saved rules or proposals, alert mode, agent access off, and every change refused, approving and
 turning agent access on included, until the extension starts with a policy it can read; and what
 the person can do for the reason it gives, such as installing the newer release that wrote the
 file. Nothing in the app can repair the file, since the extension refuses every change then. Audit
 log entries that cannot be read are reported as such: the rules still apply.
 
-The **Rules** tab lists the person's own rules, read only, with each cell a caller could have
+The **Rules** page lists the person's own rules, read only, with each cell a caller could have
 chosen escaped as in Proposals; changing rules stays with `tinybouncer rules` and proposals. Below
 them a **Built in** section lists the [built-in rules](#built-in-rules), a lock and one plain
 sentence each under headings the app keeps, read only except an On/Off switch. Switching one off
@@ -600,13 +604,13 @@ so it asks for Touch ID or the password first, as approving does. Built-in rules
 rule count the menu-bar item shows. The section groups the rules under headings such as Name lookups, This Mac and Software
 updates, with the sentence the app keeps for each.
 
-The Status tab also has the **Agent access** switch, which shows what the extension last reported,
+Overview also has the **Agent access** switch, which shows what the extension last reported,
 never what was clicked. Turning it off is sent at once; turning it on, after `tinybouncer agents off`
 for example, asks for Touch ID or the password first, as approving does, and a cancel leaves it off.
 An extension that does not report agent access, or reports a value this release does not know, is
 never shown as on, and the switch is not offered then.
 
-Beside it, in the Status tab and the menu-bar item, is the **Agents may allow narrowly** switch,
+Beside it, in Overview and the menu-bar item, is the **Agents may allow narrowly** switch,
 which works the same way for [narrow allows by agents](#design-rules): off by default, turning it on
 asks for Touch ID or the password, turning it off is sent at once.
 
