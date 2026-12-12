@@ -39,16 +39,32 @@ private let notes: [(EnforcementStage?, String)] = [
     "Development build: rules are only logged (shadow); the filter still drops only example.com"
       + " and its subdomains."
   ),
-  (
-    nil,
-    "Development build: test builds may only log rules instead of enforcing them. Refresh Recent"
-      + " Flows to see which this build does."
-  ),
 ]
 
-@Test(arguments: notes)
-func theDevelopmentNoteSaysOnlyWhatIsTrue(stage: EnforcementStage?, sentence: String) {
-  #expect(DevelopmentNote(stage: stage).sentence == sentence)
+private let notReached =
+  "Development build: whether this build blocks or only logs rules is not known until the app"
+  + " reaches the extension."
+
+private let unread =
+  "Development build: whether this build blocks or only logs rules is not known yet. Refresh"
+  + " Recent Flows to see which."
+
+@Test(arguments: [
+  (ConnectionState.notReached, EnforcementStage?.none, notReached),
+  (.notReached, .shadow, notReached),
+  (.notReached, .enforce, notReached),
+  (.checking, .shadow, notReached),
+  (.refused, .enforce, notReached),
+  (.notThisBuild, .shadow, notReached),
+  (.otherRelease, .enforce, notReached),
+  (.connected, nil, unread),
+  (.connected, .enforce, notes[0].1),
+  (.connected, .shadow, notes[1].1),
+])
+func theDevelopmentNoteSaysOnlyWhatIsTrue(
+  connection: ConnectionState, stage: EnforcementStage?, sentence: String
+) {
+  #expect(DevelopmentNote(stage: stage, connection: connection).sentence == sentence)
 }
 
 private func record(_ seconds: Double, stage: EnforcementStage?) -> FlowRecord {
@@ -65,4 +81,17 @@ private func record(_ seconds: Double, stage: EnforcementStage?) -> FlowRecord {
   #expect(DevelopmentNote.stage(in: records) == .enforce)
   #expect(DevelopmentNote.stage(in: [record(5, stage: nil)]) == nil)
   #expect(DevelopmentNote.stage(in: []) == nil)
+}
+
+@Test func aStageReadBeforeALostConnectionIsForgotten() {
+  var reading = StageReading()
+  reading.connectionChanged(to: .connected)
+  reading.read([record(1, stage: .shadow)])
+  #expect(reading.stage == .shadow)
+  reading.read([record(2, stage: nil)])
+  #expect(reading.stage == .shadow)
+  reading.connectionChanged(to: .notReached)
+  #expect(reading.stage == nil)
+  reading.connectionChanged(to: .connected)
+  #expect(reading.stage == nil)
 }
