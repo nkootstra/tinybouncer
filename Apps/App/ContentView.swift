@@ -53,14 +53,16 @@ struct ContentView: View {
         WaitingProposalsSection(policy: policy, router: router)
           .padding([.horizontal, .top], 20)
           .padding(.bottom, 12)
-        page(router.item.shown(showingSetup: showingSetup), local: local)
-          .padding([.horizontal, .bottom], 20)
+        page(
+          router.item.shown(showingSetup: showingSetup), local: local, showingSetup: showingSetup
+        )
+        .padding([.horizontal, .bottom], 20)
       }
       .navigationTitle(router.item.shown(showingSetup: showingSetup).title)
     }
     .toolbar {
       ToolbarItemGroup(placement: .primaryAction) {
-        HeaderPillView(text: HeaderPill(setup).text)
+        HeaderPillView(pill: HeaderPill(setup))
         ConnectionPill(state: policy.connection, words: policy.connectionWords)
         Menu {
           Button("Install Filter") { controller.install() }
@@ -147,7 +149,9 @@ struct ContentView: View {
   }
 
   @ViewBuilder
-  private func page(_ item: SidebarItem, local: SetupAssistant.Local) -> some View {
+  private func page(_ item: SidebarItem, local: SetupAssistant.Local, showingSetup: Bool)
+    -> some View
+  {
     switch item {
     case .setup:
       SetupView(controller: controller, policy: policy, flows: flows, local: local) {
@@ -155,21 +159,59 @@ struct ContentView: View {
         modeChosen = $0.modeChosen
         agentDone = $0.agentDone
       }
-    case .overview: StatusView(policy: policy)
+    case .overview: StatusView(policy: policy, router: router, showingSetup: showingSetup)
     case .activity:
       RecentFlowsView(flows: flows, policy: policy, search: $router.activitySearch)
-    case .rules: RulesView(policy: policy)
+    case .rules: RulesView(policy: policy, router: router)
     case .requests: ProposalsView(policy: policy, router: router)
+    }
+  }
+}
+
+extension WindowRouter {
+  /// Does what an empty page's button names when that is going to a page or copying the MCP
+  /// setup; returns false for the actions only the page itself can do.
+  func perform(_ action: EmptyState.Action) -> Bool {
+    switch action {
+    case .openActivity: show(.activity)
+    case .openOverview: show(.overview)
+    case .openSetup: show(.setup)
+    case .copyMCPSetup: MCPCopy.copy()
+    case .clearFilter, .showHidden, .refresh: return false
+    }
+    return true
+  }
+}
+
+/// An empty page (`EmptyState`) as the system's unavailable-content view, each action a button.
+struct EmptyStateView: View {
+  let state: EmptyState
+  let perform: (EmptyState.Action) -> Void
+
+  var body: some View {
+    ContentUnavailableView {
+      Label(state.title, systemImage: state.symbol)
+    } description: {
+      if let date = state.date {
+        Text("\(state.sentence) \(date.formatted(date: .abbreviated, time: .shortened)).")
+      } else {
+        Text(state.sentence)
+      }
+    } actions: {
+      ForEach(state.actions, id: \.self) { action in
+        Button(action.title) { perform(action) }
+      }
     }
   }
 }
 
 /// A short state in a capsule.
 private struct HeaderPillView: View {
-  let text: String
+  let pill: HeaderPill
 
   var body: some View {
-    Text(text)
+    Text(pill.text)
+      .help(pill.hint ?? "")
       .font(.callout)
       .padding(.horizontal, 8)
       .padding(.vertical, 2)
@@ -394,7 +436,7 @@ private struct StepDots: View {
 }
 
 /// Copies the MCP server entry for the `tinybouncer-mcp` in this copy of the app (`MCPConfig`).
-private enum MCPCopy {
+enum MCPCopy {
   static let server = MCPConfig.serverPath(appBundlePath: Bundle.main.bundleURL.path)
 
   static var available: Bool { FileManager.default.isExecutableFile(atPath: server) }
@@ -455,46 +497,60 @@ struct RecentFlowsView: View {
           Button("Show \(flows.hidden.programs.count) hidden") { flows.showHidden() }
         }
       }
-      Table(visible, selection: $selection, sortOrder: $sortOrder) {
-        TableColumn("Time", value: \.time) { row in
-          Text(row.time, format: .dateTime.hour().minute().second())
-            .monospacedDigit()
-        }
-        .width(min: 70, ideal: 80, max: 100)
-        TableColumn("App", value: \.appName) { row in
-          HStack(spacing: 6) {
-            AppIcon(path: row.iconPath)
-            Text(row.appName).lineLimit(1).truncationMode(.middle)
+      if let empty = EmptyState.activity(
+        total: flows.rows.count, visible: visible.count,
+        filtering: !FlowFilter(parsing: search).isEmpty, hidden: flows.hidden.programs.count)
+      {
+        EmptyStateView(state: empty) { action in
+          switch action {
+          case .clearFilter: search = ""
+          case .showHidden: flows.showHidden()
+          case .refresh: flows.refresh()
+          default: break
           }
         }
-        .width(min: 140, ideal: 200)
-        TableColumn("Destination", value: \.destination) { row in
-          Text(row.destination).lineLimit(1).truncationMode(.middle)
+      } else {
+        Table(visible, selection: $selection, sortOrder: $sortOrder) {
+          TableColumn("Time", value: \.time) { row in
+            Text(row.time, format: .dateTime.hour().minute().second())
+              .monospacedDigit()
+          }
+          .width(min: 70, ideal: 80, max: 100)
+          TableColumn("App", value: \.appName) { row in
+            HStack(spacing: 6) {
+              AppIcon(path: row.iconPath)
+              Text(row.appName).lineLimit(1).truncationMode(.middle)
+            }
+          }
+          .width(min: 140, ideal: 200)
+          TableColumn("Destination", value: \.destination) { row in
+            Text(row.destination).lineLimit(1).truncationMode(.middle)
+          }
+          .width(min: 120, ideal: 200)
+          TableColumn("Port/Proto", value: \.connection)
+            .width(min: 110, ideal: 130)
+          TableColumn("Verdict", value: \.verdict) { row in
+            VerdictBadgeView(badge: row.badge)
+          }
+          .width(min: 80, ideal: 100, max: 120)
+          TableColumn("Rule", value: \.rule)
+            .width(min: 80, ideal: 100)
         }
-        .width(min: 120, ideal: 200)
-        TableColumn("Port/Proto", value: \.connection)
-          .width(min: 110, ideal: 130)
-        TableColumn("Verdict", value: \.verdict) { row in
-          VerdictBadgeView(badge: row.badge)
+        .contextMenu(forSelectionType: FlowColumns.ID.self) { ids in
+          let rows = visible.filter { ids.contains($0.id) }
+          if rows.count == 1, let row = rows.first {
+            FlowActionButtons(row: row, perform: perform)
+            Divider()
+            Button("Hide \(row.program)") { flows.hide(row) }
+          } else if rows.count > 1 {
+            Button("Copy \(rows.count) Rows") { copy(FlowCopy.text(rows)) }
+          }
         }
-        .width(min: 80, ideal: 100, max: 120)
-        TableColumn("Rule", value: \.rule)
-          .width(min: 80, ideal: 100)
-      }
-      .contextMenu(forSelectionType: FlowColumns.ID.self) { ids in
-        let rows = visible.filter { ids.contains($0.id) }
-        if rows.count == 1, let row = rows.first {
-          FlowActionButtons(row: row, perform: perform)
-          Divider()
-          Button("Hide \(row.program)") { flows.hide(row) }
-        } else if rows.count > 1 {
-          Button("Copy \(rows.count) Rows") { copy(FlowCopy.text(rows)) }
+        .onCopyCommand {
+          chosen.isEmpty
+            ? []
+            : [NSItemProvider(object: FlowCopy.text(chosen.sorted(using: sortOrder)) as NSString)]
         }
-      }
-      .onCopyCommand {
-        chosen.isEmpty
-          ? []
-          : [NSItemProvider(object: FlowCopy.text(chosen.sorted(using: sortOrder)) as NSString)]
       }
       if let notice {
         FlowNoticeStrip(

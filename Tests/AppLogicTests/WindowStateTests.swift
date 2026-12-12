@@ -37,7 +37,10 @@ func oneNextActionAtATime(
 
 private let headlines: [(Progress, String)] = [
   (Progress(), "Checking the filter…"),
-  (Progress(extensionState: .notInstalled, filter: .notInstalled), "The filter is off."),
+  (
+    Progress(extensionState: .notInstalled, filter: .notInstalled),
+    "The filter is off. Install Filter starts it."
+  ),
   (
     Progress(extensionState: .awaitingApproval, filter: .notInstalled),
     "Waiting for your approval in System Settings."
@@ -52,7 +55,10 @@ private let headlines: [(Progress, String)] = [
     Progress(extensionState: on, filter: .on, confirmation: .removing),
     "The filter is being removed."
   ),
-  (Progress(extensionState: on, filter: .off), "The filter is installed but turned off."),
+  (
+    Progress(extensionState: on, filter: .off),
+    "The filter is installed but turned off. Install Filter turns it on."
+  ),
   (
     Progress(extensionState: on, filter: .on, update: .restartNeeded),
     "Restart the Mac to finish updating the filter."

@@ -4,6 +4,8 @@ import ExtensionLogic
 /// The longer sentence (`SetupProgress.headline`) stays on the Setup tab.
 public struct HeaderPill: Equatable, Sendable {
   public let text: String
+  /// What to do about it, for the pill's tooltip; nil when the state needs nothing.
+  public let hint: String?
 
   public init(_ progress: SetupProgress) {
     if progress.update == .restartNeeded {
@@ -24,6 +26,14 @@ public struct HeaderPill: Equatable, Sendable {
         case .unknown: "Checking"
         }
     }
+    hint =
+      switch text {
+      case "Restart needed": "Restart the Mac to finish the update."
+      case "Needs approval": "Open System Settings to approve the extension."
+      case "Not installed", "Filter off": "Install the filter from the Actions menu."
+      case "Filter on, not kept yet": "Choose Keep Filter before the countdown ends."
+      default: nil
+      }
   }
 }
 

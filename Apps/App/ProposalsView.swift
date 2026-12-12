@@ -60,9 +60,13 @@ struct ProposalsView: View {
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 14) {
             if board.pending.isEmpty {
-              ContentUnavailableView(
-                "Nothing Waiting", systemImage: "tray",
-                description: Text("No proposal is waiting for a decision."))
+              EmptyStateView(
+                state: EmptyState.requests(
+                  agentAccessOn: policy.status.map { AgentAccessState($0).isOn },
+                  lastResolved: board.resolved.max {
+                    ($0.resolvedAt ?? .distantPast) < ($1.resolvedAt ?? .distantPast)
+                  }, mcpAvailable: MCPCopy.available)
+              ) { _ = router.perform($0) }
             }
             ForEach(board.pending) { card in
               ProposalCardView(card: card, policy: policy)

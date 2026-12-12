@@ -20,7 +20,8 @@ extension SetupProgress {
     }
   }
 
-  /// The state in plain words, for the line under the app's name.
+  /// The state in plain words, for the line under the app's name; a state that needs the person
+  /// ends in what to do.
   public var headline: String {
     if update == .restartNeeded { return "Restart the Mac to finish updating the filter." }
     if case .updating = update { return "Updating the filter…" }
@@ -30,11 +31,12 @@ extension SetupProgress {
       if confirmation == .removing { return "The filter is being removed." }
       return "The filter is on."
     case .off:
-      return "The filter is installed but turned off."
+      return "The filter is installed but turned off. Install Filter turns it on."
     case .notInstalled, .unknown:
       if awaitsApproval { return "Waiting for your approval in System Settings." }
       if save == .saving || extensionState == .requested { return "Setting up the filter…" }
-      return filter == .unknown ? "Checking the filter…" : "The filter is off."
+      return filter == .unknown
+        ? "Checking the filter…" : "The filter is off. Install Filter starts it."
     }
   }
 
