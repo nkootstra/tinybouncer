@@ -13,16 +13,26 @@ struct ContentView: View {
   let policy: PolicyModel
   @Bindable var router: WindowRouter
   @State private var confirmsUninstall = false
+  // What the person did in the setup assistant, kept between runs.
+  @AppStorage("setup.welcomeSeen") private var welcomeSeen = false
+  @AppStorage("setup.modeChosen") private var modeChosen = false
+  @AppStorage("setup.agentDone") private var agentDone = false
   @Environment(\.openWindow) private var openWindow
 
   var body: some View {
     let setup = controller.progress
+    let local = SetupAssistant.Local(
+      welcomeSeen: welcomeSeen, modeChosen: modeChosen, agentDone: agentDone)
+    let showingSetup =
+      SetupAssistant(
+        progress: setup, local: local, canActivate: controller.location.canActivate,
+        uninstalling: controller.uninstalling.isRunning) != nil
     let glance = ProposalGlance(policy.board)
     let selection = Binding<SidebarItem?>(
-      get: { router.item.shown(setup: setup) },
+      get: { router.item.shown(showingSetup: showingSetup) },
       set: { if let item = $0 { router.item = item } })
     NavigationSplitView {
-      List(SidebarItem.rows(setup: setup), id: \.self, selection: selection) { item in
+      List(SidebarItem.rows(showingSetup: showingSetup), id: \.self, selection: selection) { item in
         Label(item.title, systemImage: item.symbol)
           .badge(item.badge(glance) ?? 0)
       }
@@ -43,10 +53,10 @@ struct ContentView: View {
         WaitingProposalsSection(policy: policy, router: router)
           .padding([.horizontal, .top], 20)
           .padding(.bottom, 12)
-        page(router.item.shown(setup: setup))
+        page(router.item.shown(showingSetup: showingSetup), local: local)
           .padding([.horizontal, .bottom], 20)
       }
-      .navigationTitle(router.item.shown(setup: setup).title)
+      .navigationTitle(router.item.shown(showingSetup: showingSetup).title)
     }
     .toolbar {
       ToolbarItemGroup(placement: .primaryAction) {
@@ -102,9 +112,14 @@ struct ContentView: View {
   }
 
   @ViewBuilder
-  private func page(_ item: SidebarItem) -> some View {
+  private func page(_ item: SidebarItem, local: SetupAssistant.Local) -> some View {
     switch item {
-    case .setup: SetupView(controller: controller, policy: policy, flows: flows)
+    case .setup:
+      SetupView(controller: controller, policy: policy, flows: flows, local: local) {
+        welcomeSeen = $0.welcomeSeen
+        modeChosen = $0.modeChosen
+        agentDone = $0.agentDone
+      }
     case .overview: StatusView(policy: policy)
     case .activity: RecentFlowsView(flows: flows, policy: policy)
     case .rules: RulesView(policy: policy)
@@ -173,174 +188,185 @@ struct ConnectionLine: View {
   }
 }
 
-/// The steps as the centre piece, each with its guidance and errors under it, the one next action
-/// at the bottom, and other messages apart.
+/// One screen of the setup assistant at a time (`SetupAssistant`): a heading, a sentence or two,
+/// the errors that belong to it, one prominent button and at most one quiet one. Which screen
+/// shows is the assistant's decision from the system's state; this view only draws it and maps each
+/// button onto the call it names.
 private struct SetupView: View {
   let controller: FilterController
   let policy: PolicyModel
   let flows: RecentFlowsModel
+  let local: SetupAssistant.Local
+  let update: (SetupAssistant.Local) -> Void
+  @State private var agentCopied = false
 
   var body: some View {
-    let progress = controller.progress
-    VStack(spacing: 0) {
-      Form {
-        Section {
-          Text(progress.headline)
-            .font(.headline)
-          Text(DevelopmentNote(stage: flows.stage, connection: policy.connection).sentence)
+    if let screen = assistant {
+      VStack(spacing: 0) {
+        Spacer(minLength: 0)
+        VStack(spacing: 14) {
+          Text(screen.heading)
+            .font(.largeTitle.bold())
+            .multilineTextAlignment(.center)
+          Text(screen.sentence)
+            .font(.title3)
             .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-        }
-        if !controller.location.canActivate {
-          Section {
-            Label(AppLocation.elsewhereSentence, systemImage: "exclamationmark.triangle.fill")
-              .symbolRenderingMode(.multicolor)
+          if screen.isWorking {
+            ProgressView().controlSize(.small)
           }
+          details(screen)
+          buttons(screen)
+            .padding(.top, 8)
         }
-        Section("Steps") {
-          ForEach(Array(progress.steps.enumerated()), id: \.offset) { index, step in
-            StepRow(step: step, errors: errors(under: index), secondsLeft: secondsLeft(index))
-          }
-        }
-        if !messages.isEmpty {
-          Section("Messages") {
-            ForEach(messages, id: \.self) { message in
-              Text(message)
-            }
-          }
-        }
+        .frame(maxWidth: 480)
+        .textSelection(.enabled)
+        Spacer(minLength: 0)
+        StepDots(current: screen.step.rawValue, count: SetupAssistant.Step.allCases.count)
+          .padding(.bottom, 8)
       }
-      .formStyle(.grouped)
-      .textSelection(.enabled)
-
-      Divider()
-      HStack {
-        Spacer()
-        if let action = progress.nextAction(
-          canActivate: controller.location.canActivate,
-          uninstalling: controller.uninstalling.isRunning)
-        {
-          Button(action.title) { perform(action) }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .keyboardShortcut(.defaultAction)
-        }
-      }
-      .padding(.horizontal, 16)
-      .padding(.vertical, 12)
+      .frame(maxWidth: .infinity)
     }
   }
 
-  private func errors(under index: Int) -> [String] {
-    controller.errors.entries
-      .filter { SetupProgress.stepIndex(for: $0.step) == index }
-      .map(\.message)
+  private var assistant: SetupAssistant? {
+    var state = local
+    state.agentCopied = agentCopied
+    return SetupAssistant(
+      progress: controller.progress, local: state, canActivate: controller.location.canActivate,
+      uninstalling: controller.uninstalling.isRunning)
   }
 
-  /// The seconds left on the countdown, shown under the last step while it runs.
-  private func secondsLeft(_ index: Int) -> Int? {
-    index == controller.progress.steps.count - 1 ? controller.secondsLeft : nil
+  /// What the screen shows under its sentence: the mode choice, errors, and the messages that
+  /// belong to it.
+  @ViewBuilder
+  private func details(_ screen: SetupAssistant) -> some View {
+    if screen.step == .welcome {
+      Text(DevelopmentNote(stage: flows.stage, connection: policy.connection).sentence)
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    if screen.step == .mode {
+      if let status = policy.status {
+        ModeControl(policy: policy, status: status)
+      } else {
+        Text("Tiny Bouncer cannot reach the extension yet. You can choose the mode later.")
+          .font(.callout)
+          .foregroundStyle(.secondary)
+      }
+      if let outcome = policy.changeOutcome {
+        DecisionLine(outcome: outcome)
+      }
+    }
+    if screen.showsErrors {
+      ForEach(errorMessages, id: \.self) { error in
+        Label(error, systemImage: "exclamationmark.triangle.fill")
+          .font(.callout)
+          .foregroundStyle(.red)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    ForEach(notes(screen), id: \.self) { note in
+      Text(note)
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
   }
 
-  /// The lines that belong to no single step.
-  private var messages: [String] {
+  private var errorMessages: [String] {
+    controller.errors.entries.map(\.message)
+  }
+
+  private func notes(_ screen: SetupAssistant) -> [String] {
     var lines: [String] = []
-    if StaleDoor.applies(
-      policy.connection, setup: controller.progress, gaveUp: policy.retry.hasGivenUp)
+    if screen.showsStaleDoor,
+      StaleDoor.applies(
+        policy.connection, setup: controller.progress, gaveUp: policy.retry.hasGivenUp)
     {
       lines.append(StaleDoor.headline + ". " + StaleDoor.detail)
     }
-    if let check = controller.networkCheck.sentence { lines.append(check) }
-    if controller.filterState == .on && !controller.awaitsConfirmation {
-      lines.append(
-        "The filter stays on, also when this app is closed, until you remove it from the Actions"
-          + " menu.")
+    if screen.showsNetworkCheck, let check = controller.networkCheck.sentence {
+      lines.append(check)
     }
     if let uninstall = controller.uninstalling.sentence { lines.append(uninstall) }
     if let result = controller.lastResult { lines.append(result) }
     return lines
   }
 
-  private func perform(_ action: SetupProgress.NextAction) {
+  private func buttons(_ screen: SetupAssistant) -> some View {
+    VStack(spacing: 10) {
+      if let primary = screen.primary {
+        Button(primary.title) { perform(primary) }
+          .buttonStyle(.borderedProminent)
+          .controlSize(.large)
+          .keyboardShortcut(.defaultAction)
+          .disabled(primary == .copyMCPConfig && !MCPCopy.available)
+      }
+      if let secondary = screen.secondary {
+        Button(secondary.title) { perform(secondary) }
+          .buttonStyle(.plain)
+          .foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  private func perform(_ action: SetupAssistant.Action) {
+    var next = local
     switch action {
+    case .getStarted:
+      next.welcomeSeen = true
+      update(next)
     case .showInFinder: controller.showInFinder()
     case .install: controller.install()
-    case .openSettings: controller.openApprovalSettings()
     case .tryAgain: controller.tryAgain()
+    case .openSettings: controller.openApprovalSettings()
     case .keepFilter: controller.keep()
+    case .continueFromMode:
+      next.modeChosen = true
+      update(next)
+    case .copyMCPConfig:
+      MCPCopy.copy()
+      agentCopied = true
+    case .maybeLater, .finish:
+      next.agentDone = true
+      update(next)
     }
   }
 }
 
-/// One step: its status symbol, title, guidance, and any error that belongs to it.
-private struct StepRow: View {
-  let step: SetupProgress.Step
-  let errors: [String]
-  let secondsLeft: Int?
+/// The small dots under a screen of the setup assistant: the one for the current step is filled.
+private struct StepDots: View {
+  let current: Int
+  let count: Int
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 10) {
-      Image(systemName: symbol)
-        .foregroundStyle(color)
-        .imageScale(.large)
-        .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 4) {
-        Text(step.title)
-          .fontWeight(step.status == .current ? .semibold : .regular)
-        if let detail = step.detail {
-          Text(detail)
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        if let secondsLeft {
-          Text(
-            "Removed in \(secondsLeft) seconds unless it is kept. If other sites still load, click"
-              + " Keep Filter."
-          )
-          .font(.callout)
-          .monospacedDigit()
-        }
-        ForEach(errors, id: \.self) { error in
-          Label(error, systemImage: "exclamationmark.triangle.fill")
-            .font(.callout)
-            .foregroundStyle(.red)
-            .fixedSize(horizontal: false, vertical: true)
-        }
+    HStack(spacing: 6) {
+      ForEach(0..<count, id: \.self) { index in
+        Circle()
+          .fill(index == current ? Color.accentColor : Color.secondary.opacity(0.35))
+          .frame(width: 7, height: 7)
       }
     }
-    .padding(.vertical, 2)
-    // The title, guidance, countdown and errors are read as the label; the status as the value,
-    // since the symbol that shows it is hidden from VoiceOver.
-    .accessibilityElement(children: .combine)
-    .accessibilityValue(statusWord)
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel("Step \(current + 1) of \(count)")
   }
+}
 
-  private var symbol: String {
-    switch step.status {
-    case .pending: "circle"
-    case .current: "arrow.right.circle.fill"
-    case .done: "checkmark.circle.fill"
-    case .failed: "xmark.circle.fill"
-    }
-  }
+/// Copies the MCP server entry for the `tinybouncer-mcp` in this copy of the app (`MCPConfig`).
+private enum MCPCopy {
+  static let server = MCPConfig.serverPath(appBundlePath: Bundle.main.bundleURL.path)
 
-  private var color: Color {
-    switch step.status {
-    case .pending: .secondary
-    case .current: .accentColor
-    case .done: .green
-    case .failed: .red
-    }
-  }
+  static var available: Bool { FileManager.default.isExecutableFile(atPath: server) }
 
-  private var statusWord: String {
-    switch step.status {
-    case .pending: "not yet"
-    case .current: "in progress"
-    case .done: "done"
-    case .failed: "failed"
-    }
+  static func copy() {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(MCPConfig.json(serverPath: server), forType: .string)
+    AccessibilityNotification.Announcement("Copied the MCP server entry").post()
   }
 }
 

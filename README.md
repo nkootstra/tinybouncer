@@ -76,7 +76,7 @@ One Swift package ([`Package.swift`](Package.swift)) with these modules:
 | `IdentityResolver` | Looks up that identity on macOS from a process's audit token with the Security framework; the development extension logs it for each new connection |
 | `TinyBouncerStore` | Hardened connections to the system's SQLite, file checks and schema migrations, for the system extension; keeps the rules, proposals and audit log the development extension serves the Control API from |
 | `ExtensionLogic` | What the development system extension decides for each new connection, the record of recent connections it keeps, and who it serves the Control API to with which role |
-| `AppLogic` | The development app's decisions: the window's sidebar rows, the setup steps and the next action, when it activates and saves by itself, the network check and the countdown that removes a new filter unless it is kept, uninstalling, where it runs from, which errors a later success clears, the rows of its flows table, and its connection to the Control API |
+| `AppLogic` | The development app's decisions: the window's sidebar rows, the setup assistant's screens and the next action, when it activates and saves by itself, the network check and the countdown that removes a new filter unless it is kept, uninstalling, where it runs from, which errors a later success clears, the rows of its flows table, and its connection to the Control API |
 
 The Xcode project in [`Apps/`](Apps) holds the development app (Tiny Bouncer, target `TinyBouncer`) and its system
 extension, thin shells over `AppLogic` and `ExtensionLogic`. It also builds `tinybouncer` and
@@ -500,8 +500,13 @@ becomes active; and while Setup shows the filter on but there is no connection, 
 and 16 seconds and then every 30 seconds, as long as a window can be seen.
 
 The app's window has a source-list sidebar with **Overview**, **Activity**, **Rules**, **Requests**
-and, until setup is complete, **Setup**, which the window then opens on. The filter's state, the
-connection and the install, remove and uninstall actions are in the toolbar.
+and, until setup is over, **Setup**, which the window then opens on. Setup is an assistant with one
+decision per screen and a step indicator: welcome, install the filter, approve it in System Settings
+(it moves on by itself), keep the filter, choose the mode for a connection no rule covers, and
+connect an agent (optional: copy the MCP entry, or "Maybe Later"). What shows follows what macOS
+and the extension report; only the welcome, the mode and the agent screen being done are kept
+between runs. A person whose setup was complete before the assistant never sees it. The filter's
+state, the connection and the install, remove and uninstall actions are in the toolbar.
 
 The **Requests** page lists the proposals waiting for a person, newest first, and the latest
 resolved ones under **Resolved**. The extension has no event stream yet, so for as long as the app
