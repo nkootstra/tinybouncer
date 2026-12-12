@@ -1,8 +1,8 @@
 import AppLogic
 import SwiftUI
 
-/// Above every tab while proposals wait: how many, the newest in short with its decisions, and
-/// Show All, which goes to the Proposals tab.
+/// Above every page while proposals wait: how many, the newest in short with its decisions, and
+/// Show All, which goes to Requests.
 struct WaitingProposalsSection: View {
   let policy: PolicyModel
   let router: WindowRouter
@@ -18,15 +18,15 @@ struct WaitingProposalsSection: View {
             Image(systemName: "exclamationmark.bubble.fill").foregroundStyle(.orange)
           }
           Spacer()
-          if router.tab != .proposals {
-            Button("Show All") { router.show(.proposals) }
-              .accessibilityHint("Opens the Proposals tab with every waiting proposal.")
+          if router.item != .requests {
+            Button("Show All") { router.show(.requests) }
+              .accessibilityHint("Opens Requests with every waiting proposal.")
           }
         }
         ProposalBriefView(brief: newest, policy: policy) {
           Task { await policy.approve(newest.id) }
         }
-        if router.tab != .proposals, let decision = policy.lastDecision {
+        if router.item != .requests, let decision = policy.lastDecision {
           DecisionLine(outcome: decision)
         }
       }
@@ -41,7 +41,7 @@ struct WaitingProposalsSection: View {
 
 /// One waiting proposal in short: what it would change, every field it acts on, who asked as the
 /// extension verified it, and Reject and Approve…. A proposal of several changes, or one that
-/// cannot be approved, offers Reject only and is approved from the Proposals tab.
+/// cannot be approved, offers Reject only and is approved from Requests.
 ///
 /// Text a caller chose is shown only as `FieldGrid` values, never in a button, heading or
 /// accessibility label.

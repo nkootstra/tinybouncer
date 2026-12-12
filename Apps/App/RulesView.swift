@@ -2,7 +2,7 @@ import AppLogic
 import SwiftUI
 
 /// The rules the extension holds: the person's own, read only, oldest first, and below them the
-/// built-in rules, each with an On/Off switch and nothing else to change. Read when the tab opens,
+/// built-in rules, each with an On/Off switch and nothing else to change. Read when the page opens,
 /// when the connection comes up or goes, and on Refresh. Every cell a caller could have chosen is
 /// escaped in AppLogic and shown verbatim.
 struct RulesView: View {
@@ -53,7 +53,7 @@ struct RulesView: View {
       }
     }
     .padding(.top, 8)
-    // Read again when the connection comes up or goes, so the tab follows the header.
+    // Read again when the connection comes up or goes, so the page follows the toolbar.
     .task(id: policy.connection.isConnected) { await policy.refreshRules() }
   }
 }

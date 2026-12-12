@@ -28,21 +28,29 @@ private func board(_ proposals: [Proposal]) -> ProposalBoard {
   ProposalBoard(proposals: proposals, audit: [], rules: [])
 }
 
-/// The count in the app's words and on the tab, for none, one and several waiting.
+/// The count in the app's words and for none, one and several waiting.
 @Test(arguments: [
-  (0, nil, "Proposals", nil),
-  (1, "1 proposal waits for your decision", "Proposals (1)", "1"),
-  (3, "3 proposals wait for your decision", "Proposals (3)", "3"),
+  (0, nil, nil),
+  (1, "1 proposal waits for your decision", "1"),
+  (3, "3 proposals wait for your decision", "3"),
 ])
-func theCountIsWordedOnTheTabAndTheDock(
-  count: Int, headline: String?, tab: String, badge: String?
+func theCountIsWordedAndOnTheDock(
+  count: Int, headline: String?, badge: String?
 ) {
   let held = (0..<count).map { waiting([.setMode(.silentAllow)], at: TimeInterval($0)) }
   let glance = ProposalGlance(board(held))
   #expect(glance.count == count)
   #expect(glance.headline == headline)
-  #expect(glance.tabTitle == tab)
   #expect(glance.badge == badge)
+}
+
+/// Only Requests carries a badge, the number waiting, and only while some wait.
+@Test(arguments: [0, 1, 3])
+func onlyRequestsCarriesTheCountWaiting(count: Int) {
+  let held = (0..<count).map { waiting([.setMode(.silentAllow)], at: TimeInterval($0)) }
+  let glance = ProposalGlance(board(held))
+  #expect(SidebarItem.requests.badge(glance) == (count == 0 ? nil : count))
+  #expect(SidebarItem.allCases.filter { $0 != .requests }.allSatisfy { $0.badge(glance) == nil })
 }
 
 /// Unread proposals count as none waiting; resolved ones never count.
@@ -112,22 +120,22 @@ private let counting = SetupProgress.Confirmation.counting(secondsLeft: 9)
 
 private let complete = SetupProgress(extensionState: enabled, filter: .on)
 
-/// The window opens on Proposals only when some wait and setup is complete, and decides once.
+/// The window opens on Requests only when some wait and setup is complete, and decides once.
 @Test(arguments: [
-  (1, complete, WindowTab.proposals),
-  (1, SetupProgress(extensionState: enabled, filter: .on, confirmation: .kept), .proposals),
+  (1, complete, SidebarItem.requests),
+  (1, SetupProgress(extensionState: enabled, filter: .on, confirmation: .kept), .requests),
   (0, complete, nil),
   (1, SetupProgress(extensionState: enabled, filter: .notInstalled), nil),
   (1, SetupProgress(extensionState: enabled, filter: .on, confirmation: counting), nil),
 ])
 func theWindowOpensOnProposalsWhenSetupIsDone(
-  waitingCount: Int, progress: SetupProgress, tab: WindowTab?
+  waitingCount: Int, progress: SetupProgress, tab: SidebarItem?
 ) {
   var opening = WindowOpening()
   #expect(opening.read(waiting: waitingCount, setup: progress) == tab)
   #expect(opening.read(waiting: 5, setup: complete) == nil)
   opening.reopened()
-  #expect(opening.read(waiting: 5, setup: complete) == .proposals)
+  #expect(opening.read(waiting: 5, setup: complete) == .requests)
 }
 
 /// Nothing is decided before the proposals were read or while setup is still being looked up, as
@@ -140,6 +148,6 @@ func nothingIsDecidedUntilBothAreKnown(unknown: SetupProgress) {
   #expect(opening.read(waiting: nil, setup: complete) == nil)
   #expect(opening.read(waiting: 2, setup: unknown) == nil)
   #expect(!opening.decided)
-  #expect(opening.read(waiting: 2, setup: complete) == .proposals)
+  #expect(opening.read(waiting: 2, setup: complete) == .requests)
   #expect(opening.decided)
 }

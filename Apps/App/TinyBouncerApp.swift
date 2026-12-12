@@ -63,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     policy.startWatching { [unowned self] in proposalsRead() }
   }
 
-  /// After each read of the proposals, whatever the window shows: the tab the window opens on.
+  /// After each read of the proposals, whatever the window shows: the row the window opens on.
   private func proposalsRead() {
     router.proposalsRead(waiting: policy.board?.pending.count, setup: controller.progress)
   }
