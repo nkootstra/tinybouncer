@@ -42,6 +42,19 @@ public struct PolicyState: Hashable, Sendable {
   /// The Tiny Bouncer release the service reports, such as `0.1.0`.
   public var productVersion: String
 
+  /// What a service has before its store holds anything: the shipped product's built-in rules,
+  /// no rules of the person's, the filter running and the mode `alertOnRisk`, so a new install
+  /// asks only about a risky program. A store that holds a mode, an older install's, keeps it
+  /// (`adopt`). A fake or a test makes its own state with `init`.
+  public static func newInstall(productVersion: String) -> PolicyState {
+    PolicyState(
+      rules: [], builtIn: .shipped, filter: .running, mode: newInstallMode,
+      extensionHealth: .healthy, productVersion: productVersion)
+  }
+
+  /// The mode of a new install.
+  public static let newInstallMode = OperationMode.alertOnRisk
+
   /// `builtIn` is `.none` unless the host passes the product's table (`BuiltInRules.shipped`),
   /// so a fake or a test never has the product's rules in its lists.
   public init(

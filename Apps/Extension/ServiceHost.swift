@@ -63,10 +63,9 @@ final class ServiceHost: Sendable {
 
   private static func makeService(productVersion: String) -> PolicyService {
     let storeLogger = Logger(subsystem: "com.tinybouncer", category: "store")
-    // What the store does not hold yet: a new store starts in alert mode, filter running.
-    let state = PolicyState(
-      rules: [], builtIn: .shipped, filter: .running, mode: .alert, extensionHealth: .healthy,
-      productVersion: productVersion)
+    // What the store does not hold yet: a new store starts in Quiet mode (alertOnRisk), filter
+    // running; a store that holds a mode keeps it.
+    let state = PolicyState.newInstall(productVersion: productVersion)
     guard
       let support = FileManager.default.urls(
         for: .applicationSupportDirectory, in: .userDomainMask

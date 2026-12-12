@@ -140,8 +140,10 @@ enforces no rules. At start it opens the policy store and serves the whole Contr
 `tinybouncer` tool and MCP server the app embeds, signed by the same team (see [The Control API
 over XPC](#the-control-api-over-xpc)). It decides each connection from the saved rules, which the
 policy service publishes to it at start and after each change, and by default only logs the
-result. A new store starts in `alert` mode with no rules, so until rules are added every
-connection is logged with `policy=ask reason=ask`; a store that cannot be read gives
+result. A new store starts in `alertOnRisk` (Quiet) mode with no rules, so until rules are added a
+connection of a risky program is logged with `policy=ask reason=ask` and any other with
+`policy=allow reason=modeAllow`; a store that holds a mode, from an earlier install, keeps it. A
+store that cannot be read gives
 `reason=storeUnavailable` (see [What the rules decide](#what-the-rules-decide)). It exists to prove
 signing, activation, filtering and removal on a real Mac, and to show whether the extension can
 tell which code opens each connection
@@ -363,7 +365,7 @@ Policy store place=container home=root resolved=yes created=yes euid=0
 Policy store files: directory owner=0 mode=700 kind=directory; file owner=0 mode=600 kind=regular
 Policy store loaded: schema=3 rules=0 proposals=0 audit=0 unreadableAudit=0 ms=14
 App group container place=groupContainer home=root
-Service started: rules=0 mode=alert filter=running agentAccess=on
+Service started: rules=0 mode=alertOnRisk filter=running agentAccess=on
 ```
 
 `place=` and `home=` name the kind of directory, never its path: `container` under `root` is the
