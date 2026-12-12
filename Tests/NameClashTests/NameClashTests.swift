@@ -94,7 +94,8 @@ private typealias UnqualifiedExtensionNames = (
 private typealias UnqualifiedAppNames = (
   KeepFilterCountdown<ContinuousClock.Instant>, StatusText, StepErrors, FilterSaveFailure,
   SetupProgress, InstallFlow, UninstallFlow, ExtensionRequestFailure, AppLocation, NetworkCheck,
-  FlowColumns, ConnectionState, ControlSession, DetailField, RuleWords, ChangeCard, ProposalCard,
+  FlowColumns, VerdictBadge, FlowFilter, HiddenApps, FlowDetail, ConnectionState, ControlSession,
+  DetailField, RuleWords, ChangeCard, ProposalCard,
   ProposalWords, ProposalBoard, DecisionOutcome, ControlErrorText, PersonAction, PresenceReason,
   AgentAccessState, NarrowAllowState, AgentAllow, AgentAllowTracker, AgentAllowArrivals,
   AgentAllowNotice,

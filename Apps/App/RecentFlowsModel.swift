@@ -12,6 +12,8 @@ import TinyBouncerClient
 @Observable
 final class RecentFlowsModel {
   private(set) var rows: [FlowColumns] = []
+  /// The programs hidden from the table in this session; never saved.
+  private(set) var hidden = HiddenApps()
   private(set) var counters: [String] = []
   /// The counters as last read, for the menu-bar item; nil until read.
   private(set) var latestCounters: FlowCounters?
@@ -20,6 +22,10 @@ final class RecentFlowsModel {
   /// The enforcement stage read since the app last connected (`StageReading`); nil until then.
   private(set) var stageReading = StageReading()
   var stage: EnforcementStage? { stageReading.stage }
+
+  func hide(_ row: FlowColumns) { hidden.hide(row) }
+
+  func showHidden() { hidden.showAll() }
 
   func connectionChanged(to connection: ConnectionState) {
     stageReading.connectionChanged(to: connection)
