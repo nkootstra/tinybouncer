@@ -53,10 +53,10 @@ public enum ConnectionState: Hashable, Sendable {
     case .checking, .connected: nil
     case .notThisBuild:
       "Only the app signed by a developer team reaches the extension, and this copy is not, such"
-        + " as one built by make app. Proposals, agent access and the policy need a signed build."
+        + " as one built by make app. Proposals, agent access and the policy need a signed build. Open the signed Tiny Bouncer app to use them."
     case .notReached:
       "The extension is not running, or the system did not let this app connect to it. It runs"
-        + " once the filter is installed under Setup; its log says which."
+        + " once the filter is installed under Setup; its log says which. Install the filter there, or choose Refresh to try again."
     case .refused:
       "The extension answered but would not serve this app. Install the app and its extension"
         + " from the same build."

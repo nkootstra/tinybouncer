@@ -27,6 +27,10 @@ private let pills: [(Progress, String)] = [
 @Test(arguments: pills)
 func thePillIsAFewWords(progress: Progress, text: String) {
   #expect(HeaderPill(progress).text == text)
+  let needsAction = ["Restart needed", "Needs approval", "Not installed", "Filter off"]
+  let hint = HeaderPill(progress).hint
+  #expect((hint != nil) == (needsAction + ["Filter on, not kept yet"]).contains(text))
+  if needsAction.contains(text) { #expect(hint?.hasSuffix(".") == true) }
 }
 
 private let notes: [(EnforcementStage?, String)] = [

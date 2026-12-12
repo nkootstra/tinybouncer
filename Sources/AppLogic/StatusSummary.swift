@@ -48,7 +48,7 @@ public struct StatusSummary: Hashable, Sendable {
         StatusProblem(
           title: "The extension waits for approval",
           meaning: "It is installed, and macOS has not allowed it to run yet.",
-          remedy: "Follow the steps under Setup."))
+          remedy: "Open System Settings to approve it; the steps are under Setup."))
     }
     self.problems = problems
   }
@@ -60,7 +60,7 @@ public struct StatusSummary: Hashable, Sendable {
     case .known(.off): "Off"
     case .known(.paused(let until)):
       "Paused until \(until.formatted(date: .omitted, time: .shortened)): every connection is"
-        + " allowed until then"
+        + " allowed until then. Resume to filter again"
     case .unknown: filter.shown { _ in "" }
     }
   }

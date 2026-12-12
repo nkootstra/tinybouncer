@@ -36,6 +36,8 @@ public struct ProposalCard: Identifiable, Hashable, Sendable {
   /// Why `verified` holds only the name, in the app's words; nil when the audit entry was found.
   public let auditNote: String?
   public let createdAt: Date
+  /// When it was settled; nil while it waits or when not recorded.
+  public let resolvedAt: Date?
   public let expiresAt: Date
   /// Who resolved it and when, for one that is no longer pending.
   public let resolved: [DetailField]
@@ -60,6 +62,7 @@ public struct ProposalCard: Identifiable, Hashable, Sendable {
     status = ProposalWords.status(proposal.status)
     isPending = proposal.status == .known(.pending)
     createdAt = proposal.createdAt
+    resolvedAt = proposal.resolvedAt
     expiresAt = proposal.expiresAt
     changes = proposal.changes.map { ProposalWords.card($0, rules: rules) }
     timeLimit = TimeLimit(proposal.changes)

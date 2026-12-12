@@ -189,6 +189,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `BuiltInRows.swift` → `BuiltInRowTests.swift`
 - The command palette's actions for the current state, their matching and order
   (`CommandPalette`, `PaletteAction`) → `CommandPaletteTests.swift`; the view is in `ContentView.swift`
+- What an empty page says and offers (Requests, Activity, Rules, Overview unreachable), and the
+  action each problem line ends in (`EmptyState`, `HeaderPill.hint`) → `EmptyStateTests.swift`
 - The window's sidebar rows, Setup only while the setup assistant has a screen, the Requests badge,
   where a link lands (`SidebarItem`) → `SidebarItemTests.swift`; the assistant's one screen at a
   time from the progress and what the person did (`SetupAssistant`) → `SetupAssistantTests.swift`
