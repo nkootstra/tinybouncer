@@ -12,6 +12,10 @@ final class WindowRouter {
   var item = SidebarItem.setup
   /// The proposal to bring into view on Requests; nil when none was asked for.
   var focus: UUID?
+  /// Whether the command palette is open over the window.
+  var paletteOpen = false
+  /// The Activity page's search text, kept here so the palette can set it.
+  var activitySearch = ""
   @ObservationIgnored private var opening = WindowOpening()
   /// Opens the main window, or brings it forward; set by a view that lives as long as the app,
   /// since only views can open a SwiftUI window.
@@ -29,6 +33,12 @@ final class WindowRouter {
     if let item { show(item, focus: focus) }
     openWindow?()
     NSApp.activate()
+  }
+
+  /// Opens the window, or brings it forward, with the command palette over it.
+  func presentPalette() {
+    present()
+    paletteOpen = true
   }
 
   /// The window opened: the next read of the proposals decides the row again.

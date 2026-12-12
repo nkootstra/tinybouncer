@@ -508,6 +508,13 @@ and the extension report; only the welcome, the mode and the agent screen being 
 between runs. A person whose setup was complete before the assistant never sees it. The filter's
 state, the connection and the install, remove and uninstall actions are in the toolbar.
 
+Cmd-K (View, Command Palette) opens a command palette over the window: type to find an action,
+Up and Down to move, Return to run it, Escape to close. It offers going to a page, pausing or
+resuming the filter, switching the mode, turning agent access and agents' narrow allows on or off,
+copying the MCP setup, and installing, removing or uninstalling the filter, each only when it
+applies now; `app:name` or `host:name` offers showing Activity filtered that way. Each runs the
+action the window already has, with the same Touch ID or password and confirmations.
+
 The **Requests** page lists the proposals waiting for a person, newest first, and the latest
 resolved ones under **Resolved**. The extension has no event stream yet, so for as long as the app
 runs, whatever the window shows, it reads the proposals every 15 seconds over its one connection,
