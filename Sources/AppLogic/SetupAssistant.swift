@@ -146,9 +146,11 @@ public struct SetupAssistant: Equatable, Sendable {
         primary: .keepFilter)
     case .mode:
       return SetupAssistant(
-        .mode, "Choose what happens to a new connection",
-        "Alert is meant to ask you about a connection no rule covers; Allow unknown to let it"
-          + " through; Deny unknown to block it. You can change this later in the menu bar.",
+        .mode, "What happens to a new connection",
+        "Quiet is recommended: apps you can trust connect without asking; Tiny Bouncer asks only"
+          + " about unsigned or untrusted code. Everything is listed in Activity.\n\n"
+          + "Alert: ask about every new connection. Allow unknown lets a connection no rule covers"
+          + " through; Deny unknown blocks it. You can change this later in the menu bar.",
         primary: .continueFromMode)
     case .agent:
       return local.agentDone
