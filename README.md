@@ -515,6 +515,11 @@ copying the MCP setup, and installing, removing or uninstalling the filter, each
 applies now; `app:name` or `host:name` offers showing Activity filtered that way. Each runs the
 action the window already has, with the same Touch ID or password and confirmations.
 
+A page with nothing to list says so and offers the next step: Requests with none waiting (and when
+the last was settled, or that agent access is off), Activity with no flows, with a filter that matches
+none or with every app hidden, Rules with none of your own (the built-in ones still apply), and
+Overview when the app cannot reach the extension. Lines that describe a problem end in what to do.
+
 The **Requests** page lists the proposals waiting for a person, newest first, and the latest
 resolved ones under **Resolved**. The extension has no event stream yet, so for as long as the app
 runs, whatever the window shows, it reads the proposals every 15 seconds over its one connection,

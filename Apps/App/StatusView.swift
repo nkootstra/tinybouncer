@@ -6,6 +6,8 @@ import SwiftUI
 /// opens, on Refresh, and while the app runs (`PolicyModel.startWatching`).
 struct StatusView: View {
   let policy: PolicyModel
+  let router: WindowRouter
+  let showingSetup: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -21,34 +23,48 @@ struct StatusView: View {
         .disabled(policy.isRefreshing)
       }
       .padding(.top, 8)
-      Form {
-        Section("Connection") {
-          ConnectionLine(state: policy.connection, words: policy.connectionWords)
-        }
-        if let status = policy.status {
-          let summary = StatusSummary(status)
-          ForEach(summary.problems, id: \.self) { problem in
-            Section {
-              ProblemView(problem: problem)
-            }
+      if policy.status == nil,
+        let empty = EmptyState.overview(
+          policy.connectionWords, state: policy.connection, showingSetup: showingSetup)
+      {
+        EmptyStateView(state: empty) { action in
+          if action == .refresh {
+            Task { await policy.refresh() }
+          } else {
+            _ = router.perform(action)
           }
-          Section("Policy") {
-            // One row per field, so a value that wraps grows its own row. The values are the
-            // app's own words (the profile is a name the person chose, escaped already), so they
-            // use the system font, not the monospaced one of `FieldGrid`.
-            ForEach(Array(summary.fields.enumerated()), id: \.offset) { _, field in
-              LabeledContent(field.label) {
-                Text(verbatim: field.value)
-                  .multilineTextAlignment(.trailing)
-                  .textSelection(.enabled)
+        }
+      } else {
+        Form {
+          Section("Connection") {
+            ConnectionLine(state: policy.connection, words: policy.connectionWords)
+          }
+          if let status = policy.status {
+            let summary = StatusSummary(status)
+            ForEach(summary.problems, id: \.self) { problem in
+              Section {
+                ProblemView(problem: problem)
               }
             }
+            Section("Policy") {
+              // One row per field, so a value that wraps grows its own row. The values are the
+              // app's own words (the profile is a name the person chose, escaped already), so they
+              // use the system font, not the monospaced one of `FieldGrid`.
+              ForEach(Array(summary.fields.enumerated()), id: \.offset) { _, field in
+                LabeledContent(field.label) {
+                  Text(verbatim: field.value)
+                    .multilineTextAlignment(.trailing)
+                    .textSelection(.enabled)
+                }
+              }
+            }
+            AgentAccessSection(
+              policy: policy, state: AgentAccessState(status), narrowAllow: NarrowAllowState(status)
+            )
           }
-          AgentAccessSection(
-            policy: policy, state: AgentAccessState(status), narrowAllow: NarrowAllowState(status))
         }
+        .formStyle(.grouped)
       }
-      .formStyle(.grouped)
     }
     .onAppear { policy.lookNow() }
   }

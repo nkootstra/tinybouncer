@@ -7,6 +7,7 @@ import SwiftUI
 /// escaped in AppLogic and shown verbatim.
 struct RulesView: View {
   let policy: PolicyModel
+  let router: WindowRouter
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -26,28 +27,36 @@ struct RulesView: View {
           Label("Refresh", systemImage: "arrow.clockwise")
         }
       }
-      Table(policy.rules) {
-        TableColumn("Action") { Text(verbatim: $0.action) }
-          .width(min: 60, ideal: 80, max: 110)
-        // Cut in the middle when narrow, so a path's file name and a host's domain stay in sight.
-        TableColumn("Program") {
-          Text(verbatim: $0.program).font(.callout.monospaced()).truncationMode(.middle)
+      if policy.connection.isConnected, policy.rulesProblem == nil,
+        let empty = EmptyState.rules(
+          own: policy.rules.count, builtIn: policy.builtInGroups.flatMap(\.rows).count)
+      {
+        EmptyStateView(state: empty) { _ = router.perform($0) }
+          .frame(maxHeight: 220)
+      } else {
+        Table(policy.rules) {
+          TableColumn("Action") { Text(verbatim: $0.action) }
+            .width(min: 60, ideal: 80, max: 110)
+          // Cut in the middle when narrow, so a path's file name and a host's domain stay in sight.
+          TableColumn("Program") {
+            Text(verbatim: $0.program).font(.callout.monospaced()).truncationMode(.middle)
+          }
+          .width(min: 140, ideal: 220)
+          TableColumn("Remote") {
+            Text(verbatim: $0.remote).font(.callout.monospaced()).truncationMode(.middle)
+          }
+          .width(min: 100, ideal: 160)
+          TableColumn("Traffic") { Text(verbatim: $0.traffic) }
+            .width(min: 100, ideal: 150)
+          TableColumn("Lasts") { Text(verbatim: $0.lasts) }
+            .width(min: 70, ideal: 100)
+          TableColumn("State") { Text(verbatim: $0.state) }
+            .width(min: 40, ideal: 70)
+          TableColumn("Notes") { Text(verbatim: $0.notes).font(.callout.monospaced()) }
+            .width(min: 80, ideal: 160)
         }
-        .width(min: 140, ideal: 220)
-        TableColumn("Remote") {
-          Text(verbatim: $0.remote).font(.callout.monospaced()).truncationMode(.middle)
-        }
-        .width(min: 100, ideal: 160)
-        TableColumn("Traffic") { Text(verbatim: $0.traffic) }
-          .width(min: 100, ideal: 150)
-        TableColumn("Lasts") { Text(verbatim: $0.lasts) }
-          .width(min: 70, ideal: 100)
-        TableColumn("State") { Text(verbatim: $0.state) }
-          .width(min: 40, ideal: 70)
-        TableColumn("Notes") { Text(verbatim: $0.notes).font(.callout.monospaced()) }
-          .width(min: 80, ideal: 160)
+        .frame(minHeight: 120)
       }
-      .frame(minHeight: 120)
       if policy.connection.isConnected {
         BuiltInSection(policy: policy)
       }
