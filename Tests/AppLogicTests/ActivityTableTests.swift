@@ -1,7 +1,11 @@
+import ControlAPI
 import ExtensionLogic
+import FakeExtension
 import Foundation
 import Testing
+import TinyBouncerClient
 import TinyBouncerCore
+import TinyBouncerService
 
 @testable import AppLogic
 
@@ -57,20 +61,22 @@ func theBadgeFollowsTheRecord(policy: PolicyOutcome?, verdict: FlowVerdict, kind
   #expect(kinds.map { badge($0).look } == [.neutral, .red, .orange, .redOutline])
 }
 
-@Test(arguments: [
-  ("", []),
-  ("safari", [FlowFilter.Term.text("safari")]),
-  ("app:Safari", [.app("Safari")]),
-  ("APP:x port:443", [.app("x"), .port(443)]),
-  ("verdict:WouldDrop", [.verdict(.wouldDrop)]),
-  ("verdict:dropped", [.verdict(.dropped)]),
-  ("verdict:nope", [.text("verdict:nope")]),
-  ("port:abc", [.text("port:abc")]),
-  ("port:70000", [.text("port:70000")]),
-  ("host:example.com", [.text("host:example.com")]),
-  ("app:", [.text("app:")]),
-  ("  a   b ", [.text("a"), .text("b")]),
-])
+@Test(
+  arguments: [
+    ("", []),
+    ("safari", [FlowFilter.Term.text("safari")]),
+    ("app:Safari", [.app("Safari")]),
+    ("APP:x port:443", [.app("x"), .port(443)]),
+    ("verdict:WouldDrop", [.verdict(.wouldDrop)]),
+    ("verdict:dropped", [.verdict(.dropped)]),
+    ("verdict:nope", [.text("verdict:nope")]),
+    ("port:abc", [.text("port:abc")]),
+    ("port:70000", [.text("port:70000")]),
+    ("host:Example.com", [.host("Example.com")]),
+    ("host:", [.text("host:")]),
+    ("app:", [.text("app:")]),
+    ("  a   b ", [.text("a"), .text("b")]),
+  ] as [(String, [FlowFilter.Term])])
 func theFilterReadsTokensAndPlainText(input: String, terms: [FlowFilter.Term]) {
   #expect(FlowFilter(parsing: input).terms == terms)
 }
@@ -131,4 +137,162 @@ func theFilterReadsTokensAndPlainText(input: String, terms: [FlowFilter.Term]) {
 @Test func theInspectorOmitsTheRuleBeforeTheRulesWereAsked() {
   let labels = FlowDetail(row(record())).fields.map(\.label)
   #expect(!labels.contains("Rule"))
+}
+
+private func destinationRecord(
+  hostname: String? = "api.Example.com", address: String? = "93.184.216.34",
+  path: String? = "/Applications/Example.app/Contents/MacOS/Example",
+  identity: FlowIdentity = .code(codeID: "ABCDE12345/com.example.app", anchor: "developerID")
+) -> FlowRecord {
+  FlowRecord(
+    time: Date(timeIntervalSince1970: 0), direction: .outbound, socketProtocol: 6,
+    remotePort: 443, hasHostname: hostname != nil, verdict: .allow, identity: identity,
+    hostname: hostname, remoteAddress: address, executablePath: path)
+}
+
+@Test func theDestinationIsTheHostnameElseTheAddressElseWhetherOneWasGiven() {
+  #expect(row(destinationRecord()).destination == "api.Example.com")
+  #expect(row(destinationRecord(hostname: nil)).destination == "93.184.216.34")
+  #expect(row(destinationRecord(hostname: nil, address: nil)).destination == "Not given")
+  // A record from an extension that kept no hostname still says one was given.
+  var older = destinationRecord(hostname: nil, address: nil)
+  older.hasHostname = true
+  #expect(row(older).destination == "Given")
+}
+
+@Test func theHostTokenMatchesTheHostnameOrTheAddressAnywhereInIt() {
+  let named = row(destinationRecord())
+  let bare = row(destinationRecord(hostname: nil), id: 1)
+  func matching(_ text: String) -> [Int] {
+    [named, bare].filter { FlowFilter(parsing: text).matches($0) }.map(\.id)
+  }
+  #expect(matching("host:example.COM") == [0])
+  #expect(matching("host:93.184") == [0, 1])
+  #expect(matching("host:nowhere") == [])
+  // Plain text reads the destination too; `app:` does not.
+  #expect(matching("example.com") == [0])
+  #expect(matching("216.34") == [0, 1])
+  #expect(matching("app:example.com") == [])
+  #expect(matching("host:example app:example") == [0])
+}
+
+@Test func theAppIsNamedFromItsBundleElseItsFileElseItsProgram() {
+  let bundled = row(destinationRecord())
+  #expect(bundled.appName == "Example")
+  #expect(bundled.iconPath == "/Applications/Example.app")
+  let nested = row(
+    destinationRecord(path: "/Applications/Big.app/Contents/Helpers/Small.app/Contents/MacOS/s"))
+  #expect(nested.appName == "Big")
+  #expect(nested.iconPath == "/Applications/Big.app")
+  let tool = row(destinationRecord(path: "/usr/bin/curl"))
+  #expect(tool.appName == "curl")
+  #expect(tool.iconPath == "/usr/bin/curl")
+  let none = row(destinationRecord(path: nil))
+  #expect(none.appName == "ABCDE12345/com.example.app")
+  #expect(none.iconPath == nil)
+  #expect(row(destinationRecord(path: "relative/App.app/x")).iconPath == nil)
+  #expect(FlowFilter(parsing: "app:example").matches(bundled))
+}
+
+@Test func theHostnameAddressAndPathAreEscapedEverywhereTheyAreShown() {
+  let evil = destinationRecord(
+    hostname: "a\u{1B}[2Jb.com", address: "1\u{7}.2", path: "/x/Ev\u{1B}il.app/y")
+  let shown = row(evil)
+  let detail = FlowDetail(shown)
+  let fields = Dictionary(uniqueKeysWithValues: detail.fields.map { ($0.label, $0.value) })
+  #expect(fields["Hostname"] == "a\\u{1B}[2Jb.com")
+  #expect(fields["Address"] == "1\\u{7}.2")
+  #expect(fields["Program path"] == "/x/Ev\\u{1B}il.app/y")
+  #expect(fields["App"] == "Ev\\u{1B}il")
+  let texts = detail.fields.map(\.value) + [shown.destination, shown.appName] + shown.host
+  #expect(
+    !texts.contains { $0.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7F } })
+}
+
+@Test func theInspectorShowsHostnameAddressAndPathAndSaysWhenNotKnown() {
+  func fields(_ record: FlowRecord) -> [String: String] {
+    Dictionary(uniqueKeysWithValues: FlowDetail(row(record)).fields.map { ($0.label, $0.value) })
+  }
+  let full = fields(destinationRecord())
+  #expect(full["Hostname"] == "api.Example.com")
+  #expect(full["Address"] == "93.184.216.34")
+  #expect(full["Program path"] == "/Applications/Example.app/Contents/MacOS/Example")
+  let bare = fields(destinationRecord(hostname: nil, address: nil, path: nil))
+  #expect(bare["Hostname"] == "Not given")
+  #expect(bare["Address"] == "Not known")
+  #expect(bare["Program path"] == "Not known")
+}
+
+@Test func aRecordIsDescribedToTheRulesOnlyWhenItSaysEnough() throws {
+  let described = try FlowExplain.connection(for: destinationRecord()).get()
+  #expect(described.hostname == "api.Example.com")
+  #expect(described.address == InternetAddress("93.184.216.34"))
+  #expect(described.port == 443)
+  #expect(described.codeID == CodeID("ABCDE12345/com.example.app"))
+  #expect(described.path == nil)  // a code ID names the program
+  #expect(described.protocol == .tcp && described.direction == .outgoing)
+
+  let unsigned = try FlowExplain.connection(
+    for: destinationRecord(identity: .issue("unsigned"))
+  ).get()
+  #expect(unsigned.codeID == nil)
+  #expect(unsigned.path == "/Applications/Example.app/Contents/MacOS/Example")
+
+  let zoned = try FlowExplain.connection(
+    for: destinationRecord(hostname: nil, address: "fe80::1%en0")
+  ).get()
+  #expect(zoned.address == InternetAddress("fe80::1"))
+
+  var inbound = destinationRecord()
+  inbound.direction = .inbound
+  #expect(throws: FlowExplain.Missing.incoming) { try FlowExplain.connection(for: inbound).get() }
+  #expect(throws: FlowExplain.Missing.noDestination) {
+    try FlowExplain.connection(for: destinationRecord(hostname: nil, address: nil)).get()
+  }
+  var odd = destinationRecord()
+  odd.socketProtocol = 99
+  #expect(throws: FlowExplain.Missing.protocolUnknown) {
+    try FlowExplain.connection(for: odd).get()
+  }
+  var portless = destinationRecord()
+  portless.remotePort = nil
+  #expect(throws: FlowExplain.Missing.noPort) { try FlowExplain.connection(for: portless).get() }
+}
+
+private func service(rules: [Rule] = [], mode: OperationMode = .alert) -> PolicyService {
+  PolicyService(
+    state: PolicyState(
+      rules: rules, filter: .running, mode: mode, extensionHealth: .healthy,
+      productVersion: "0.1.0"))
+}
+
+private func session(over service: PolicyService) -> ControlSession {
+  let caller = Caller(
+    role: .admin, identity: CallerIdentity(kind: .app, name: "app", session: UUID()))
+  return ControlSession { _ in
+    ControlClient(transport: InProcessTransport(service: service, caller: caller))
+  }
+}
+
+@Test func explainingAsksTheServiceAndSaysWhyInPlainWords() async {
+  let outcome = await session(over: service(mode: .silentDeny)).explain(destinationRecord())
+  #expect(outcome.succeeded)
+  #expect(
+    outcome.lines == [
+      "Would be denied now.", "No rule covers it, so the mode decides: deny without asking.",
+    ])
+}
+
+@Test func explainingAnUnreadableRecordSendsNothing() async {
+  var inbound = destinationRecord()
+  inbound.direction = .inbound
+  let outcome = await session(over: service()).explain(inbound)
+  #expect(!outcome.succeeded)
+  #expect(outcome.lines.first?.hasPrefix("Not explained. ") == true)
+}
+
+@Test func explainingWithoutAConnectionSaysSo() async {
+  let outcome = await ControlSession { _ in nil }.explain(destinationRecord())
+  #expect(!outcome.succeeded)
+  #expect(outcome.lines.first?.hasPrefix("Not explained. ") == true)
 }

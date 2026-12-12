@@ -2,17 +2,26 @@ import ExtensionLogic
 import Foundation
 import UntrustedText
 
-/// A flow record as one row of the Recent flows table: time, program, hostname, connection and
+/// A flow record as one row of the Recent flows table: time, app, destination, connection and
 /// verdict.
 ///
 /// The program is the code ID the extension found, which is whatever the code's builder chose, so
-/// it is escaped with `TerminalText` like every other attacker-controlled text. The extension
-/// never keeps a hostname, so the hostname column says only whether the system gave one.
+/// it is escaped with `TerminalText` like every other attacker-controlled text; so are the app's
+/// name, the hostname and the address, which the extension keeps in memory. The destination is
+/// the hostname, else the address.
 public struct FlowColumns: Equatable, Sendable, Identifiable {
   public let id: Int
   public let time: Date
   public let program: String
-  public let hostname: String
+  /// The app's name: the `.app` bundle's, else the executable's file name, else the program.
+  public let appName: String
+  /// The path the app's icon is read from, never shown as text: the `.app` bundle's, else the
+  /// executable's. Nil when the extension gave no path.
+  public let iconPath: String?
+  /// The hostname, else the address, else "Not given".
+  public let destination: String
+  /// The hostname and the address, escaped, as the filter's `host:` reads them.
+  public let host: [String]
   public let connection: String
   public let verdict: String
   /// The remote port, when the system gave one.
@@ -30,7 +39,13 @@ public struct FlowColumns: Equatable, Sendable, Identifiable {
     badge = VerdictBadge(record)
     rule = Self.rule(record.policy)
     program = Self.program(record.identity) + (record.onBehalfOfApp ? " (on its behalf)" : "")
-    hostname = record.hasHostname ? "Given" : "Not given"
+    let hostname = record.hostname.map(Self.escaped)
+    let address = record.remoteAddress.map(Self.escaped)
+    destination = hostname ?? address ?? (record.hasHostname ? "Given" : "Not given")
+    host = [hostname, address].compactMap { $0 }
+    let place = AppPlace(path: record.executablePath)
+    appName = place.name.map(Self.escaped) ?? program
+    iconPath = place.iconPath
     let proto =
       switch record.socketProtocol {
       case 6: "TCP"
@@ -70,7 +85,35 @@ public struct FlowColumns: Equatable, Sendable, Identifiable {
     }
   }
 
-  private static func escaped(_ text: String) -> String {
+  static func escaped(_ text: String) -> String {
     TerminalText.sanitized(text, limit: FlowLine.valueLimit)
+  }
+}
+
+/// Where an app is, read from its executable's path: the `.app` bundle holding it, if any.
+struct AppPlace: Equatable {
+  /// The bundle's or the file's name without `.app`; nil without a path.
+  let name: String?
+  /// The bundle's path, else the executable's.
+  let iconPath: String?
+
+  init(path: String?) {
+    guard let path, path.hasPrefix("/") else {
+      name = nil
+      iconPath = nil
+      return
+    }
+    let parts = path.split(separator: "/", omittingEmptySubsequences: true)
+    // The outermost bundle, as the system names an app by it, not a helper nested inside.
+    if let index = parts.firstIndex(where: { $0.hasSuffix(".app") && $0.count > 4 }) {
+      name = String(parts[index].dropLast(4))
+      iconPath = "/" + parts[...index].joined(separator: "/")
+    } else if let last = parts.last {
+      name = String(last)
+      iconPath = path
+    } else {
+      name = nil
+      iconPath = nil
+    }
   }
 }

@@ -84,7 +84,7 @@ private func record(
     record(.code(codeID: "EXAMPLE123/com.example.app", anchor: "developerID")), id: 7)
   #expect(row.id == 7)
   #expect(row.program == "EXAMPLE123/com.example.app")
-  #expect(row.hostname == "Given")
+  #expect(row.destination == "Given")
   #expect(row.connection == "TCP out, port 443")
   #expect(row.verdict == "Allowed")
   #expect(FlowColumns(record(.gone, verdict: .drop), id: 0).verdict == "Dropped")
