@@ -3,14 +3,16 @@ import Foundation
 /// What the Activity page's search field asks for.
 ///
 /// Words are separated by spaces and all must match. A word is plain text, which matches the
-/// program or the connection (so `tcp` and `443` work), or a token: `app:` (part of the program),
-/// `port:` (the remote port) or `verdict:` (`allowed`, `dropped`, `alerted` or `wouldDrop`). Case
-/// does not matter. A token the filter does not know, or with a value it cannot read, is plain
-/// text. There is no `host:`: the extension keeps no hostnames.
+/// program, the app's name, the connection or the destination (so `tcp`, `443` and part of a
+/// hostname work), or a token: `app:` (part of the program or the app's name), `host:` (part of the
+/// hostname or the address), `port:` (the remote port) or `verdict:` (`allowed`, `dropped`,
+/// `alerted` or `wouldDrop`). Case does not matter. A token the filter does not know, or with a
+/// value it cannot read, is plain text.
 public struct FlowFilter: Equatable, Sendable {
   public enum Term: Equatable, Sendable {
     case text(String)
     case app(String)
+    case host(String)
     case port(UInt16)
     case verdict(VerdictBadge.Kind)
   }
@@ -30,6 +32,7 @@ public struct FlowFilter: Equatable, Sendable {
     guard !value.isEmpty else { return .text(word) }
     switch key {
     case "app": return .app(value)
+    case "host": return .host(value)
     case "port": return UInt16(value).map(Term.port) ?? .text(word)
     case "verdict":
       let kind = VerdictBadge.Kind.allCases.first { $0.rawValue.lowercased() == value.lowercased() }
@@ -41,8 +44,11 @@ public struct FlowFilter: Equatable, Sendable {
   public func matches(_ row: FlowColumns) -> Bool {
     terms.allSatisfy { term in
       switch term {
-      case .text(let text): contains(row.program, text) || contains(row.connection, text)
-      case .app(let text): contains(row.program, text)
+      case .text(let text):
+        contains(row.program, text) || contains(row.appName, text)
+          || contains(row.connection, text) || row.host.contains { contains($0, text) }
+      case .app(let text): contains(row.program, text) || contains(row.appName, text)
+      case .host(let text): row.host.contains { contains($0, text) }
       case .port(let port): row.port == port
       case .verdict(let kind): row.badge.kind == kind
       }
