@@ -350,14 +350,19 @@ struct RecentFlowsView: View {
   let flows: RecentFlowsModel
   let policy: PolicyModel
   @State private var search = ""
-  @State private var selection: FlowColumns.ID?
+  @State private var selection: Set<FlowColumns.ID> = []
+  @State private var notice: FlowActionNotice?
+  @State private var allowing: FlowAllowDraft?
+  @State private var allowingFor: FlowColumns?
+  @State private var isWorking = false
   @State private var sortOrder = [KeyPathComparator(\FlowColumns.time, order: .reverse)]
 
   var body: some View {
     let visible = FlowFilter.visible(
       flows.rows, filter: FlowFilter(parsing: search), hidden: flows.hidden
     ).sorted(using: sortOrder)
-    let selected = visible.first { $0.id == selection }
+    let chosen = visible.filter { selection.contains($0.id) }
+    let selected = chosen.count == 1 ? chosen.first : nil
     VStack(alignment: .leading, spacing: 10) {
       HStack(alignment: .firstTextBaseline) {
         VStack(alignment: .leading, spacing: 2) {
@@ -415,9 +420,32 @@ struct RecentFlowsView: View {
           .width(min: 80, ideal: 100)
       }
       .contextMenu(forSelectionType: FlowColumns.ID.self) { ids in
-        if let row = visible.first(where: { ids.contains($0.id) }) {
+        let rows = visible.filter { ids.contains($0.id) }
+        if rows.count == 1, let row = rows.first {
+          FlowActionButtons(row: row, perform: perform)
+          Divider()
           Button("Hide \(row.program)") { flows.hide(row) }
+        } else if rows.count > 1 {
+          Button("Copy \(rows.count) Rows") { copy(FlowCopy.text(rows)) }
         }
+      }
+      .onCopyCommand {
+        chosen.isEmpty
+          ? []
+          : [NSItemProvider(object: FlowCopy.text(chosen.sorted(using: sortOrder)) as NSString)]
+      }
+      if let notice {
+        FlowNoticeStrip(
+          notice: notice, isWorking: isWorking,
+          undo: { undo in
+            isWorking = true
+            Task {
+              self.notice = await policy.session.undo(undo)
+              isWorking = false
+              policy.lookNow()
+            }
+          },
+          dismiss: { self.notice = nil })
       }
       Text(
         "Hostnames, addresses and paths are kept in the extension's memory only, until it stops."
@@ -428,13 +456,148 @@ struct RecentFlowsView: View {
     .padding(.top, 8)
     .inspector(
       isPresented: Binding(
-        get: { selected != nil }, set: { if !$0 { selection = nil } })
+        get: { selected != nil }, set: { if !$0 { selection = [] } })
     ) {
       if let selected {
-        FlowInspector(row: selected, policy: policy, hide: { flows.hide(selected) })
-          .inspectorColumnWidth(min: 240, ideal: 300, max: 420)
+        FlowInspector(
+          row: selected, policy: policy, hide: { flows.hide(selected) }, perform: perform
+        )
+        .inspectorColumnWidth(min: 240, ideal: 300, max: 420)
       }
     }
+    .sheet(item: $allowingFor) { row in
+      if let draft = allowing {
+        AllowSheet(
+          draft: Binding(get: { allowing ?? draft }, set: { allowing = $0 }), app: row.appName,
+          cancel: { allowingFor = nil },
+          confirm: { change in
+            allowingFor = nil
+            make(change)
+          })
+      }
+    }
+  }
+
+  /// Runs a menu or inspector action on `row`: copies at once, makes a block, opens the sheet.
+  private func perform(_ action: FlowActions.Action, _ row: FlowColumns) {
+    let offered = FlowActions(row)
+    switch action {
+    case .copyDestination: copy(FlowCopy.destinations([row]))
+    case .copyRow: copy(FlowCopy.text([row]))
+    case .blockApp: if let change = offered.blockApp() { make(change) }
+    case .blockHost: if let change = offered.blockHost() { make(change) }
+    case .allowHost:
+      allowing = offered.allowDraft()
+      allowingFor = allowing == nil ? nil : row
+    }
+  }
+
+  private func make(_ change: FlowRuleChange) {
+    isWorking = true
+    Task {
+      notice = await policy.session.make(change) { reason in await OwnerCheck.confirm(reason) }
+      isWorking = false
+      policy.lookNow()
+    }
+  }
+
+  private func copy(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+  }
+}
+
+/// The actions a row offers, as buttons; a disabled one is followed by why.
+private struct FlowActionButtons: View {
+  let row: FlowColumns
+  let perform: (FlowActions.Action, FlowColumns) -> Void
+
+  var body: some View {
+    ForEach(FlowActions(row).items) { item in
+      Button(item.title) { perform(item.action, row) }
+        .disabled(!item.isEnabled)
+        .help(item.disabledReason ?? "")
+      if let reason = item.disabledReason, item.action != .copyRow {
+        Text(reason).font(.caption).foregroundStyle(.secondary)
+      }
+    }
+  }
+}
+
+/// What a flow action made, with the way back.
+private struct FlowNoticeStrip: View {
+  let notice: FlowActionNotice
+  let isWorking: Bool
+  let undo: (RuleUndo) -> Void
+  let dismiss: () -> Void
+
+  var body: some View {
+    HStack {
+      Label(
+        notice.message,
+        systemImage: notice.succeeded ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+      )
+      .symbolRenderingMode(.multicolor)
+      .fixedSize(horizontal: false, vertical: true)
+      Spacer()
+      if let rule = notice.undo {
+        Button("Undo") { undo(rule) }.disabled(isWorking)
+      }
+      Button("Dismiss", action: dismiss)
+    }
+    .padding(8)
+    .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+    .accessibilityElement(children: .contain)
+  }
+}
+
+/// "Allow <host> for <App>…": the alert's choices and the sentence that is confirmed.
+private struct AllowSheet: View {
+  @Binding var draft: FlowAllowDraft
+  let app: String
+  let cancel: () -> Void
+  let confirm: (FlowRuleChange) -> Void
+
+  var body: some View {
+    Form {
+      Picker(
+        "Server",
+        selection: Binding(get: { draft.selection.choice.server }, set: { draft.set(server: $0) })
+      ) {
+        ForEach(draft.servers, id: \.self) { Text(draft.label($0)).tag($0) }
+      }
+      Picker(
+        "Port",
+        selection: Binding(get: { draft.selection.choice.port }, set: { draft.set(port: $0) })
+      ) {
+        ForEach(draft.ports, id: \.self) { Text(draft.label($0)).tag($0) }
+      }
+      Picker(
+        "How long",
+        selection: Binding(
+          get: { draft.selection.choice.duration }, set: { draft.set(duration: $0) })
+      ) {
+        ForEach(draft.durations, id: \.self) { Text(draft.label($0)).tag($0) }
+      }
+      Section {
+        Text(draft.sentence).fontWeight(.semibold)
+        if draft.needsPresence {
+          Text("This is broad or lasting, so macOS asks for your Touch ID or password first.")
+            .font(.callout).foregroundStyle(.secondary)
+        }
+      }
+      HStack {
+        Spacer()
+        Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+        Button("Allow") {
+          if let change = draft.change(at: Date()) { confirm(change) }
+        }
+        .keyboardShortcut(.defaultAction)
+      }
+    }
+    .formStyle(.grouped)
+    .frame(width: 440)
+    .padding(.bottom, 8)
   }
 }
 
@@ -480,6 +643,7 @@ private struct FlowInspector: View {
   let row: FlowColumns
   let policy: PolicyModel
   let hide: () -> Void
+  let perform: (FlowActions.Action, FlowColumns) -> Void
   @State private var explanation: FlowExplain.Outcome?
   @State private var isExplaining = false
 
@@ -493,6 +657,9 @@ private struct FlowInspector: View {
             Text(field.value).multilineTextAlignment(.trailing)
           }
         }
+      }
+      Section("Actions") {
+        FlowActionButtons(row: row, perform: perform)
       }
       Section {
         Button("Explain") {
