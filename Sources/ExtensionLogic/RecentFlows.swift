@@ -146,14 +146,19 @@ public struct RecentFlows: Sendable {
   }
 
   /// The lookup for record `sequence` finished with `identity`; `lookupMicroseconds` is nil when
-  /// the cache answered. Call it once per pending record.
+  /// the cache answered; `executablePath` is the program's path when the lookup found it, kept
+  /// unless the record has one. Call it once per pending record.
   public mutating func complete(
-    _ sequence: UInt64, identity: FlowIdentity, lookupMicroseconds: Int64?
+    _ sequence: UInt64, identity: FlowIdentity, lookupMicroseconds: Int64?,
+    executablePath: String? = nil
   ) {
     count(identity, lookupMicroseconds: lookupMicroseconds)
     guard let index = index(of: sequence), slots[index].identity == .pending else { return }
     slots[index].identity = identity
     slots[index].lookupMicroseconds = lookupMicroseconds
+    if slots[index].executablePath == nil {
+      slots[index].executablePath = FlowRecord.cut(executablePath, to: FlowRecord.pathLimit)
+    }
   }
 
   /// The records held, newest first.

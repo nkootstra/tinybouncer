@@ -253,6 +253,11 @@ system gave no audit token, and `identity=skipped` that more than 64 lookups wer
 `onBehalf=yes` marks a connection another process opened for the app. Hostnames and addresses are
 logged as private, so the log shows `<private>` unless private data logging is turned on.
 
+The extension also keeps each recent connection's hostname, remote address and program path in
+memory, for the app's Activity page: they are never written to disk or logged in clear, each is cut
+off (253, 64 and 1,024 characters), and only the team-signed app can read them; the command line and
+the MCP server cannot. They are gone when the extension stops.
+
 ### What the rules decide
 
 Each line ends, before the private fields, with what the rules decided: `policy=` (`allow`,
