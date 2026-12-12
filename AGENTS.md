@@ -162,7 +162,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   (`UninstallFlow`), where it runs from (`AppLocation`), the network check after a save
   (`NetworkCheck`), the restart message when the connection name went stale (`StaleDoor`), the window's headline, next action, header pill and development note (`HeaderPill`,
   `DevelopmentNote`, `StageReading`) and flows table with its verdict badge, filter (`host:`), hidden programs, inspector and its Explain
-  (`FlowColumns`, `VerdictBadge`, `FlowFilter`, `HiddenApps`, `FlowDetail`, `FlowExplain`):
+  (`FlowColumns`, `VerdictBadge`, `FlowFilter`, `HiddenApps`, `FlowDetail`, `FlowExplain`), its
+  row actions: block, allow sheet, copy, undo (`FlowActions`, `FlowAllowDraft`, `FlowCopy`,
+  `ControlSession.make`) → `FlowActionTests`:
   `ExtensionLogic`, `AppLogic` → `ExtensionLogicTests`, `AppLogicTests`; the shells in `Apps/` have
   no tests
 - The app as a Control API client, its one session and connection state (`ControlSession`,

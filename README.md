@@ -302,7 +302,15 @@ of the hostname or the address), `port:` and `verdict:` (`allowed`, `dropped`, `
 menu hides its program until the app quits, and selecting a row opens an inspector with its details: the
 hostname, address and program path, and an **Explain** button that asks the extension what the rules would
 decide for that connection now and why (the same `explainVerdict` call; incoming connections are not
-explained, as the record keeps no local port). All of it is escaped before it is shown. It asks the extension only when you click, and the extension answers
+explained, as the record keeps no local port). A row's menu and the inspector also offer **Block
+<app>** and **Block <host> for <app>** (one outgoing `deny` rule for the program's code ID, to any
+destination or to that exact host or address; applied at once, with an **Undo** under the table),
+**Allow <host> for <app>…** (a sheet with the connection alert's choices: this host, the whole domain
+or any server; this port or any; an hour, until the program quits or for ever; it says what it
+allows, and asks for Touch ID or your password first when the allow is broad or lasting), and Copy.
+A row without a code ID, or an incoming one, offers no rule and says why. Each is one `addRule` call
+that the extension's gate decides; the app shows its answer. Select several rows and press Cmd-C to
+copy them as text. All of it is escaped before it is shown. It asks the extension only when you click, and the extension answers
 only an app signed by the same team with the app's identifier. If the app cannot reach the extension
 it says so there; installing, keeping and removing the filter work the same either way.
 
