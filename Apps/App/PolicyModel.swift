@@ -105,7 +105,7 @@ final class PolicyModel {
     }
   }
 
-  /// Reads the proposals again, with what the tab shows beside them.
+  /// Reads the proposals again, with what the page shows beside them.
   func refreshProposals() async {
     guard !isReadingProposals else { return }
     isReadingProposals = true
@@ -124,12 +124,12 @@ final class PolicyModel {
     }
   }
 
-  /// The person's own rules as last read, for the read-only Rules tab.
+  /// The person's own rules as last read, for the read-only Rules page.
   private(set) var rules: [RuleColumns] = []
   /// The built-in rules as last read, under their headings, each with a switch.
   private(set) var builtInGroups: [BuiltInGroup] = []
   /// Why the rules could not be read, in the app's words, when the extension answered; without
-  /// a connection the tab shows `connectionWords` as they are now.
+  /// a connection the page shows `connectionWords` as they are now.
   private(set) var rulesProblem: String?
 
   /// How many rules of the person's own the last read found, built-in rules not counted; nil when

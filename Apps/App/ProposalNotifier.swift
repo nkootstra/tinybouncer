@@ -133,7 +133,7 @@ final class ProposalNotifier: NSObject, UNUserNotificationCenterDelegate {
     [.banner, .sound]
   }
 
-  /// A click opens the window on the proposal, or on the Proposals tab for a notice about
+  /// A click opens the window on the proposal, or on Requests for a notice about
   /// several.
   nonisolated func userNotificationCenter(
     _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
@@ -148,7 +148,7 @@ final class ProposalNotifier: NSObject, UNUserNotificationCenterDelegate {
       } else if allow != nil {
         router.present()
       } else {
-        router.present(.proposals, focus: id)
+        router.present(.requests, focus: id)
       }
     }
   }

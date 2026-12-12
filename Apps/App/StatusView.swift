@@ -2,7 +2,7 @@ import AppLogic
 import SwiftUI
 
 /// What the extension reports about the policy: the connection, any problem in plain words with
-/// what the person can do, the filter and mode, and the switch for agent access. Read when the tab
+/// what the person can do, the filter and mode, and the switch for agent access. Read when the page
 /// opens, on Refresh, and while the app runs (`PolicyModel.startWatching`).
 struct StatusView: View {
   let policy: PolicyModel
@@ -74,7 +74,7 @@ struct ProblemView: View {
   }
 }
 
-/// The agent access switch, in the Status tab and the menu-bar item. It shows what the service
+/// The agent access switch, in Overview and the menu-bar item. It shows what the service
 /// last reported, never what was clicked, so a cancelled Touch ID prompt leaves it off.
 struct AgentAccessToggle: View {
   let policy: PolicyModel
@@ -101,7 +101,7 @@ struct AgentAccessToggle: View {
   }
 }
 
-/// The switch for narrow allows by agents, in the Status tab and the menu-bar item. Like agent
+/// The switch for narrow allows by agents, in Overview and the menu-bar item. Like agent
 /// access it shows what the service last reported, and turning it on asks for Touch ID or the
 /// password first.
 struct NarrowAllowToggle: View {
