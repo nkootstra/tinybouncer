@@ -186,8 +186,9 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   (`RuleColumns`) → `RuleColumnsTests.swift`; the built-in rules under it with an On/Off switch,
   not counted as the person's own (`RuleList`, `BuiltInRow`, `PersonChange.switchBuiltIn`):
   `BuiltInRows.swift` → `BuiltInRowTests.swift`
-- The window's sidebar rows, Setup only while setup is incomplete, the Requests badge, where a link
-  lands (`SidebarItem`) → `SidebarItemTests.swift`
+- The window's sidebar rows, Setup only while the setup assistant has a screen, the Requests badge,
+  where a link lands (`SidebarItem`) → `SidebarItemTests.swift`; the assistant's one screen at a
+  time from the progress and what the person did (`SetupAssistant`) → `SetupAssistantTests.swift`
 - Waiting proposals in short, how long what they allow lasts (`TimeLimit`), the Dock badge, the
   row the window opens on (`ProposalGlance`, `WindowOpening`), reading while the app runs
   (`PollingSchedule`), the menu-bar item's state (`MenuBarStatus`), notifications of new ones

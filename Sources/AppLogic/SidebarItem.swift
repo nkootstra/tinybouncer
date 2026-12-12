@@ -33,11 +33,11 @@ public enum SidebarItem: String, CaseIterable, Hashable, Sendable {
     }
   }
 
-  /// The rows to show, top to bottom: Setup comes first while setup is not complete, and is gone
-  /// after.
-  public static func rows(setup: SetupProgress) -> [SidebarItem] {
+  /// The rows to show, top to bottom: Setup comes first while the setup assistant has a screen to
+  /// show (`SetupAssistant`), and is gone after.
+  public static func rows(showingSetup: Bool) -> [SidebarItem] {
     let rest: [SidebarItem] = [.overview, .activity, .rules, .requests]
-    return setup.isComplete ? rest : [.setup] + rest
+    return showingSetup ? [.setup] + rest : rest
   }
 
   /// The count on the row, nil for none: only Requests has one, the number of proposals waiting.
@@ -45,9 +45,9 @@ public enum SidebarItem: String, CaseIterable, Hashable, Sendable {
     self == .requests && glance.count > 0 ? glance.count : nil
   }
 
-  /// The row to show for the one asked for: Setup is not a row once setup is complete, so it gives
-  /// way to Overview.
-  public func shown(setup: SetupProgress) -> SidebarItem {
-    self == .setup && setup.isComplete ? .overview : self
+  /// The row to show for the one asked for: Setup is not a row once the assistant is over, so it
+  /// gives way to Overview.
+  public func shown(showingSetup: Bool) -> SidebarItem {
+    self == .setup && !showingSetup ? .overview : self
   }
 }
