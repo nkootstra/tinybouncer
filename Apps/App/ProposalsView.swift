@@ -108,6 +108,7 @@ struct ProposalsView: View {
 private struct ProposalCardView: View {
   let card: ProposalCard
   let policy: PolicyModel
+  @State private var confirming = false
 
   var body: some View {
     GroupBox {
@@ -155,9 +156,12 @@ private struct ProposalCardView: View {
         }
 
         Divider()
-        DecisionBar(card: card, policy: policy)
+        DecisionBar(card: card, policy: policy, onApprove: { confirming = true })
       }
       .padding(6)
+    }
+    .sheet(isPresented: $confirming) {
+      ApprovalSheet(card: card, policy: policy)
     }
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Proposal: \(card.summary)")
@@ -192,6 +196,7 @@ private struct RequesterSection: View {
 private struct DecisionBar: View {
   let card: ProposalCard
   let policy: PolicyModel
+  let onApprove: () -> Void
 
   var body: some View {
     HStack {
@@ -207,14 +212,65 @@ private struct DecisionBar: View {
       .disabled(policy.deciding != nil)
       .accessibilityLabel("Reject this proposal")
       .accessibilityHint("Closes it without changing anything.")
-      Button("Approve…") {
-        Task { await policy.approve(card.id) }
-      }
-      .disabled(policy.deciding != nil || card.approvalBlocked != nil)
-      .accessibilityLabel("Approve this proposal")
-      .accessibilityHint("Asks for Touch ID or your password, then makes every change it holds.")
-      .help("Asks for Touch ID or your password first")
+      Button("Approve…", action: onApprove)
+        .disabled(policy.deciding != nil || card.approvalBlocked != nil)
+        .accessibilityLabel("Approve this proposal")
+        .accessibilityHint("Shows what approving allows, then asks for Touch ID or your password.")
+        .help("Shows what approving allows, then asks for Touch ID or your password")
     }
+  }
+}
+
+/// What approving would allow, before Touch ID: the checklist, the outcome in one sentence, and
+/// Approve… (which then asks for Touch ID or the password and sends the one call) or Cancel.
+/// Every line is decided in `ApprovalChecks`; text a caller chose is escaped there.
+private struct ApprovalSheet: View {
+  let card: ProposalCard
+  let policy: PolicyModel
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    let now = Date()
+    VStack(alignment: .leading, spacing: 14) {
+      Text("Approve this proposal?").font(.title3.weight(.semibold))
+      VStack(alignment: .leading, spacing: 6) {
+        ForEach(Array(card.approval.lines(now: now).enumerated()), id: \.offset) { _, line in
+          Label {
+            Text(verbatim: line.text).fixedSize(horizontal: false, vertical: true)
+          } icon: {
+            switch line.level {
+            case .check:
+              Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            case .caution:
+              Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+          }
+          .accessibilityElement(children: .combine)
+          .accessibilityLabel((line.level == .check ? "Fine: " : "Caution: ") + line.text)
+        }
+      }
+      if let outcome = card.approval.outcome(now: now) {
+        Text(verbatim: outcome)
+          .font(.callout.weight(.semibold))
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .padding(8)
+          .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+      }
+      HStack {
+        Spacer()
+        Button("Cancel", role: .cancel) { dismiss() }
+          .keyboardShortcut(.cancelAction)
+        Button("Approve…") {
+          dismiss()
+          Task { await policy.approve(card.id) }
+        }
+        .keyboardShortcut(.defaultAction)
+        .accessibilityHint("Asks for Touch ID or your password, then makes every change.")
+      }
+    }
+    .padding(20)
+    .frame(width: 460)
   }
 }
 
