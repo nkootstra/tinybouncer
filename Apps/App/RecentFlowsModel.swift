@@ -17,9 +17,13 @@ final class RecentFlowsModel {
   private(set) var latestCounters: FlowCounters?
   private(set) var message: String? = "Click Refresh to ask the extension for its recent flows."
   private(set) var isRefreshing = false
-  /// The enforcement stage on the newest flow that was asked about the rules, as last read; nil
-  /// until a read has one.
-  private(set) var stage: EnforcementStage?
+  /// The enforcement stage read since the app last connected (`StageReading`); nil until then.
+  private(set) var stageReading = StageReading()
+  var stage: EnforcementStage? { stageReading.stage }
+
+  func connectionChanged(to connection: ConnectionState) {
+    stageReading.connectionChanged(to: connection)
+  }
 
   func refresh() {
     guard !isRefreshing else { return }
@@ -34,7 +38,7 @@ final class RecentFlowsModel {
         }
         counters = FlowLine.counters(snapshot.counters)
         latestCounters = snapshot.counters
-        stage = DevelopmentNote.stage(in: snapshot.records) ?? stage
+        stageReading.read(snapshot.records)
         message = rows.isEmpty ? "The extension has seen no flows yet." : nil
       case .failure(let failure):
         message = StatusText.capped(failure.sentence)
