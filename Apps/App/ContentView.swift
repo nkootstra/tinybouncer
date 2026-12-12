@@ -77,6 +77,20 @@ struct ContentView: View {
       }
     }
     .frame(minWidth: 780, minHeight: 560)
+    .overlay {
+      if router.paletteOpen {
+        let context = CommandPalette.Context(
+          status: policy.status, showingSetup: showingSetup,
+          canInstall: controller.location.canActivate,
+          uninstalling: controller.uninstalling.isRunning, mcpAvailable: MCPCopy.available)
+        PaletteView(palette: CommandPalette(context)) { action in
+          router.paletteOpen = false
+          run(action)
+        } close: {
+          router.paletteOpen = false
+        }
+      }
+    }
     .onAppear {
       router.windowOpened()
       router.openWindow = { openWindow(id: "main") }
@@ -111,6 +125,27 @@ struct ContentView: View {
     }
   }
 
+  /// Maps a palette action onto what the window already does for it: the sidebar, the same
+  /// `PolicyModel` calls the Overview and menu-bar controls make (Touch ID where they ask), the
+  /// toolbar's actions, and the copy of the MCP entry.
+  private func run(_ action: PaletteAction) {
+    switch action {
+    case .go(let item): router.show(item)
+    case .pause(let minutes): Task { await policy.make(.pause(minutes: minutes)) }
+    case .resume: Task { await policy.make(.resume) }
+    case .setMode(let mode): Task { await policy.make(.setMode(mode)) }
+    case .setAgentAccess(let on): Task { await policy.setAgentAccess(on: on) }
+    case .setNarrowAllow(let on): Task { await policy.setNarrowAllow(on: on) }
+    case .copyMCPSetup: MCPCopy.copy()
+    case .showActivity(let search):
+      router.activitySearch = search
+      router.show(.activity)
+    case .installFilter: controller.install()
+    case .removeFilter: controller.removeFilter()
+    case .uninstall: confirmsUninstall = true
+    }
+  }
+
   @ViewBuilder
   private func page(_ item: SidebarItem, local: SetupAssistant.Local) -> some View {
     switch item {
@@ -121,7 +156,8 @@ struct ContentView: View {
         agentDone = $0.agentDone
       }
     case .overview: StatusView(policy: policy)
-    case .activity: RecentFlowsView(flows: flows, policy: policy)
+    case .activity:
+      RecentFlowsView(flows: flows, policy: policy, search: $router.activitySearch)
     case .rules: RulesView(policy: policy)
     case .requests: ProposalsView(policy: policy, router: router)
     }
@@ -375,7 +411,7 @@ private enum MCPCopy {
 struct RecentFlowsView: View {
   let flows: RecentFlowsModel
   let policy: PolicyModel
-  @State private var search = ""
+  @Binding var search: String
   @State private var selection: Set<FlowColumns.ID> = []
   @State private var notice: FlowActionNotice?
   @State private var allowing: FlowAllowDraft?
@@ -724,5 +760,93 @@ private struct AppIcon: View {
     )
     .resizable()
     .frame(width: 16, height: 16)
+  }
+}
+
+/// The command palette: a search field over a list, centered over the window, kept to the
+/// keyboard: Up and Down move, Return runs, Escape closes. Which items there are and their order
+/// is `CommandPalette`; running one is the window's `run`.
+private struct PaletteView: View {
+  let palette: CommandPalette
+  let run: (PaletteAction) -> Void
+  let close: () -> Void
+  @State private var query = ""
+  @State private var highlighted = 0
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    let results = palette.results(for: query)
+    ZStack(alignment: .top) {
+      Color.black.opacity(0.15)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: close)
+        .accessibilityHidden(true)
+      VStack(spacing: 0) {
+        HStack(spacing: 8) {
+          Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+          TextField("Search actions, or app:name and host:name", text: $query)
+            .textFieldStyle(.plain)
+            .font(.title3)
+            .focused($focused)
+            .onSubmit {
+              if results.indices.contains(highlighted) { run(results[highlighted].action) }
+            }
+            .onKeyPress(.upArrow) {
+              highlighted = max(highlighted - 1, 0)
+              return .handled
+            }
+            .onKeyPress(.downArrow) {
+              highlighted = min(highlighted + 1, max(results.count - 1, 0))
+              return .handled
+            }
+            .onKeyPress(.escape) {
+              close()
+              return .handled
+            }
+        }
+        .padding(12)
+        Divider()
+        if results.isEmpty {
+          Text("No matching action")
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, minHeight: 60)
+        } else {
+          ScrollViewReader { proxy in
+            ScrollView {
+              LazyVStack(spacing: 2) {
+                ForEach(Array(results.enumerated()), id: \.element.id) { index, item in
+                  Label(item.title, systemImage: item.symbol)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(
+                      index == highlighted ? Color.accentColor.opacity(0.25) : .clear,
+                      in: RoundedRectangle(cornerRadius: 6)
+                    )
+                    .contentShape(Rectangle())
+                    .onTapGesture { run(item.action) }
+                    .id(index)
+                    .accessibilityAddTraits(index == highlighted ? .isSelected : [])
+                }
+              }
+              .padding(6)
+            }
+            .frame(maxHeight: 320)
+            .onChange(of: highlighted) { proxy.scrollTo(highlighted) }
+          }
+        }
+      }
+      .frame(width: 480)
+      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+      .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
+      .shadow(radius: 20, y: 8)
+      .padding(.top, 80)
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("Command palette")
+    }
+    .onAppear { focused = true }
+    // The best match is the one highlighted for each new query.
+    .onChange(of: query) { highlighted = 0 }
+    .onExitCommand(perform: close)
   }
 }
