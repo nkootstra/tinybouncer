@@ -174,3 +174,94 @@ func flowLine(record: FlowRecord, line: String) {
   #expect(flows.counters.cacheHits == .max)
   #expect(flows.counters.lookupMicrosecondsTotal == .max)
 }
+
+private func destinationFlow() -> FlowRecord {
+  FlowRecord(
+    time: Date(timeIntervalSince1970: 1), direction: .outbound, socketProtocol: 6,
+    remotePort: 443, hasHostname: true, verdict: .allow, identity: .pending,
+    hostname: "example.com", remoteAddress: "93.184.216.34",
+    executablePath: "/Applications/Example.app/Contents/MacOS/Example")
+}
+
+@Test func recordsKeepTheHostnameAddressAndPathThroughTheSnapshot() throws {
+  var flows = RecentFlows()
+  flows.add(destinationFlow())
+  let record = try #require(try FlowSnapshot.decoded(from: flows.snapshot.encoded()).records.first)
+  #expect(record.hostname == "example.com")
+  #expect(record.remoteAddress == "93.184.216.34")
+  #expect(record.executablePath == "/Applications/Example.app/Contents/MacOS/Example")
+}
+
+/// An extension from before the keys sends records without them, and an app from before them
+/// reads a newer record's extra keys as nothing.
+@Test func theDestinationKeysAreOptionalOnTheWire() throws {
+  var flows = RecentFlows()
+  flows.add(destinationFlow())
+  var object = try #require(
+    try JSONSerialization.jsonObject(with: flows.snapshot.encoded()) as? [String: Any])
+  var records = try #require(object["records"] as? [[String: Any]])
+  for key in ["hostname", "remoteAddress", "executablePath"] {
+    #expect(records[0][key] != nil)
+    records[0][key] = nil
+  }
+  object["records"] = records
+  let old = try JSONSerialization.data(withJSONObject: object)
+  let record = try #require(try FlowSnapshot.decoded(from: old).records.first)
+  #expect(record.hostname == nil && record.remoteAddress == nil && record.executablePath == nil)
+  #expect(record.hasHostname)
+
+  records[0]["somethingNewer"] = "x"
+  object["records"] = records
+  let newer = try JSONSerialization.data(withJSONObject: object)
+  #expect(try FlowSnapshot.decoded(from: newer).records.count == 1)
+}
+
+@Test func theDestinationStringsAreCutAtRecordTime() {
+  let long = String(repeating: "a", count: 5000)
+  let record = FlowRecord(
+    time: Date(), direction: .outbound, socketProtocol: 6, remotePort: 443, hasHostname: true,
+    verdict: .allow, identity: .pending, hostname: long, remoteAddress: long, executablePath: long)
+  #expect(record.hostname?.unicodeScalars.count == FlowRecord.hostnameLimit)
+  #expect(record.remoteAddress?.unicodeScalars.count == FlowRecord.addressLimit)
+  #expect(record.executablePath?.unicodeScalars.count == FlowRecord.pathLimit)
+  #expect(
+    FlowRecord(
+      time: Date(), direction: .outbound, socketProtocol: 6, remotePort: nil, hasHostname: false,
+      verdict: .allow, identity: .pending, hostname: "", remoteAddress: "", executablePath: ""
+    ).hostname == nil)
+}
+
+@Test func aLookupAddsThePathOnlyWhenTheRecordHasNone() {
+  var flows = RecentFlows()
+  let first = flows.add(flow(1))
+  flows.complete(first, identity: resolvedApp, lookupMicroseconds: 5, executablePath: "/bin/x")
+  #expect(flows.records[0].executablePath == "/bin/x")
+  var withPath = flow(2)
+  withPath.executablePath = "/bin/kept"
+  let second = flows.add(withPath)
+  flows.complete(second, identity: resolvedApp, lookupMicroseconds: 5, executablePath: "/bin/y")
+  #expect(flows.records[0].executablePath == "/bin/kept")
+}
+
+/// The longest strings, every character escaped to six bytes by the encoder, still fit a snapshot.
+@Test func aFullSnapshotOfTheLongestStringsStaysUnderTheSizeLimit() throws {
+  let escaped = String(repeating: "\u{1}", count: 1024)
+  var flows = RecentFlows()
+  for second in 0..<flows.capacity {
+    flows.add(
+      FlowRecord(
+        time: Date(timeIntervalSince1970: TimeInterval(second)), direction: .outbound,
+        socketProtocol: 6, remotePort: 443, hasHostname: true, verdict: .allow,
+        identity: .pending, hostname: String(escaped.prefix(253)),
+        remoteAddress: String(escaped.prefix(64)), executablePath: escaped))
+  }
+  let data = try flows.snapshot.encoded()
+  #expect(data.count < FlowSnapshot.maximumEncodedSize)
+  #expect(try FlowSnapshot.decoded(from: data).records.count == flows.capacity)
+}
+
+/// The log line is public: it never carries the hostname, address or path.
+@Test func theFlowLineLeavesOutTheDestination() {
+  let line = FlowLine.text(destinationFlow())
+  #expect(!line.contains("example.com") && !line.contains("93.184") && !line.contains("Example"))
+}

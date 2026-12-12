@@ -5,8 +5,15 @@ import Identity
 /// lookup works, how long it takes, which flows come without a hostname and what the rules
 /// decided, and nothing more.
 ///
-/// It never holds the hostname, the remote address, a path, arguments, environment or payload
-/// bytes: records are shown in the app and kept in memory for as long as the extension runs.
+/// It holds, in memory only until the extension stops, the hostname the system gave, the remote
+/// address and the executable's path, each cut off at record time (`FlowRecord.hostnameLimit`,
+/// `addressLimit`, `pathLimit`). They are attacker-controlled and private: never written to disk,
+/// never logged in clear (`FlowLine.text` leaves them out) and served only on the flows endpoint,
+/// whose peer must be the team-signed app (`PeerRequirement`). Arguments, environment and payload
+/// bytes are never held.
+///
+/// The coding is tolerant: the three added keys are optional, so a record from an older extension
+/// decodes with them nil, and an older app ignores them in a newer record.
 public struct FlowRecord: Hashable, Sendable, Codable {
   /// When the flow reached the filter, as the caller read its clock.
   public var time: Date
@@ -17,6 +24,13 @@ public struct FlowRecord: Hashable, Sendable, Codable {
   public var remotePort: UInt16?
   /// Whether the system told the filter the hostname the flow was opened by.
   public var hasHostname: Bool
+  /// The hostname the system gave for the flow, when it did; at most `hostnameLimit` scalars.
+  public var hostname: String?
+  /// The remote address as the system printed it, with its zone if any; at most `addressLimit`.
+  public var remoteAddress: String?
+  /// The path of the executable behind the source app's audit token, when it could be read; at
+  /// most `pathLimit` scalars.
+  public var executablePath: String?
   public var verdict: FlowVerdict
   /// Who opened the flow: the code behind its source app's audit token.
   public var identity: FlowIdentity
@@ -32,7 +46,8 @@ public struct FlowRecord: Hashable, Sendable, Codable {
   public init(
     time: Date, direction: FlowDirection, socketProtocol: Int32, remotePort: UInt16?,
     hasHostname: Bool, verdict: FlowVerdict, identity: FlowIdentity,
-    lookupMicroseconds: Int64? = nil, onBehalfOfApp: Bool = false, policy: PolicyOutcome? = nil
+    lookupMicroseconds: Int64? = nil, onBehalfOfApp: Bool = false, policy: PolicyOutcome? = nil,
+    hostname: String? = nil, remoteAddress: String? = nil, executablePath: String? = nil
   ) {
     self.time = time
     self.direction = direction
@@ -44,6 +59,25 @@ public struct FlowRecord: Hashable, Sendable, Codable {
     self.lookupMicroseconds = lookupMicroseconds
     self.onBehalfOfApp = onBehalfOfApp
     self.policy = policy
+    self.hostname = Self.cut(hostname, to: Self.hostnameLimit)
+    self.remoteAddress = Self.cut(remoteAddress, to: Self.addressLimit)
+    self.executablePath = Self.cut(executablePath, to: Self.pathLimit)
+  }
+
+  /// Longest hostname kept, in Unicode scalars: a DNS name's 253.
+  public static let hostnameLimit = 253
+  /// Longest remote address kept, in Unicode scalars: room for an IPv6 address with a zone.
+  public static let addressLimit = 64
+  /// Longest executable path kept, in Unicode scalars.
+  public static let pathLimit = 1024
+
+  /// `text` cut to `limit` Unicode scalars; nil for nil or empty text.
+  public static func cut(_ text: String?, to limit: Int) -> String? {
+    guard let text, !text.isEmpty else { return nil }
+    guard text.unicodeScalars.count > limit else { return text }
+    var result = String.UnicodeScalarView()
+    result.append(contentsOf: text.unicodeScalars.prefix(limit))
+    return String(result)
   }
 }
 

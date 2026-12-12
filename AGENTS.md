@@ -191,7 +191,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   (`PollingSchedule`), the menu-bar item's state (`MenuBarStatus`), notifications of new ones
   (`ProposalArrivals`, `ProposalNotice`), the MCP entry it copies (`MCPConfig`), its counters
   (`FlowTally`): `AppLogic` → the `AppLogicTests` file named after each
-- Development extension's verdict, recent flows, counters, flow line and its lookup trace with
+- Development extension's verdict, recent flows (memory-only hostname, address and path, capped, never in
+  the log line), counters, flow line and its lookup trace with
   the executable's place (`ExecutablePlace`), snapshot, who may read them
   over XPC (`PeerRequirement`): `ExtensionLogic` → `ExtensionLogicTests`
 - The XPC door, each peer's endpoint and requirement, what each may ask to be served as and the
