@@ -48,6 +48,8 @@ public struct ProposalCard: Identifiable, Hashable, Sendable {
   public let approvalBlocked: String?
   /// How long what it allows lasts, when it ends by itself.
   public let timeLimit: TimeLimit?
+  /// What the sheet before Touch ID states about approving it.
+  public let approval: ApprovalChecks
 
   /// - Parameters:
   ///   - filing: The audit entry that filed the proposal, nil when it was not found.
@@ -61,6 +63,7 @@ public struct ProposalCard: Identifiable, Hashable, Sendable {
     expiresAt = proposal.expiresAt
     changes = proposal.changes.map { ProposalWords.card($0, rules: rules) }
     timeLimit = TimeLimit(proposal.changes)
+    approval = ApprovalChecks(proposal, filing: filing)
     effect =
       "Widens access. The extension files a change as a proposal only when, taken together, it"
       + " may let more traffic through or give agents more power."

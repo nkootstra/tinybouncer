@@ -170,7 +170,8 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
 - The app as a Control API client, its one session and connection state (`ControlSession`,
   `ConnectionState`): `AppLogic` → `AppLogicTests` (in-process fakes only, never the system)
 - The app's Requests page: wording, escaping, verified versus claimed requester, rejecting
-  (`ProposalCard`, `ProposalBoard`, `RuleWords`): `AppLogic` → `ProposalCardTests.swift`
+  (`ProposalCard`, `ProposalBoard`, `RuleWords`): `AppLogic` → `ProposalCardTests.swift`; the checklist and outcome sentence the approve sheet shows (`ApprovalChecks`) →
+  `ApprovalChecksTests.swift`
 - What waits for the owner's Touch ID or password, its reason, approving only after it
   (`PersonAction`, `PresenceReason`, `ControlSession.approve`): `PersonCheck.swift` →
   `ApproveTests.swift`; the LocalAuthentication call: `Apps/App/OwnerCheck.swift`; the mode and
