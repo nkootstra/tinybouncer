@@ -110,6 +110,20 @@ func theScreenFollowsTheProgress(_ c: SetupCase) {
   #expect(shown?.primary == .showInFinder)
 }
 
+/// The mode screen recommends Quiet in plain words and names the others.
+@Test func theModeScreenRecommendsQuiet() throws {
+  let shown = try #require(
+    screen(
+      SetupProgress(extensionState: enabled, filter: .on, confirmation: .kept), seen))
+  #expect(shown.step == .mode)
+  #expect(
+    shown.sentence.hasPrefix(
+      "Quiet is recommended: apps you can trust connect without asking; Tiny Bouncer asks only"
+        + " about unsigned or untrusted code. Everything is listed in Activity."))
+  #expect(shown.sentence.contains("Alert: ask about every new connection."))
+  #expect(shown.sentence.contains("Allow unknown") && shown.sentence.contains("Deny unknown"))
+}
+
 @Test func aRestartIsAskedForOnTheInstallScreen() {
   let shown = screen(
     SetupProgress(extensionState: .activatedAfterRestart, filter: .notInstalled))

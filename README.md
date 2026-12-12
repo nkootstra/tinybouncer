@@ -504,8 +504,10 @@ and 16 seconds and then every 30 seconds, as long as a window can be seen.
 The app's window has a source-list sidebar with **Overview**, **Activity**, **Rules**, **Requests**
 and, until setup is over, **Setup**, which the window then opens on. Setup is an assistant with one
 decision per screen and a step indicator: welcome, install the filter, approve it in System Settings
-(it moves on by itself), keep the filter, choose the mode for a connection no rule covers, and
-connect an agent (optional: copy the MCP entry, or "Maybe Later"). What shows follows what macOS
+(it moves on by itself), keep the filter, read what the mode does for a connection no rule covers
+(Quiet is recommended: apps you can trust connect without asking, and Tiny Bouncer asks only about
+unsigned or untrusted code; Alert asks about every new connection; the screen only explains, and a
+new install starts in Quiet), and connect an agent (optional: copy the MCP entry, or "Maybe Later"). What shows follows what macOS
 and the extension report; only the welcome, the mode and the agent screen being done are kept
 between runs. A person whose setup was complete before the assistant never sees it. The filter's
 state, the connection and the install, remove and uninstall actions are in the toolbar.
@@ -629,7 +631,7 @@ same team. A build of the app signed by that team without this check, or code th
 some other way, is not stopped by it. That the prompt appears from the sandboxed app has not been
 tried on a Mac yet; if it cannot appear, nothing is approved.
 
-**Overview** shows the filter and the mode in plain words, and anything wrong with what the
+**Overview** shows the filter and the mode in plain words (Quiet is marked as recommended), and anything wrong with what the
 extension serves. When it could not read its saved policy (see [The policy store at
 start](#the-policy-store-at-start)), the toolbar, Overview and Requests say what that means:
 no saved rules or proposals, alert mode, agent access off, and every change refused, approving and

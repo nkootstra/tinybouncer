@@ -134,6 +134,9 @@ func anythingButTighteningIsNotSentUnasked(effect: ChangeEffect?, asked: Int) as
     #expect(!ModeWords.line(mode).contains("waits"))
   }
   #expect(
+    ModeWords.line(.alertOnRisk).hasPrefix("Quiet: apps you can trust connect without asking"))
+  #expect(ModeWords.line(.alert).hasPrefix("Ask about every new connection."))
+  #expect(
     PersonChange.setMode(.silentAllow).reason
       == "change the mode to allow unknown, which may let more traffic through")
   #expect(

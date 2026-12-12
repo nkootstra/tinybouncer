@@ -175,7 +175,8 @@ public enum ProposalWords {
   public static func mode(_ mode: OperationMode) -> String {
     switch mode {
     case .alertOnRisk:
-      "Quiet: asks you about a connection no rule covers, or an ask rule covers, only when the program is unsigned or untrusted"
+      "Quiet (recommended): apps you can trust connect without asking; Tiny Bouncer asks only "
+        + "about unsigned or untrusted code. Everything is listed in Activity"
     case .alert: "Alert: asks you about a connection no rule covers, or an ask rule covers"
     case .silentAllow: "Allow unknown: allows a connection no rule covers, or an ask rule covers"
     case .silentDeny: "Deny unknown: denies a connection no rule covers, or an ask rule covers"

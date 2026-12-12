@@ -18,6 +18,7 @@ private func status(
 /// The filter and the mode in plain words.
 @Test(arguments: [
   (status(), "Running", "Alert: asks you"),
+  (status(mode: .alertOnRisk), "Running", "Quiet (recommended): apps you can trust connect"),
   (status(filter: .off, mode: .silentAllow), "Off", "Allow unknown: allows"),
   (
     status(filter: .paused(until: Date(timeIntervalSince1970: 1_800_000_000)), mode: .silentDeny),
