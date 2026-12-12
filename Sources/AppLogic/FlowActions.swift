@@ -191,7 +191,7 @@ public struct FlowAllowDraft: Equatable, Sendable {
       protocol: networkProtocol, direction: .outgoing, owner: .me)
     var selection = AlertSelection(AlertChoices(AlertCard(alert)))
     selection.set(verdict: .allow)
-    selection.set(duration: AlertChoices.hour)
+    selection.set(duration: .always)
     self.selection = selection
   }
 

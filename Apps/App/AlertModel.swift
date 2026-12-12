@@ -97,6 +97,7 @@ final class AlertModel {
     guard choices.durations.contains(.once) else { return }
     var pick = AlertSelection(choices)
     pick.set(verdict: .deny)
+    pick.set(duration: .once)
     send(pick)
   }
 

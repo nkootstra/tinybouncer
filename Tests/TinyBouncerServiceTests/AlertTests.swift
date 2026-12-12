@@ -239,8 +239,7 @@ func onceMakesNoRuleButIsRecorded(verdict: AlertVerdict) async throws {
   await fixture.service.registerAlert(alert(1))
   for broad in [
     choice(.allow, .wholeDomain), choice(.allow, .anyServer), choice(.allow, .thisHost, .anyPort),
-    choice(.allow, .thisHost, .thisPort, .always),
-    choice(.allow, .thisHost, .thisPort, .hours(25)),
+    choice(.allow, .wholeDomain, .thisPort, .always),
   ] {
     let result = try await fixture.send(answerRequest(1, broad))
     guard case .failure(.invalidRequest) = result else {
@@ -260,7 +259,7 @@ func onceMakesNoRuleButIsRecorded(verdict: AlertVerdict) async throws {
   #expect(outcome(deny)?.rule?.definition.action == .deny)
   await fixture.service.registerAlert(alert(3, hostname: "c.example.net"))
   let narrow = try await fixture.send(
-    answerRequest(3, choice(.allow, .thisHost, .thisPort, .hours(24))))
+    answerRequest(3, choice(.allow, .thisHost, .thisPort, .always)))
   #expect(outcome(narrow)?.rule != nil)
 }
 

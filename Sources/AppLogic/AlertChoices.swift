@@ -63,9 +63,10 @@ public struct AlertChoices: Hashable, Sendable {
   }
 }
 
-/// The person's pick for one alert, starting from the safe defaults: Deny, this host, this port,
-/// once. Nothing broad is preselected. Whatever is set is kept to what `AlertChoices` offers, so a
-/// selection always names an answer the alert supports.
+/// The person's pick for one alert, starting from the quiet defaults: Allow, this host, this port,
+/// for ever (the narrowest place; the longest time). Nothing broad is preselected, and Deny stays
+/// one click. Whatever is set is kept to what `AlertChoices` offers, so a selection always names
+/// an answer the alert supports; an alert that offers no `always` starts at its first duration.
 public struct AlertSelection: Hashable, Sendable {
   public private(set) var verdict: AlertVerdict
   public private(set) var server: AlertServer
@@ -75,11 +76,12 @@ public struct AlertSelection: Hashable, Sendable {
 
   public init(_ choices: AlertChoices) {
     self.choices = choices
-    verdict = .deny
+    verdict = .allow
     // The narrowest offered; a connection with no name and no address can only be any server.
     server = choices.servers.first ?? .anyServer
     port = choices.ports.first ?? .anyPort
-    duration = choices.durations.first ?? .once
+    duration =
+      choices.durations.contains(.always) ? .always : (choices.durations.first ?? .once)
   }
 
   public mutating func set(verdict: AlertVerdict) { self.verdict = verdict }
@@ -101,8 +103,8 @@ public struct AlertSelection: Hashable, Sendable {
     AlertChoice(verdict: verdict, server: server, port: port, duration: duration)
   }
 
-  /// Whether sending it waits for the owner's Touch ID or password: an allow that is broad or
-  /// lasting (`AlertChoice.needsPresence`).
+  /// Whether sending it waits for the owner's Touch ID or password: an allow that is broad
+  /// (`AlertChoice.needsPresence`).
   public var needsPresence: Bool { choice.needsPresence }
 
   /// Whether it can be sent: something is offered.

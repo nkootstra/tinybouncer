@@ -306,8 +306,8 @@ explained, as the record keeps no local port). A row's menu and the inspector al
 <app>** and **Block <host> for <app>** (one outgoing `deny` rule for the program's code ID, to any
 destination or to that exact host or address; applied at once, with an **Undo** under the table),
 **Allow <host> for <app>…** (a sheet with the connection alert's choices: this host, the whole domain
-or any server; this port or any; an hour, until the program quits or for ever; it says what it
-allows, and asks for Touch ID or your password first when the allow is broad or lasting), and Copy.
+or any server; this port or any; an hour, until the program quits or for ever (the start); it says what it
+allows, and asks for Touch ID or your password first when the allow is broad), and Copy.
 A row without a code ID, or an incoming one, offers no rule and says why. Each is one `addRule` call
 that the extension's gate decides; the app shows its answer. Select several rows and press Cmd-C to
 copy them as text. All of it is escaped before it is shown. It asks the extension only when you click, and the extension answers
@@ -676,9 +676,10 @@ the panel cannot be seen. Its buttons ignore input for the first second each ale
 and Space answer nothing; Escape, once the panel has been clicked, denies this connection once.
 
 Choose a host (this host, the whole domain where one is known, any server), a port and how long
-(once, 1 hour, until the program quits, always), then **Deny** or **Allow**. The defaults are Deny,
-this host, this port, once. Only an allow that is broad or lasting (the whole domain, any server,
-any port, always) asks for Touch ID or the password first; a deny and a narrow allow do not. The
+(once, 1 hour, until the program quits, always), then **Deny** or **Allow**. The defaults are Allow,
+this host, this port, always; Deny is one click, and Escape denies once. Only an allow that is broad
+(the whole domain, any server, any port) asks for Touch ID or the password first; a deny and an
+allow of one host and port do not, however long it lasts. The
 app sends one `answerAlert` call, and the extension makes the rule from the alert's own facts, so
 the app cannot name another program than the one waiting.
 

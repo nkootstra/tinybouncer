@@ -117,16 +117,19 @@ func onceMakesNoRule(verdict: AlertVerdict) throws {
   }
 }
 
-/// Only an allow that is permanent, long, or covers more than one host and port needs the person.
+/// Only an allow that is broad in reach needs the person; how long it lasts does not matter.
 @Test(arguments: [
   (AlertVerdict.deny, AlertServer.anyServer, AlertPort.anyPort, AlertDuration.always, false),
   (.allow, .thisHost, .thisPort, .once, false),
   (.allow, .thisHost, .thisPort, .hours(1), false),
   (.allow, .thisHost, .thisPort, .hours(24), false),
-  (.allow, .thisHost, .thisPort, .hours(25), true),
+  (.allow, .thisHost, .thisPort, .hours(25), false),
   (.allow, .thisHost, .thisPort, .untilQuit, false),
   (.allow, .thisHost, .thisPort, .untilLogout, false),
-  (.allow, .thisHost, .thisPort, .always, true),
+  (.allow, .thisHost, .thisPort, .always, false),
+  (.allow, .wholeDomain, .thisPort, .always, true),
+  (.allow, .anyServer, .anyPort, .always, true),
+  (.deny, .wholeDomain, .anyPort, .once, false),
   (.allow, .wholeDomain, .thisPort, .once, true),
   (.allow, .anyServer, .thisPort, .hours(1), true),
   (.allow, .thisHost, .anyPort, .hours(1), true),
