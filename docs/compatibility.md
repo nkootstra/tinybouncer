@@ -59,8 +59,8 @@ less than its sender meant.
 - `listAlerts` names nothing. `answerAlert` names `id`, `answer` and, optionally, `presenceChecked`;
   `answer` names exactly `verdict`, `server`, `port` and `duration`, a choice and never a rule, so
   no program, host or role can ride along: the service builds the rule from the alert's own facts.
-  Both need `admin`. An answer for which `AlertChoice.needsPresence` holds, an allow for ever or
-  beyond 24 hours, for a whole domain, any server or any port, is `invalidRequest` without
+  Both need `admin`. An answer for which `AlertChoice.needsPresence` holds, an allow for a whole
+  domain, any server or any port, however long it lasts, is `invalidRequest` without
   `presenceChecked: true`; the service records that claim and cannot check it. A choice whose
   rule cannot be made (an unidentified program, a whole domain with no registrable domain, hours
   outside 1 to 720) is `invalidRequest`, and an alert that is not there is `notFound`.

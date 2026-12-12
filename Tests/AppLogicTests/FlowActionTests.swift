@@ -113,12 +113,12 @@ func aRowWithoutACodeIDOffersNoRuleAndSaysWhy(identity: FlowIdentity, reason: St
   #expect(!FlowCopy.text([row]).unicodeScalars.contains { $0.value == 0x1B })
 }
 
-@Test func theAllowSheetStartsNarrowAndLastsAnHour() throws {
+@Test func theAllowSheetStartsNarrowAndLastsForEver() throws {
   let draft = try #require(actions(flow()).allowDraft())
   #expect(draft.servers == [.thisHost, .wholeDomain, .anyServer])
   #expect(draft.ports == [.thisPort, .anyPort])
   #expect(draft.durations == [.hours(1), .untilQuit, .always])
-  #expect(draft.sentence == "Example may reach api.Example.com:443 for 1 hour")
+  #expect(draft.sentence == "Example may reach api.Example.com:443 for ever")
   #expect(!draft.needsPresence)
 }
 
@@ -139,11 +139,11 @@ func aRowWithoutACodeIDOffersNoRuleAndSaysWhy(identity: FlowIdentity, reason: St
 
 @Test func anIPv6HostIsBracketedBeforeItsPort() throws {
   let draft = try #require(actions(flow(hostname: nil, address: "2001:db8::1")).allowDraft())
-  #expect(draft.sentence == "Example may reach [2001:db8::1]:443 for 1 hour")
+  #expect(draft.sentence == "Example may reach [2001:db8::1]:443 for ever")
 }
 
 @Test(arguments: [
-  (AlertServer.thisHost, AlertPort.thisPort, AlertDuration.always, true),
+  (AlertServer.thisHost, AlertPort.thisPort, AlertDuration.always, false),
   (.thisHost, .thisPort, .untilQuit, false),
   (.thisHost, .thisPort, .hours(1), false),
   (.wholeDomain, .thisPort, .hours(1), true),
@@ -173,7 +173,9 @@ func theOwnerMustBePresentForABroadOrLastingAllow(
         process: .codeID(try #require(CodeID(codeText))), owner: .me,
         remote: .host(DNSName("api.example.com")), ports: .only([PortRange(443)]),
         protocol: .tcp, direction: .outgoing, action: .allow, priority: .normal))
-  #expect(change.rule.lifetime == .until(now.addingTimeInterval(3600)))
+  #expect(change.rule.lifetime == .forever)
+  draft.set(duration: .hours(1))
+  #expect(draft.change(at: now)?.rule.lifetime == .until(now.addingTimeInterval(3600)))
   draft.set(duration: .untilQuit)
   #expect(draft.change(at: now)?.rule.lifetime == .untilQuit)
 }
@@ -230,10 +232,10 @@ private func saved(_ session: ControlSession) async throws -> [Rule] {
   #expect(!again.succeeded && again.message.hasPrefix("Not undone."))
 }
 
-@Test func aLastingAllowWaitsForTheOwnerAndSendsNothingWithoutIt() async throws {
+@Test func aBroadAllowWaitsForTheOwnerAndSendsNothingWithoutIt() async throws {
   let session = session(service())
   var draft = try #require(actions(flow()).allowDraft())
-  draft.set(duration: .always)
+  draft.set(server: .wholeDomain)
   let change = try #require(draft.change(at: Date()))
   let refused = await session.make(change) { _ in false }
   #expect(!refused.succeeded && refused.message.hasPrefix("Not made: the system did not confirm"))

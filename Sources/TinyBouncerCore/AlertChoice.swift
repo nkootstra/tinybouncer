@@ -33,8 +33,6 @@ public enum AlertDuration: Hashable, Sendable {
 
   /// The most hours an answer may last; a longer one is `always`.
   public static let maximumHours = 24 * 30
-  /// The most hours a narrow answer may last without the person proving they are there.
-  public static let narrowHours = 24
 }
 
 extension AlertDuration: Codable {
@@ -113,16 +111,10 @@ public struct AlertChoice: Hashable, Sendable, Codable {
   }
 
   /// Whether the answer widens access so far that the person must be present for it: an allow
-  /// that lasts for ever or more than a day, covers a whole domain or any server, or any port.
-  /// A deny never needs it, nor does an allow of one host and port for a day or less.
+  /// that covers a whole domain or any server, or any port. How long it lasts does not matter: an
+  /// allow of one host and one port is narrow even for ever. A deny never needs it.
   public var needsPresence: Bool {
-    guard verdict == .allow else { return false }
-    if server != .thisHost || port == .anyPort { return true }
-    switch duration {
-    case .always: return true
-    case .hours(let hours): return hours > AlertDuration.narrowHours
-    case .once, .untilQuit, .untilLogout: return false
-    }
+    verdict == .allow && (server != .thisHost || port == .anyPort)
   }
 }
 
