@@ -343,11 +343,19 @@ private struct StepRow: View {
   }
 }
 
-/// The extension's recent flows, newest first, read only; fetched when Refresh is clicked.
+/// The extension's recent flows, read only; fetched when Refresh is clicked. A filter bar narrows
+/// the table, and the inspector on the right shows the selected flow. Decisions are in `AppLogic`.
 struct RecentFlowsView: View {
   let flows: RecentFlowsModel
+  @State private var search = ""
+  @State private var selection: FlowColumns.ID?
+  @State private var sortOrder = [KeyPathComparator(\FlowColumns.time, order: .reverse)]
 
   var body: some View {
+    let visible = FlowFilter.visible(
+      flows.rows, filter: FlowFilter(parsing: search), hidden: flows.hidden
+    ).sorted(using: sortOrder)
+    let selected = visible.first { $0.id == selection }
     VStack(alignment: .leading, spacing: 10) {
       HStack(alignment: .firstTextBaseline) {
         VStack(alignment: .leading, spacing: 2) {
@@ -369,25 +377,116 @@ struct RecentFlowsView: View {
         }
         .disabled(flows.isRefreshing)
       }
-      Table(flows.rows) {
-        TableColumn("Time") { row in
+      HStack {
+        TextField(
+          "Filter: text, app:, port:, verdict:", text: $search
+        )
+        .textFieldStyle(.roundedBorder)
+        if !flows.hidden.programs.isEmpty {
+          Button("Show \(flows.hidden.programs.count) hidden") { flows.showHidden() }
+        }
+      }
+      Table(visible, selection: $selection, sortOrder: $sortOrder) {
+        TableColumn("Time", value: \.time) { row in
           Text(row.time, format: .dateTime.hour().minute().second())
             .monospacedDigit()
         }
         .width(min: 70, ideal: 80, max: 100)
-        TableColumn("Program", value: \.program)
-          .width(min: 160, ideal: 260)
-        TableColumn("Hostname", value: \.hostname)
-          .width(min: 70, ideal: 80, max: 100)
-        TableColumn("Connection", value: \.connection)
+        TableColumn("App", value: \.program) { row in
+          Text(row.program).lineLimit(1).truncationMode(.middle)
+        }
+        .width(min: 140, ideal: 240)
+        TableColumn("Destination", value: \.hostname)
+          .width(min: 70, ideal: 90, max: 110)
+        TableColumn("Port/Proto", value: \.connection)
           .width(min: 110, ideal: 130)
-        TableColumn("Verdict", value: \.verdict)
-          .width(min: 60, ideal: 70, max: 90)
+        TableColumn("Verdict", value: \.verdict) { row in
+          VerdictBadgeView(badge: row.badge)
+        }
+        .width(min: 80, ideal: 100, max: 120)
+        TableColumn("Rule", value: \.rule)
+          .width(min: 80, ideal: 100)
       }
-      Text("The extension keeps no hostnames; Hostname says whether the system gave one.")
+      .contextMenu(forSelectionType: FlowColumns.ID.self) { ids in
+        if let row = visible.first(where: { ids.contains($0.id) }) {
+          Button("Hide \(row.program)") { flows.hide(row) }
+        }
+      }
+      Text("The extension keeps no hostnames; Destination says whether the system gave one.")
         .font(.footnote)
         .foregroundStyle(.secondary)
     }
     .padding(.top, 8)
+    .inspector(
+      isPresented: Binding(
+        get: { selected != nil }, set: { if !$0 { selection = nil } })
+    ) {
+      if let selected {
+        FlowInspector(row: selected, hide: { flows.hide(selected) })
+          .inspectorColumnWidth(min: 240, ideal: 300, max: 420)
+      }
+    }
+  }
+}
+
+/// A small capsule with the verdict in words; the look follows `VerdictBadge.look`.
+private struct VerdictBadgeView: View {
+  let badge: VerdictBadge
+
+  var body: some View {
+    Text(badge.label)
+      .font(.caption)
+      .padding(.horizontal, 8)
+      .padding(.vertical, 2)
+      .foregroundStyle(foreground)
+      .background(fill, in: Capsule())
+      .overlay {
+        if badge.look == .redOutline {
+          Capsule().strokeBorder(.red, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+        }
+      }
+  }
+
+  private var foreground: Color {
+    switch badge.look {
+    case .neutral: .secondary
+    case .red: .white
+    case .orange: .black
+    case .redOutline: .red
+    }
+  }
+
+  private var fill: Color {
+    switch badge.look {
+    case .neutral: Color.secondary.opacity(0.15)
+    case .red: .red
+    case .orange: .orange
+    case .redOutline: .clear
+    }
+  }
+}
+
+/// The selected flow's details; the text comes escaped from `FlowDetail`.
+private struct FlowInspector: View {
+  let row: FlowColumns
+  let hide: () -> Void
+
+  var body: some View {
+    Form {
+      Section {
+        Text(row.time, format: .dateTime.year().month().day().hour().minute().second())
+          .monospacedDigit()
+        ForEach(FlowDetail(row).fields) { field in
+          LabeledContent(field.label) {
+            Text(field.value).multilineTextAlignment(.trailing)
+          }
+        }
+      }
+      Section {
+        Button("Hide this app for now", action: hide)
+      }
+    }
+    .formStyle(.grouped)
+    .textSelection(.enabled)
   }
 }

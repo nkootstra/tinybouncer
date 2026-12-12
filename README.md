@@ -291,7 +291,10 @@ their average and longest time; connections a deny rule would drop while shadowi
 while enforcing, those held for their program and those let go when it was not known in time, when
 too many waited (`overflow`) or when the filter stopped; failures by kind) and a table of the last
 200 connections, newest first, with the time, the program, whether the system gave a hostname, the
-connection and the verdict. It asks the extension only when you click, and the extension answers
+connection, the verdict as a badge (Allowed, Dropped, Alerted, or Would drop while shadowing) and
+the deciding rule. The filter bar takes plain text and `app:`, `port:` and `verdict:` (`allowed`,
+`dropped`, `alerted`, `wouldDrop`); a row's menu hides its program until the app quits, and
+selecting a row opens an inspector with its details. It asks the extension only when you click, and the extension answers
 only an app signed by the same team with the app's identifier. If the app cannot reach the extension
 it says so there; installing, keeping and removing the filter work the same either way.
 
