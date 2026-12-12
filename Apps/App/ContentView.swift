@@ -47,6 +47,9 @@ struct ContentView: View {
     }
     // The connection is checked again when setup can have brought the extension up, when the
     // app becomes active, and on a backoff while it should answer and the app can be seen.
+    .onChange(of: policy.connection, initial: true) { _, connection in
+      flows.connectionChanged(to: connection)
+    }
     .onChange(of: controller.progress, initial: true) { _, progress in
       policy.setupChanged(to: progress)
       router.proposalsRead(waiting: policy.board?.pending.count, setup: progress)
@@ -192,7 +195,7 @@ private struct SetupView: View {
         Section {
           Text(progress.headline)
             .font(.headline)
-          Text(DevelopmentNote(stage: flows.stage).sentence)
+          Text(DevelopmentNote(stage: flows.stage, connection: policy.connection).sentence)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }

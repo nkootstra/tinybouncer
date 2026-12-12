@@ -29,27 +29,50 @@ public struct HeaderPill: Equatable, Sendable {
 
 /// What the Setup tab says about this being a development build, and whether its rules are
 /// enforced. The stage is the one the extension put on its latest flow record that was asked
-/// about the rules (`PolicyOutcome.stage`); until the app has read recent flows it is unknown, and
-/// the sentence then says only what is true of every development build.
+/// about the rules (`PolicyOutcome.stage`). It is only said when the app is connected to the
+/// extension and has read such a record since connecting (`StageReading`); otherwise the sentence
+/// says that it is not known, and never guesses shadow or enforce.
 public struct DevelopmentNote: Equatable, Sendable {
   public let sentence: String
 
-  public init(stage: EnforcementStage?) {
+  public init(stage: EnforcementStage?, connection: ConnectionState) {
     sentence =
-      switch stage {
+      switch connection.isConnected ? stage : nil {
       case .enforce?:
         "Development build: rules are enforced; a deny rule drops the connections it matches."
       case .shadow?:
         "Development build: rules are only logged (shadow); the filter still drops only"
           + " example.com and its subdomains."
       case nil:
-        "Development build: test builds may only log rules instead of enforcing them. Refresh"
-          + " Recent Flows to see which this build does."
+        connection.isConnected
+          ? "Development build: whether this build blocks or only logs rules is not known yet."
+            + " Refresh Recent Flows to see which."
+          : "Development build: whether this build blocks or only logs rules is not known until"
+            + " the app reaches the extension."
       }
   }
 
   /// The stage of the newest record that carries a rule outcome; nil when none does.
   public static func stage(in records: [FlowRecord]) -> EnforcementStage? {
     records.filter { $0.policy != nil }.max { $0.time < $1.time }?.policy?.stage
+  }
+}
+
+/// The stage the app has read from the extension since it last connected. A stage read from an
+/// earlier connection is forgotten the moment the app is not connected, since the extension may
+/// have been replaced meanwhile.
+public struct StageReading: Equatable, Sendable {
+  public private(set) var stage: EnforcementStage?
+
+  public init() {}
+
+  /// The connection state changed; anything but connected forgets the stage.
+  public mutating func connectionChanged(to connection: ConnectionState) {
+    if !connection.isConnected { stage = nil }
+  }
+
+  /// Flow records were read; a read with no rule outcome keeps what was known.
+  public mutating func read(_ records: [FlowRecord]) {
+    stage = DevelopmentNote.stage(in: records) ?? stage
   }
 }
