@@ -51,11 +51,23 @@ private func held() -> ConnectionAlert {
   let owner = Owner(answer: false)
   let session = session(with: await service(holding: alert))
   let outcome = await session.answer(
-    selection(alert) { $0.set(verdict: .allow) }, alert: alert
+    selection(alert) { $0.set(duration: .once) }, alert: alert
   ) { await owner.confirm($0) }
   #expect(outcome.succeeded && outcome.message == "Allowed this once.")
   #expect(owner.asked.withLock { $0 }.isEmpty)
   #expect(try await session.alertQueue().get().open.isEmpty)
+}
+
+/// The panel's defaults, sent as they are, allow this host and port for ever and ask no one.
+@Test func theDefaultAnswerAllowsForEverWithoutAsking() async throws {
+  let alert = held()
+  let owner = Owner(answer: false)
+  let session = session(with: await service(holding: alert))
+  let outcome = await session.answer(selection(alert), alert: alert) { await owner.confirm($0) }
+  #expect(outcome.succeeded && outcome.message == "Allowed, and the rule is saved.")
+  #expect(owner.asked.withLock { $0 }.isEmpty)
+  let rules = try await session.call { try await $0.rules() }.get().filter { $0.origin == .alert }
+  #expect(rules.count == 1 && rules[0].lifetime == .forever)
 }
 
 /// A broad allow is sent only after the owner confirmed, and then says so.
@@ -90,6 +102,7 @@ private func held() -> ConnectionAlert {
   let session = session(with: await service(holding: alert))
   let outcome = await session.answer(
     selection(alert) {
+      $0.set(verdict: .deny)
       $0.set(server: .anyServer)
       $0.set(port: .anyPort)
       $0.set(duration: .always)

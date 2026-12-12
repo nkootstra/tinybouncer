@@ -135,18 +135,24 @@ private let programRows: [ProgramRow] = [
   let card = AlertCard(alert(status: .missed, waiting: 0, missedFlows: 3))
   #expect(card.isMissed && card.canAnswer)
   #expect(AlertChoices(card).durations == [.hours(1), .untilQuit, .always])
-  // Its first pick lasts an hour: narrow and temporary, never nothing.
-  #expect(AlertSelection(AlertChoices(card)).choice.duration == .hours(1))
+  // Its first pick lasts for ever, as any alert's does: this host and port only, never nothing.
+  #expect(AlertSelection(AlertChoices(card)).choice.duration == .always)
 }
 
 // MARK: The defaults and what needs Touch ID
 
-@Test func theDefaultsAreDenyThisHostThisPortOnce() {
+@Test func theDefaultsAreAllowThisHostThisPortForEver() {
   let selection = AlertSelection(AlertChoices(AlertCard(alert())))
   #expect(
     selection.choice
-      == AlertChoice(verdict: .deny, server: .thisHost, port: .thisPort, duration: .once))
+      == AlertChoice(verdict: .allow, server: .thisHost, port: .thisPort, duration: .always))
   #expect(!selection.needsPresence)
+}
+
+/// An alert that offers no `always` starts at its first duration, so a selection stays valid.
+@Test func theDefaultDurationIsOneTheAlertOffers() {
+  let unknown = AlertCard(alert(code: nil, path: nil))
+  #expect(AlertSelection(AlertChoices(unknown)).choice.duration == .once)
 }
 
 @Test func aSelectionNeverNamesWhatTheAlertDoesNotOffer() {
@@ -156,7 +162,7 @@ private let programRows: [ProgramRow] = [
   selection.set(duration: .untilLogout)
   selection.set(duration: .hours(48))
   #expect(selection.choice.server == .anyServer)
-  #expect(selection.choice.duration == .once)
+  #expect(selection.choice.duration == .always)
 }
 
 private struct PresenceRow: Sendable {
@@ -183,7 +189,7 @@ private let presenceRows: [PresenceRow] = [
     duration: .untilQuit, needed: false),
   PresenceRow(
     name: "allow always", verdict: .allow, server: .thisHost, port: .thisPort, duration: .always,
-    needed: true),
+    needed: false),
   PresenceRow(
     name: "allow the domain", verdict: .allow, server: .wholeDomain, port: .thisPort,
     duration: .once, needed: true),
@@ -195,7 +201,7 @@ private let presenceRows: [PresenceRow] = [
     needed: true),
 ]
 
-@Test(arguments: presenceRows) private func onlyABroadOrLastingAllowNeedsThePerson(
+@Test(arguments: presenceRows) private func onlyABroadAllowNeedsThePerson(
   _ row: PresenceRow
 ) {
   var selection = AlertSelection(AlertChoices(AlertCard(alert())))
