@@ -559,8 +559,8 @@ not been tried. The mode, Pause and turning agent access on ask for Touch ID or 
 the popover itself; that too has not been tried on a Mac, and if the prompt cannot appear nothing
 is sent.
 
-The mode is a segmented control with the service's three modes, **Alert**, **Allow unknown**
-(silent allow) and **Deny unknown** (silent deny), and one line on what the selected one is meant to
+The mode is a segmented control with the service's four modes, **Quiet** (`alertOnRisk`),
+**Alert**, **Allow unknown** (silent allow) and **Deny unknown** (silent deny), and one line on what the selected one is meant to
 do and that this build does not enforce it yet: it asks nobody and allows and logs such
 connections. Overview words the mode the same way, one row per field. A change is the one `setMode` call, asked first as a dry
 run: the app is served as `admin`, so the service would make even a widening change at once, and
@@ -664,10 +664,34 @@ audit log only for a rule it has not seen: the entry with the reason `narrowAgen
 rule made on its own from one you approved. A notice is posted once per rule, also for one made
 while the app was closed that is still in force.
 
+### Quiet mode
+
+`alertOnRisk`, shown as **Quiet**, sits between `alert` (ask about every new connection) and
+`silentAllow`: widening from `alert` to it, or from it to `silentAllow`, needs a person. A
+connection no rule covers, or an ask rule covers, is asked about only when the extension finds its
+program risky from the code identity lookup (`ExtensionLogic/ProgramRisk.swift`); the Core verdict
+reads that fact on the connection and never looks anything up. A rule that allows or denies decides
+as in any mode.
+
+| The lookup found | Risky |
+| --- | --- |
+| Apple platform binary or Apple-signed tool, Developer ID, Mac App Store (also an update of a rule's program) | no |
+| Script interpreter | no |
+| No signature, ad-hoc only, development, enterprise or TestFlight anchor | yes |
+| Signature that does not hold, file changed on disk, a `com.apple.` name Apple did not sign, a debugger attached | yes |
+| Identity, or an ad-hoc hash, that differs from what a rule recorded (not asked yet: the extension does not hold what a rule recorded) | yes |
+| Process gone, executable unreadable, no audit token, failed lookup, or no lookup in time | no: nothing an alert could name, so allowed and logged as before |
+
+In this mode the filter waits for the lookup of every new program, as it does when a rule names a
+program. `explainVerdict` does not know a program's risk, so for a connection no rule covers it
+answers as for a trusted program.
+
 ### Connection alerts
 
 In a build that enforces (`TinyBouncerEnforcePolicy`), a connection the rules answer "ask" for, an ask rule
-or alert mode with no rule, is held while the app runs and a person can answer it. The app shows a
+or alert mode with no rule, is held while the app runs and a person can answer it. In Quiet mode
+(`alertOnRisk`) a connection no rule covers, or an ask rule covers, is held only when its program is
+risky (see below) and is otherwise allowed and logged, as in `silentAllow`. The app shows a
 floating panel at the top right, above other windows, that never takes focus: the program as the
 extension verified it (Apple's own programs are labelled), the host or address, the port and the
 protocol, all escaped, and how many connections wait. Several alerts queue in it, oldest first;
@@ -742,7 +766,7 @@ ID                                    ACTION  PRIORITY  STATE     PROCESS       
 | `tinybouncer rules explain --host <name> \| --ip <addr> --port <n>` | What the firewall would do with a connection now and why: the deciding rule, mode or filter, the rules that lost and the step each lost on, and the rules not in force that would cover it. Describe the app with `--app <code ID or /path>`, and the traffic with `--protocol tcp\|udp`, `--direction out\|in` and `--owner me\|system\|otherUser`; exits 0 whatever the verdict |
 | `tinybouncer rules export [--output <path>]` | The rules as a `.tinybouncer-rules` file, on standard output or in `<path>`; see [Rules files](#rules-files). Built-in rules are left out, and the command says how many |
 | `tinybouncer rules import <path>` | Add the new rules of a `.tinybouncer-rules` file at once, or propose them all as one change when any would let more traffic through |
-| `tinybouncer mode set <mode>` | Set the mode, `silentDeny`, `alert` or `silentAllow`: made at once toward `silentDeny`, proposed otherwise |
+| `tinybouncer mode set <mode>` | Set the mode, `silentDeny`, `alert`, `alertOnRisk` or `silentAllow`: made at once toward `silentDeny`, proposed otherwise |
 | `tinybouncer filter pause --minutes <n>` | Allow every connection for 1 to 1440 minutes; proposed unless the firewall gives you a person's role |
 | `tinybouncer filter resume` | End a pause now; no command turns the filter off |
 | `tinybouncer agents narrow on\|off` | Let agents make a narrow allow at once, or ask a person first again; on is proposed unless you are a person |
@@ -862,6 +886,7 @@ as a proposal. A pause filed as a proposal starts when a person approves it.
 ```sh
 swift run --quiet tinybouncer-demo mode set silentDeny --why "Lock down"
 swift run --quiet tinybouncer-demo mode set silentAllow  # exits 4
+tinybouncer-demo mode set alertOnRisk  # exits 4
 swift run --quiet tinybouncer-demo filter pause --minutes 30 --why "Installing an update"  # exits 4
 ```
 

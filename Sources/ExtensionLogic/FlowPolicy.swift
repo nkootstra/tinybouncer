@@ -34,11 +34,13 @@ public struct FlowPolicy: Sendable {
     self.storeUnavailable = storeUnavailable
   }
 
-  /// Whether the verdict at `now` can depend on the program behind a flow: a rule names one, and
-  /// the rules are asked at all (the store was read, and filtering is neither off nor paused).
-  /// Only then is a flow worth holding for its lookup.
+  /// Whether the verdict at `now` can depend on the program behind a flow: a rule names one, or
+  /// the mode asks about risky programs only (`alertOnRisk`), and the rules are asked at all (the
+  /// store was read, and filtering is neither off nor paused). Only then is a flow worth holding
+  /// for its lookup.
   public func needsProgram(at now: Date) -> Bool {
-    !storeUnavailable && snapshot.namesProcesses && snapshot.filters(at: now)
+    !storeUnavailable && (snapshot.namesProcesses || snapshot.readsProgramRisk)
+      && snapshot.filters(at: now)
   }
 }
 

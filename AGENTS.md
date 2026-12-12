@@ -88,8 +88,10 @@ Area: source (under `Sources/`) → guarding tests (under `Tests/`).
   `TinyBouncerService/BuiltInRules.swift`, `PolicyState.swift` →
   `TinyBouncerServiceTests/BuiltInRuleTests.swift`, `TinyBouncerStoreTests/PolicyStoreTests.swift`;
   the shipped table, `BuiltInTable.swift` → `ShippedBuiltInTests.swift`
-- Verdict and its explanation, expiry, modes: `TinyBouncerCore/PolicySnapshot.swift` →
-  `TinyBouncerCoreTests/SnapshotTests.swift`, `OrderIndependenceTests.swift`
+- Verdict and its explanation, expiry, modes (`alertOnRisk` reads `ConnectionAttempt.isRisky`):
+  `TinyBouncerCore/PolicySnapshot.swift` →
+  `TinyBouncerCoreTests/SnapshotTests.swift`, `OrderIndependenceTests.swift`; what makes a program
+  risky, set by the extension: `ExtensionLogic/ProgramRisk.swift` → `ProgramRiskTests.swift`
 - Roles and each call's minimum role: `ControlAPI/CallerRole.swift`, `ControlRequest.swift` →
   `ControlAPITests/CallerRoleTests.swift`
 - Connection alerts on the wire (`listAlerts`, `answerAlert`, `admin` only, never an MCP tool):

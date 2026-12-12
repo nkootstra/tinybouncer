@@ -106,6 +106,7 @@ public enum FlowExplain {
 
   private static func mode(_ mode: Open<OperationMode>) -> String {
     switch mode {
+    case .known(.alertOnRisk): "ask you only about an unsigned or untrusted program"
     case .known(.alert): "ask you"
     case .known(.silentAllow): "allow without asking"
     case .known(.silentDeny): "deny without asking"
