@@ -14,6 +14,12 @@ struct TinyBouncerApp: App {
         router: delegate.router)
     }
     .windowResizability(.contentMinSize)
+    .commands {
+      CommandGroup(after: .toolbar) {
+        Button("Command Palette…") { delegate.router.presentPalette() }
+          .keyboardShortcut("k", modifiers: .command)
+      }
+    }
 
     MenuBarExtra {
       MenuBarPopover(
