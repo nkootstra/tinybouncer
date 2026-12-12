@@ -295,11 +295,14 @@ click **Refresh** for the counters (connections seen, dropped and without a host
 their average and longest time; connections a deny rule would drop while shadowing and did drop
 while enforcing, those held for their program and those let go when it was not known in time, when
 too many waited (`overflow`) or when the filter stopped; failures by kind) and a table of the last
-200 connections, newest first, with the time, the program, whether the system gave a hostname, the
-connection, the verdict as a badge (Allowed, Dropped, Alerted, or Would drop while shadowing) and
-the deciding rule. The filter bar takes plain text and `app:`, `port:` and `verdict:` (`allowed`,
-`dropped`, `alerted`, `wouldDrop`); a row's menu hides its program until the app quits, and
-selecting a row opens an inspector with its details. It asks the extension only when you click, and the extension answers
+200 connections, newest first, with the time, the app (its icon and name), the destination (the hostname, else the
+address), the connection, the verdict as a badge (Allowed, Dropped, Alerted, or Would drop while shadowing) and
+the deciding rule. The filter bar takes plain text, which also reads the destination, and `app:`, `host:` (part
+of the hostname or the address), `port:` and `verdict:` (`allowed`, `dropped`, `alerted`, `wouldDrop`); a row's
+menu hides its program until the app quits, and selecting a row opens an inspector with its details: the
+hostname, address and program path, and an **Explain** button that asks the extension what the rules would
+decide for that connection now and why (the same `explainVerdict` call; incoming connections are not
+explained, as the record keeps no local port). All of it is escaped before it is shown. It asks the extension only when you click, and the extension answers
 only an app signed by the same team with the app's identifier. If the app cannot reach the extension
 it says so there; installing, keeping and removing the filter work the same either way.
 

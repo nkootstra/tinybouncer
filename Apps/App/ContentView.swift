@@ -1,6 +1,7 @@
 import AppKit
 import AppLogic
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The app's one window: a source-list sidebar (Overview, Activity, Rules, Requests, and Setup
 /// while setup is not complete) and, beside it, the waiting proposals while any wait above the
@@ -105,7 +106,7 @@ struct ContentView: View {
     switch item {
     case .setup: SetupView(controller: controller, policy: policy, flows: flows)
     case .overview: StatusView(policy: policy)
-    case .activity: RecentFlowsView(flows: flows)
+    case .activity: RecentFlowsView(flows: flows, policy: policy)
     case .rules: RulesView(policy: policy)
     case .requests: ProposalsView(policy: policy, router: router)
     }
@@ -347,6 +348,7 @@ private struct StepRow: View {
 /// the table, and the inspector on the right shows the selected flow. Decisions are in `AppLogic`.
 struct RecentFlowsView: View {
   let flows: RecentFlowsModel
+  let policy: PolicyModel
   @State private var search = ""
   @State private var selection: FlowColumns.ID?
   @State private var sortOrder = [KeyPathComparator(\FlowColumns.time, order: .reverse)]
@@ -379,7 +381,7 @@ struct RecentFlowsView: View {
       }
       HStack {
         TextField(
-          "Filter: text, app:, port:, verdict:", text: $search
+          "Filter: text, app:, host:, port:, verdict:", text: $search
         )
         .textFieldStyle(.roundedBorder)
         if !flows.hidden.programs.isEmpty {
@@ -392,12 +394,17 @@ struct RecentFlowsView: View {
             .monospacedDigit()
         }
         .width(min: 70, ideal: 80, max: 100)
-        TableColumn("App", value: \.program) { row in
-          Text(row.program).lineLimit(1).truncationMode(.middle)
+        TableColumn("App", value: \.appName) { row in
+          HStack(spacing: 6) {
+            AppIcon(path: row.iconPath)
+            Text(row.appName).lineLimit(1).truncationMode(.middle)
+          }
         }
-        .width(min: 140, ideal: 240)
-        TableColumn("Destination", value: \.hostname)
-          .width(min: 70, ideal: 90, max: 110)
+        .width(min: 140, ideal: 200)
+        TableColumn("Destination", value: \.destination) { row in
+          Text(row.destination).lineLimit(1).truncationMode(.middle)
+        }
+        .width(min: 120, ideal: 200)
         TableColumn("Port/Proto", value: \.connection)
           .width(min: 110, ideal: 130)
         TableColumn("Verdict", value: \.verdict) { row in
@@ -412,9 +419,11 @@ struct RecentFlowsView: View {
           Button("Hide \(row.program)") { flows.hide(row) }
         }
       }
-      Text("The extension keeps no hostnames; Destination says whether the system gave one.")
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+      Text(
+        "Hostnames, addresses and paths are kept in the extension's memory only, until it stops."
+      )
+      .font(.footnote)
+      .foregroundStyle(.secondary)
     }
     .padding(.top, 8)
     .inspector(
@@ -422,7 +431,7 @@ struct RecentFlowsView: View {
         get: { selected != nil }, set: { if !$0 { selection = nil } })
     ) {
       if let selected {
-        FlowInspector(row: selected, hide: { flows.hide(selected) })
+        FlowInspector(row: selected, policy: policy, hide: { flows.hide(selected) })
           .inspectorColumnWidth(min: 240, ideal: 300, max: 420)
       }
     }
@@ -469,7 +478,10 @@ private struct VerdictBadgeView: View {
 /// The selected flow's details; the text comes escaped from `FlowDetail`.
 private struct FlowInspector: View {
   let row: FlowColumns
+  let policy: PolicyModel
   let hide: () -> Void
+  @State private var explanation: FlowExplain.Outcome?
+  @State private var isExplaining = false
 
   var body: some View {
     Form {
@@ -483,10 +495,41 @@ private struct FlowInspector: View {
         }
       }
       Section {
+        Button("Explain") {
+          isExplaining = true
+          Task {
+            explanation = await policy.session.explain(row.record)
+            isExplaining = false
+          }
+        }
+        .disabled(isExplaining)
+        if let explanation {
+          VStack(alignment: .leading, spacing: 4) {
+            ForEach(explanation.lines, id: \.self) { line in Text(line) }
+          }
+          .foregroundStyle(explanation.succeeded ? .primary : .secondary)
+        }
         Button("Hide this app for now", action: hide)
       }
     }
     .formStyle(.grouped)
     .textSelection(.enabled)
+    // A new selection is a new question.
+    .onChange(of: row.id) { explanation = nil }
+  }
+}
+
+/// The app's icon, read from the path the extension reported; a generic icon when there is none.
+/// The shell only asks the system for the picture; the path is never shown.
+private struct AppIcon: View {
+  let path: String?
+
+  var body: some View {
+    Image(
+      nsImage: path.map { NSWorkspace.shared.icon(forFile: $0) }
+        ?? NSWorkspace.shared.icon(for: .applicationBundle)
+    )
+    .resizable()
+    .frame(width: 16, height: 16)
   }
 }
